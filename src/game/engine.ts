@@ -129,7 +129,7 @@ function buildOffseason(s: GameState): void {
 
 function buildMidseason(s: GameState): void {
   const rng = rngFor(s);
-  const id = MIDSEASON_HINGE[s.idx] ?? pickFromPool(s, midPoolIds(), rng);
+  const id = MIDSEASON_HINGE[s.idx] ?? pickFromPool(s, midPoolIds(actAt(s.idx).n), rng);
   s.phase = 'midseason';
   s.inbox = [{ id }];
 }
