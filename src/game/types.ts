@@ -107,6 +107,8 @@ export interface EventDef {
   choices: (s: GameState) => Choice[];
   /** Later messages stay locked until this one is answered */
   blocking?: boolean;
+  /** Midseason pool only: restrict to these acts (omit for all) */
+  acts?: number[];
   /** Marks a hinge season message */
   hinge?: boolean;
 }

@@ -1,5 +1,11 @@
 import { EXILE, FA_2010, FA_2014, FA_2018, TEAMS, actAt, teamName, type Landing } from './data';
-import type { Choice, Effects, EventDef, GameState, Rng } from './types';
+import { ACT1_OFFSEASON } from './content/act1';
+import { ACT2_OFFSEASON } from './content/act2';
+import { ACT3_OFFSEASON } from './content/act3';
+import { ACT4_OFFSEASON } from './content/act4';
+import { MID_ACT1, MID_ACT2, MID_ACT3, MID_ACT4, MID_GENERIC } from './content/midseason';
+import { T, city, memo } from './memo';
+import type { Choice, EventDef, GameState, Rng } from './types';
 
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 
@@ -12,37 +18,6 @@ export function moveTeam(s: GameState, to: Landing, trust: number, why: string):
   s.trust = clamp(trust);
   s.stints.push({ teamId: to.teamId, fromIdx: s.idx });
   s.forks.push({ idx: s.idx, text: why });
-}
-
-const T = (s: GameState) => teamName(s.teamId);
-const city = (s: GameState) => TEAMS[s.teamId].city;
-
-interface SimpleChoice {
-  label: string;
-  hint?: string;
-  needAssets?: number;
-  fx: Effects;
-  out: string;
-}
-
-/** A plain memo: fixed text, fixed trade-offs. `{team}` and `{city}` are filled in. */
-function memo(id: string, from: string, subject: string, body: string, choices: SimpleChoice[]): EventDef {
-  const fill = (text: string, s: GameState) => text.replace(/\{team\}/g, T(s)).replace(/\{city\}/g, city(s));
-  return {
-    id,
-    from,
-    subject: (s) => fill(subject, s),
-    body: (s) => fill(body, s),
-    choices: (s) =>
-      choices.map((c, i) => ({
-        id: String.fromCharCode(97 + i),
-        label: c.label,
-        hint: c.hint,
-        needAssets: c.needAssets,
-        effects: c.fx,
-        outcome: fill(c.out, s),
-      })),
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -161,6 +136,7 @@ const ACT_POOLS: Record<number, EventDef[]> = {
       { label: 'Encourage him to go', hint: 'He grows; adds mileage', fx: { trust: 4, wear: 3, wins: 1 }, out: 'He comes back with a medal and three new moves stolen from older stars.' },
       { label: 'Ask him to rest', hint: 'Fresh legs; he sulks', fx: { trust: -4, wear: -3 }, out: 'He stays home and watches every game on television with his arms folded.' },
     ]),
+    ...ACT1_OFFSEASON,
   ],
   2: [
     memo('a2_star', 'His camp', 'He wants a second star', 'He has a name in mind, an All-Star who is unhappy where he is. Getting him means most of your picks. Not getting him means a conversation neither of you will enjoy.', [
@@ -183,6 +159,7 @@ const ACT_POOLS: Record<number, EventDef[]> = {
       { label: 'Challenge him publicly', hint: 'Risky motivation', fx: { trust: -8, wins: 3 }, out: 'You say greatness is measured in June. He plays the first month of the season like a man settling a score.' },
       { label: 'Say nothing', hint: 'Let it burn out', fx: {}, out: 'The cycle moves on after a week. It will be back in May.' },
     ]),
+    ...ACT2_OFFSEASON,
   ],
   3: [
     memo('a3_tweet', 'PR Director', 'He posted about the roster', 'At 11:40 last night he posted that the team needs "another playmaker." It has four million views. Reporters are in the lobby.', [
@@ -207,6 +184,7 @@ const ACT_POOLS: Record<number, EventDef[]> = {
       { label: 'Give the blessing', hint: 'He appreciates it', fx: { trust: 5, wear: -1 }, out: 'A court is built on the studio lot. He shows up to camp in shape and in a good mood.' },
       { label: 'Object on the record', hint: 'Basketball first', fx: { trust: -6, wins: 1 }, out: 'He shoots the film anyway, then spends October proving a point to you.' },
     ]),
+    ...ACT3_OFFSEASON,
   ],
   4: [
     memo('a4_surgery', 'Team Physician', 'Cleaning up the foot', 'There is an offseason procedure that would take real mileage off his foot. He would miss the first few weeks. Without it he plays through pain all year, and it only gets worse.', [
@@ -226,6 +204,7 @@ const ACT_POOLS: Record<number, EventDef[]> = {
       { label: 'Feed the chase', hint: 'More points, slightly worse offence', fx: { ppg: 2, wins: -2, trust: 5 }, out: 'The plays called for him go up. So do the ticket prices on the road.' },
       { label: 'Play it straight', hint: 'Team first', fx: { wins: 1, trust: -2 }, out: 'He says the numbers will come on their own. He checks them anyway.' },
     ]),
+    ...ACT4_OFFSEASON,
   ],
 };
 
@@ -277,6 +256,11 @@ const MID_POOL: EventDef[] = [
     { label: 'Rest him anyway', hint: 'Body over broadcast', fx: { wear: -3, patience: -3, rest: 1 }, out: 'He sits. The league fines the team. The owner forwards you the invoice.' },
     { label: 'Play him', hint: 'Keep everyone happy but his knees', fx: { wear: 3, trust: 1 }, out: 'He plays, scores 30 and ices both knees on the flight home.' },
   ]),
+  ...MID_GENERIC,
+  ...MID_ACT1,
+  ...MID_ACT2,
+  ...MID_ACT3,
+  ...MID_ACT4,
 ];
 
 // ---------------------------------------------------------------------------
@@ -530,7 +514,7 @@ const hotseat: EventDef = {
 // Registry
 // ---------------------------------------------------------------------------
 
-const ALL: EventDef[] = [
+export const ALL_EVENTS: EventDef[] = [
   roster,
   workload,
   welcome,
@@ -546,7 +530,7 @@ const ALL: EventDef[] = [
   ...Object.values(ACT_POOLS).flat(),
 ];
 
-export const EVENTS: Record<string, EventDef> = Object.fromEntries(ALL.map((e) => [e.id, e]));
+export const EVENTS: Record<string, EventDef> = Object.fromEntries(ALL_EVENTS.map((e) => [e.id, e]));
 
 /** Offseason hinge by season index. */
 export const OFFSEASON_HINGE: Record<number, string> = {
@@ -561,4 +545,4 @@ export const OFFSEASON_HINGE: Record<number, string> = {
 export const MIDSEASON_HINGE: Record<number, string> = { 16: 'bubble' };
 
 export const actPoolIds = (act: number) => ACT_POOLS[act].map((e) => e.id);
-export const midPoolIds = () => MID_POOL.map((e) => e.id);
+export const midPoolIds = (act: number) => MID_POOL.filter((e) => !e.acts || e.acts.includes(act)).map((e) => e.id);
