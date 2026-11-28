@@ -1,4 +1,4 @@
-import { ACTS, GHOST, SCORING_RECORD, TEAMS, seasonLabel } from '../game/data';
+import { ACTS, GHOST, SCORING_RECORD, TEAMS, seasonLabel, teamLabel } from '../game/data';
 import { ghostTotals, yourTotals, type Totals } from '../game/engine';
 import type { GameState, PlayoffLevel } from '../game/types';
 
@@ -133,7 +133,7 @@ export function Timeline({ game }: { game: GameState }) {
                     {h && (
                       <p className={h.playoff === 5 ? 'champ' : ''}>
                         {TEAMS[h.teamId].city}, {h.wins}–{h.losses}. {h.playoffLog[h.playoffLog.length - 1]}
-                        {h.playoff === 5 ? ' Champions.' : ''}
+                        {h.playoff === 5 ? ' Champions.' : ` ${teamLabel(h.champion, h.idx)} won the title.`}
                       </p>
                     )}
                   </li>

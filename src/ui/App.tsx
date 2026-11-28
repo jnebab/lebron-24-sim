@@ -7,10 +7,11 @@ import { Inbox } from './Inbox';
 import { Ledger, Timeline } from './Ledger';
 import { Meters } from './Meters';
 import { Recap } from './Recap';
+import { Roster } from './Roster';
 import { Title } from './Title';
 
 const SAVE_KEY = 'twentyfour-seasons.save';
-type Tab = 'desk' | 'ledger' | 'timeline';
+type Tab = 'desk' | 'roster' | 'ledger' | 'timeline';
 
 function load(): GameState | null {
   try {
@@ -51,6 +52,7 @@ export function App() {
   const act = actAt(game.idx);
   const tabs: [Tab, string][] = [
     ['desk', game.phase === 'recap' ? 'Front page' : game.phase === 'finale' ? 'Retrospective' : 'Inbox'],
+    ['roster', 'Roster'],
     ['ledger', 'Ledger'],
     ['timeline', 'Timeline'],
   ];
@@ -84,6 +86,7 @@ export function App() {
       </header>
 
       <main>
+        {tab === 'roster' && <Roster game={game} />}
         {tab === 'ledger' && <Ledger game={game} />}
         {tab === 'timeline' && <Timeline game={game} />}
         {tab === 'desk' &&

@@ -1,4 +1,4 @@
-import { FIRST_YEAR, GHOST, SEASONS, TEAMS, seasonLabel } from '../game/data';
+import { FIRST_YEAR, GHOST, SEASONS, TEAMS, seasonLabel, teamLabel } from '../game/data';
 import { ghostTotals, yourTotals } from '../game/engine';
 import type { GameState } from '../game/types';
 import { CompareTable } from './Ledger';
@@ -43,6 +43,7 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
           ))}
           {r.playoff === 5 && <li className="champ">NBA champions.</li>}
         </ul>
+        {r.playoff !== 5 && <p className="title-won">{teamLabel(r.champion, r.idx)} won the title.</p>}
         {awards.length > 0 && <p className="awards">Honours: {awards.join(', ')}</p>}
       </article>
 
@@ -57,6 +58,17 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
         )}
         <CompareTable you={yourTotals(game)} real={ghostTotals(r.idx + 1)} caption={last ? 'Your 24 seasons against the real career (23 seasons completed)' : `Career through ${r.idx + 1} ${r.idx ? 'seasons' : 'season'}`} />
       </div>
+
+      {r.moves.length > 0 && (
+        <div className="card">
+          <h3>Roster moves</h3>
+          <ul className="moves">
+            {r.moves.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="card">
         <h3>What the season cost and earned you</h3>
