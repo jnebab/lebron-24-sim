@@ -1,13 +1,13 @@
-import { EXILE, FA_2010, FA_2014, FA_2018, TEAMS, actAt, teamName, type Landing } from './data';
+import { EXILE, EXILE_DEPTH, FA_2010, FA_2014, FA_2018, HOMECOMING, TEAMS, actAt, teamName, type Landing } from './data';
+import { addCostar, arrivalsFor, landingCast, names, offerLabel, relocate, starCost, starOffers } from './league';
+import { STAR_BY_ID, starValue, type Star } from './stars';
 import type { Choice, Effects, EventDef, GameState, Rng } from './types';
 
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 
-/** Move him (and you) to a new franchise. */
+/** Move him (and you) to a new franchise, with whatever stars that team really had. */
 export function moveTeam(s: GameState, to: Landing, trust: number, why: string): void {
-  s.teamId = to.teamId;
-  s.cast = to.cast;
-  s.assets = to.assets;
+  relocate(s, to);
   s.patience = 75;
   s.trust = clamp(trust);
   s.stints.push({ teamId: to.teamId, fromIdx: s.idx });
@@ -49,6 +49,26 @@ function memo(id: string, from: string, subject: string, body: string, choices: 
 // Standing memos: every offseason
 // ---------------------------------------------------------------------------
 
+/** A trade for a named star: picks scaled to his value, plus role players to match salary. */
+function starTrade(s: GameState, st: Star, trust: number, hint: string): Choice {
+  const v = starValue(st, s.idx);
+  const cost = starCost(v);
+  return {
+    id: `star_${st.id}`,
+    label: `Trade for ${offerLabel(s, st)}`,
+    hint: `${hint}; worth ${v} to the cast, costs ${cost} picks & cap`,
+    needAssets: cost,
+    run: (d: GameState) => {
+      d.assets = clamp(d.assets - cost);
+      // Matching his salary sends a couple of rotation players the other way.
+      d.depth = clamp(d.depth - 3);
+      d.trust = clamp(d.trust + trust);
+      addCostar(d, st, `Traded for ${st.name}.`);
+      return `The deal for ${st.name} is done. The back page calls it a heist; the draft board in your office is nearly empty.`;
+    },
+  };
+}
+
 const roster: EventDef = {
   id: 'roster',
   from: 'Assistant GM',
@@ -57,19 +77,18 @@ const roster: EventDef = {
     const cast =
       s.cast >= 70 ? 'a championship-level supporting cast' : s.cast >= 55 ? 'a solid playoff rotation' : s.cast >= 40 ? 'a few useful pieces and a lot of filler' : 'almost nothing around him';
     const assets = s.assets >= 55 ? 'a full cupboard of picks and cap room' : s.assets >= 30 ? 'some picks and a little flexibility' : 'very little left to trade';
-    return `Where we stand: ${cast}, and ${assets}. Contracts expire and legs get older, so the group gets worse every summer we do nothing. Tell me which way to go.`;
+    const offers = starOffers(s, 'roster', 2);
+    const market = offers.length
+      ? ` Two stars are gettable if we pay: ${names(offers.map((x) => x.name))}.`
+      : s.costars.length >= 3
+        ? ' We already carry three stars; there is no room or money for a fourth.'
+        : '';
+    return `Where we stand: ${cast}, and ${assets}. Contracts expire and legs get older, so the group gets worse every summer we do nothing.${market} Tell me which way to go.`;
   },
   choices: (s) => {
     const act = actAt(s.idx).n;
     return [
-      {
-        id: 'allin',
-        label: 'Trade picks for a proven star',
-        hint: 'Big jump now, costs most of your future',
-        needAssets: 30,
-        effects: { cast: 13, assets: -30, trust: act === 1 ? 2 : 4 },
-        outcome: 'The deal is done. The back page calls it a heist; the draft board in your office is nearly empty.',
-      },
+      ...starOffers(s, 'roster', 2).map((st) => starTrade(s, st, act === 1 ? 2 : 4, 'Big jump now')),
       {
         id: 'vets',
         label: 'Sign veterans who fit around him',
@@ -137,6 +156,28 @@ const workload: EventDef = {
   ],
 };
 
+/** Act 2: he names the co-star he wants; you can pay for him, buy someone else, or say no. */
+const a2Star: EventDef = {
+  id: 'a2_star',
+  from: 'His camp',
+  subject: () => 'He wants a second star',
+  body: (s) => {
+    const [want, ...others] = starOffers(s, 'a2_star', 3);
+    if (!want) return 'He wants another star. We already carry three, and there is nobody left to buy without breaking the roster. He would still like to hear that you are trying.';
+    const alt = others.length ? ` There are cheaper names on the market (${names(others.map((x) => x.name))}), but they are not the one he asked for.` : '';
+    return `He has a name in mind: ${offerLabel(s, want)}. Getting him means most of your picks. Not getting him means a conversation neither of you will enjoy.${alt}`;
+  },
+  choices: (s) => {
+    const [want, ...others] = starOffers(s, 'a2_star', 3);
+    return [
+      ...(want ? [starTrade(s, want, 8, 'The one he asked for')] : []),
+      ...others.map((st) => starTrade(s, st, 2, 'Not his first choice')),
+      { id: 'counter', label: 'Counter with role players', hint: 'Cheaper, less than he asked for', needAssets: 10, effects: { cast: 5, assets: -10, trust: -3 }, outcome: 'You bring in two rotation players. He is professional about it, which is not the same as pleased.' },
+      { id: 'plan', label: 'Ask him to trust the plan', hint: 'Keeps assets; costs goodwill', effects: { trust: -8, assets: 5 }, outcome: '"The plan," he repeats, slowly, as if testing how the words taste.' },
+    ];
+  },
+};
+
 // ---------------------------------------------------------------------------
 // Offseason pools, one per act
 // ---------------------------------------------------------------------------
@@ -163,11 +204,7 @@ const ACT_POOLS: Record<number, EventDef[]> = {
     ]),
   ],
   2: [
-    memo('a2_star', 'His camp', 'He wants a second star', 'He has a name in mind, an All-Star who is unhappy where he is. Getting him means most of your picks. Not getting him means a conversation neither of you will enjoy.', [
-      { label: 'Pay the price', hint: 'A real co-star; the cupboard is bare', needAssets: 30, fx: { cast: 14, assets: -30, trust: 8 }, out: 'The trade call ends at 2 a.m. He posts a photo of two jerseys side by side.' },
-      { label: 'Counter with role players', hint: 'Cheaper, less than he asked for', needAssets: 10, fx: { cast: 5, assets: -10, trust: -3 }, out: 'You bring in two rotation players. He is professional about it, which is not the same as pleased.' },
-      { label: 'Ask him to trust the plan', hint: 'Keeps assets; costs goodwill', fx: { trust: -8, assets: 5 }, out: '"The plan," he repeats, slowly, as if testing how the words taste.' },
-    ]),
+    a2Star,
     memo('a2_coach', 'Head Coach', 'He has stopped listening to me', 'I draw up a play and he runs something else. It usually works, which makes it worse. I need to know if you are backing me or him.', [
       { label: 'Back the coach', hint: 'Structure holds; he notices', fx: { trust: -7, cast: 3 }, out: 'You sit both of them down. The plays get run. The silence in the film room could be bottled.' },
       { label: 'Replace the coach', hint: 'He wins; ownership pays two salaries', fx: { trust: 7, patience: -8 }, out: 'The coach is gone by Friday. Everyone in the league now knows who runs your bench.' },
@@ -290,7 +327,9 @@ const welcome: EventDef = {
   blocking: true,
   subject: (s) => (s.teamId === 'CLE' ? 'We got him' : `The balls bounced our way: he is coming to ${city(s)}`),
   body: (s) =>
-    `${s.flags.includes('lottery_spin') && s.teamId !== 'CLE' ? 'In another world Cleveland wins this lottery. In this one, the ' + T(s) + ' did.' : 'Cleveland won the lottery, and the most anticipated prospect in a generation is staying forty miles from home.'} You are running basketball operations. He is nineteen. You have him under contract for the start of what could be a very long career, and your only job is to not waste it.`,
+    `${s.flags.includes('lottery_spin') && s.teamId !== 'CLE' ? 'In another world Cleveland wins this lottery. In this one, the ' + T(s) + ' did.' : 'Cleveland won the lottery, and the most anticipated prospect in a generation is staying forty miles from home.'} You are running basketball operations. He is nineteen. You have him under contract for the start of what could be a very long career, and your only job is to not waste it.${
+      s.costars.length ? ` He will not be starting alone: ${names(s.costars.map((c) => STAR_BY_ID[c.id].name))} ${s.costars.length > 1 ? 'are' : 'is'} already on the roster.` : ''
+    }`,
   choices: () => [
     { id: 'ok', label: 'Get to work', outcome: 'The draft-night cap is still on your desk. The phone is already ringing.' },
   ],
@@ -301,12 +340,16 @@ function freeAgency(id: string, year: number, pool: Landing[]): EventDef {
     const list = pool.filter((d) => d.teamId !== s.teamId);
     // From 2014 on, going home is on the table for a player who left.
     if (year >= 2014 && s.teamId !== s.originTeamId) {
-      list.unshift({ teamId: s.originTeamId, cast: 62, assets: 44, pitch: 'Home. Young talent, trade chips, and unfinished business with the city that drafted him.' });
+      list.unshift({ teamId: s.originTeamId, ...HOMECOMING });
     }
     return list;
   };
   const tier = (s: GameState) => (s.trust >= 65 ? 'loyal' : s.trust >= 35 ? 'open' : 'gone');
-  const best = (s: GameState) => options(s).reduce((a, b) => (b.cast > a.cast ? b : a));
+  const best = (s: GameState) => options(s).reduce((a, b) => (landingCast(s, b) > landingCast(s, a) ? b : a));
+  const withStars = (s: GameState, d: Landing) => {
+    const list = arrivalsFor(s, d.teamId).map((x) => x.name);
+    return list.length ? `with ${names(list)}` : 'no stars yet';
+  };
 
   return {
     id,
@@ -316,7 +359,7 @@ function freeAgency(id: string, year: number, pool: Landing[]): EventDef {
     subject: () => `Free agency, summer of ${year}`,
     body: (s) => {
       const menu = options(s)
-        .map((d) => `• ${teamName(d.teamId)}: ${d.pitch}`)
+        .map((d) => `• ${teamName(d.teamId)} (${withStars(s, d)}): ${d.pitch}`)
         .join('\n');
       const mood =
         tier(s) === 'loyal'
@@ -331,7 +374,7 @@ function freeAgency(id: string, year: number, pool: Landing[]): EventDef {
       const moves: Choice[] = options(s).map((d) => ({
         id: `go_${d.teamId}`,
         label: `Take him to the ${teamName(d.teamId)}`,
-        hint: d.teamId === s.originTeamId ? 'The homecoming' : `Supporting cast ${d.cast}, assets ${d.assets}`,
+        hint: `${d.teamId === s.originTeamId ? 'The homecoming, ' : ''}${withStars(s, d)}; cast ${landingCast(s, d)}, assets ${d.assets}`,
         run: (st: GameState) => {
           const from = T(st);
           const home = d.teamId === st.originTeamId;
@@ -519,7 +562,7 @@ const hotseat: EventDef = {
               const pool = EXILE.filter((t) => t !== st.teamId);
               const to = pool[Math.floor(rng() * pool.length)];
               const from = T(st);
-              moveTeam(st, { teamId: to, cast: 52, assets: 36, pitch: '' }, 45, `${2003 + st.idx}: the ${from} fired you and traded him to the ${teamName(to)}, who hired you.`);
+              moveTeam(st, { teamId: to, depth: EXILE_DEPTH, assets: 36, pitch: '' }, 45, `${2003 + st.idx}: the ${from} fired you and traded him to the ${teamName(to)}, who hired you.`);
               return `He is traded to the ${teamName(to)} for a mountain of picks. Their owner, who has just bet the franchise on him, asks who built his best teams. You start Monday.`;
             },
           },

@@ -35,6 +35,17 @@ export interface SeasonRecord {
   fmvp: boolean;
   headline: string;
   deltas: Delta[];
+  /** Team id of this season's champion (his own team when he won it) */
+  champion: string;
+  /** Co-star arrivals and departures during the year */
+  moves: string[];
+}
+
+/** A named star on his team. */
+export interface CoStar {
+  id: string;
+  /** Season index he joined */
+  since: number;
 }
 
 export interface Fork {
@@ -52,8 +63,16 @@ export interface GameState {
   originTeamId: string;
   /** Relationship between you and LeBron, 0-100 */
   trust: number;
-  /** Quality of the supporting cast, 0-100 */
+  /** Quality of the supporting cast, 0-100. Derived: depth plus each co-star's current value. */
   cast: number;
+  /** Role players, 0-100. Event `cast` effects land here. */
+  depth: number;
+  /** Named co-stars on his team (at most 3) */
+  costars: CoStar[];
+  /** Where this timeline has moved stars away from their real teams (star id -> team id) */
+  starTeams: Record<string, string>;
+  /** Roster news since the last season ended, shown in the next recap */
+  news: string[];
   /** Draft picks and cap flexibility, 0-100 */
   assets: number;
   /** Ownership's patience with you, 0-100 */

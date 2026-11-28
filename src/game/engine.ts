@@ -1,24 +1,16 @@
-import {
-  DYNASTIES,
-  GHOST,
-  LOTTERY,
-  OVR_CURVE,
-  PPG_CURVE,
-  SEASONS,
-  TEAMS,
-  actAt,
-  ageAt,
-  contenders,
-  ownLabels,
-  seasonLength,
-} from './data';
+import { GHOST, LOTTERY, OVR_CURVE, PPG_CURVE, SEASONS, TEAMS, actAt, ageAt, seasonLength, teamLabel } from './data';
 import { EVENTS, MIDSEASON_HINGE, OFFSEASON_HINGE, actPoolIds, midPoolIds } from './events';
+import { arrivalsFor, conferenceRivals, names, rosterTurnover, syncCast } from './league';
+import { STARS } from './stars';
 import type { Conf, Delta, Effects, GameState, PlayoffLevel, Rng, SeasonRecord } from './types';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 const clamp = (n: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, n));
 const METERS = ['trust', 'cast', 'assets', 'patience', 'wear'] as const;
+
+/** Owner patience at or below this at the start of a summer puts your job on the line. */
+export const HOT_SEAT = 20;
 
 /** Deterministic generator whose position lives in the save, so reloads do not reroll. */
 export function rngFor(s: GameState): Rng {
@@ -39,16 +31,28 @@ function diff(before: ReturnType<typeof snapshot>, s: GameState): Delta[] {
   return METERS.map((key) => ({ key, amount: Math.round(s[key] - before[key]) })).filter((d) => d.amount !== 0);
 }
 
+/**
+ * Goodwill has diminishing returns: above 60, each favour moves him (or the owner)
+ * less, down to 40% of face value at 90. Losses always land in full.
+ */
+function goodwill(current: number, amount: number): number {
+  if (amount <= 0 || current <= 60) return amount;
+  return amount * Math.max(0.4, 1 - (current - 60) / 50);
+}
+
 function applyEffects(s: GameState, fx: Effects): void {
-  for (const key of METERS) {
-    const v = fx[key];
-    if (v) s[key] = clamp(s[key] + v);
-  }
+  if (fx.trust) s.trust = clamp(Math.round(s.trust + goodwill(s.trust, fx.trust)));
+  if (fx.patience) s.patience = clamp(Math.round(s.patience + goodwill(s.patience, fx.patience)));
+  // The cast meter is derived; memo effects on it change the role players.
+  if (fx.cast) s.depth = clamp(s.depth + fx.cast);
+  if (fx.assets) s.assets = clamp(s.assets + fx.assets);
+  if (fx.wear) s.wear = clamp(s.wear + fx.wear);
   s.mods.ppg += fx.ppg ?? 0;
   s.mods.wins += fx.wins ?? 0;
   s.mods.rest += fx.rest ?? 0;
   if (fx.flag && !s.flags.includes(fx.flag)) s.flags.push(fx.flag);
   if (fx.fork) s.forks.push({ idx: s.idx, text: fx.fork });
+  syncCast(s);
 }
 
 // ---------------------------------------------------------------------------
@@ -64,7 +68,11 @@ export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
     teamId: 'CLE',
     originTeamId: 'CLE',
     trust: 55,
-    cast: 34,
+    cast: 0,
+    depth: 0,
+    costars: [],
+    starTeams: {},
+    news: [],
     assets: 40,
     patience: 80,
     wear: 0,
@@ -92,13 +100,19 @@ export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
     }
   }
   s.teamId = s.originTeamId = pick.teamId;
-  s.cast = pick.cast;
+  s.depth = pick.depth;
   s.assets = pick.assets;
   s.patience = pick.patience;
   s.stints.push({ teamId: pick.teamId, fromIdx: 0 });
   if (pick.teamId !== 'CLE') {
-    s.forks.push({ idx: 0, text: `2003: the lottery sent him to ${TEAMS[pick.teamId].city} instead of Cleveland.` });
+    // The team that won the lottery takes him; the player it really drafted in 2003 goes to Cleveland.
+    const swapped = STARS.filter((st) => st.draft2003 === pick.teamId);
+    for (const st of swapped) s.starTeams[st.id] = 'CLE';
+    const extra = swapped.length ? ` ${names(swapped.map((x) => x.name))} went to Cleveland instead.` : '';
+    s.forks.push({ idx: 0, text: `2003: the lottery sent him to ${TEAMS[pick.teamId].city} instead of Cleveland.${extra}` });
   }
+  s.costars = arrivalsFor(s, s.teamId).map((st) => ({ id: st.id, since: 0 }));
+  syncCast(s);
   buildOffseason(s);
   return s;
 }
@@ -116,10 +130,11 @@ function pickFromPool(s: GameState, ids: string[], rng: Rng): string {
 
 function buildOffseason(s: GameState): void {
   const rng = rngFor(s);
+  if (s.idx > 0) rosterTurnover(s);
   const ids: string[] = [];
   const hinge = OFFSEASON_HINGE[s.idx];
   if (s.idx === 0) ids.push('welcome');
-  else if (s.patience <= 0 && !hinge?.startsWith('fa')) ids.push('hotseat');
+  else if (s.patience <= HOT_SEAT && !hinge?.startsWith('fa')) ids.push('hotseat');
   if (hinge) ids.push(hinge);
   else if (s.idx > 0) ids.push(pickFromPool(s, actPoolIds(actAt(s.idx).n), rng));
   ids.push('roster', 'workload');
@@ -156,6 +171,7 @@ export function choose(prev: GameState, itemId: string, choiceId: string): GameS
   const before = snapshot(s);
   if (choice.effects) applyEffects(s, choice.effects);
   const custom = choice.run?.(s, rngFor(s));
+  syncCast(s);
   item.resolved = { choiceId, label: choice.label, outcome: custom || choice.outcome || '', deltas: diff(before, s) };
   return s;
 }
@@ -190,21 +206,73 @@ export function overall(s: GameState): number {
 function teamRating(s: GameState, ovr: number): number {
   // Depth past a contender-level cast has diminishing returns.
   const depth = Math.min(s.cast, 70) + Math.max(0, s.cast - 70) * 0.5;
-  return 14 + (ovr - 80) * 1.4 + depth * 0.42 + (s.trust - 50) * 0.06;
+  return 14 + (ovr - 80) * 1.4 + depth * 0.42 + (s.trust - 50) * 0.1;
 }
 
 const ROUND_NAMES = ['first round', 'second round', 'conference finals', 'Finals'];
-const ROUND_BASE = [48, 56, 61, 64];
+/** Spread of the series win curve: a 5-win edge in strength wins about 73% of series. */
+const SERIES_SCALE = 5;
 
-function opponent(s: GameState, round: number, conf: Conf, rng: Rng, seen: string[]): { city: string; strength: number } {
-  const own = ownLabels(s.teamId);
-  const side: Conf = round === 3 ? (conf === 'E' ? 'W' : 'E') : conf;
-  if (round >= 2) {
-    const d = DYNASTIES.find((x) => s.idx >= x.from && s.idx <= x.to && x.conf === side && !own.includes(x.city) && !seen.includes(x.city));
-    if (d) return { city: d.city, strength: d.strength + (rng() * 4 - 2) };
+interface Entry {
+  teamId: string;
+  strength: number;
+  you: boolean;
+}
+
+/**
+ * One conference's eight-team bracket (1v8, 4v5, 3v6, 2v7), or the Finals when
+ * given two teams. Every series is a coin weighted by the strength gap, with a
+ * little per-series noise for the rivals (injuries, matchups).
+ */
+function runBracket(s: GameState, field: Entry[], firstRound: number, rng: Rng, log: string[]): Entry {
+  let alive = field.length === 8 ? [field[0], field[7], field[3], field[4], field[2], field[5], field[1], field[6]] : field;
+  let round = firstRound;
+  while (alive.length > 1) {
+    const next: Entry[] = [];
+    for (let i = 0; i < alive.length; i += 2) {
+      const [a, b] = [alive[i], alive[i + 1]];
+      const noise = () => rng() * 4 - 2;
+      const gap = a.strength + (a.you ? 0 : noise()) - (b.strength + (b.you ? 0 : noise()));
+      const aWins = rng() < 1 / (1 + Math.exp(-gap / SERIES_SCALE));
+      const close = Math.abs(gap) < 7;
+      const games = close ? (rng() < 0.5 ? 6 : 7) : rng() < 0.4 ? 4 : 5;
+      const winner = aWins ? a : b;
+      if (a.you || b.you) {
+        const opp = a.you ? b : a;
+        const name = cap(ROUND_NAMES[round]);
+        log.push(winner.you ? `${name}: beat ${teamLabel(opp.teamId, s.idx)} in ${games}.` : `${name}: lost to ${teamLabel(opp.teamId, s.idx)} in ${games}.`);
+      }
+      next.push(winner);
+    }
+    alive = next;
+    round += 1;
   }
-  const pool = contenders(s.idx, side, s.teamId).filter((c) => !seen.includes(c));
-  return { city: pool[Math.floor(rng() * pool.length)], strength: ROUND_BASE[round] + (rng() * 9 - 4) };
+  return alive[0];
+}
+
+/** The whole postseason: both conferences and the Finals. */
+function playoffs(s: GameState, power: number | null, rng: Rng): { level: PlayoffLevel; champion: string; log: string[] } {
+  const conf = TEAMS[s.teamId].conf;
+  const log: string[] = [];
+  const confChamp = (side: Conf): Entry => {
+    const rivals: Entry[] = conferenceRivals(s, side).map((r) => ({ teamId: r.teamId, strength: r.strength, you: false }));
+    let field = rivals.slice(0, 8);
+    if (side === conf && power !== null) {
+      field = [...rivals.slice(0, 7), { teamId: s.teamId, strength: power, you: true }].sort((a, b) => b.strength - a.strength);
+    }
+    return runBracket(s, field, 0, rng, log);
+  };
+  const east = confChamp('E');
+  const west = confChamp('W');
+  const champ = runBracket(s, [east, west], 3, rng, log);
+  let level: PlayoffLevel = 0;
+  if (power !== null) {
+    const won = log.filter((l) => l.includes(': beat ')).length;
+    level = (champ.you ? 5 : won + 1) as PlayoffLevel;
+  } else {
+    log.push('Missed the playoffs.');
+  }
+  return { level, champion: champ.teamId, log };
 }
 
 function simulateSeason(s: GameState): void {
@@ -235,30 +303,8 @@ function simulateSeason(s: GameState): void {
   // Playoffs
   const conf = TEAMS[s.teamId].conf;
   const cutoff = conf === 'W' && s.idx < 18 ? 45 : 41;
-  const log: string[] = [];
-  let level: PlayoffLevel = 0;
-  if (wins82 >= cutoff) {
-    const power = rating + s.mods.wins * 0.5 + (ovr - 85) * 0.25;
-    const seen: string[] = [];
-    level = 5;
-    for (let r = 0; r < 4; r++) {
-      const opp = opponent(s, r, conf, rng, seen);
-      seen.push(opp.city);
-      const gap = power - opp.strength;
-      const won = rng() < 1 / (1 + Math.exp(-gap / 5));
-      const close = Math.abs(gap) < 7;
-      const n = close ? (rng() < 0.5 ? 6 : 7) : rng() < 0.4 ? 4 : 5;
-      if (won) {
-        log.push(`${cap(ROUND_NAMES[r])}: beat ${opp.city} in ${n}.`);
-      } else {
-        log.push(`${cap(ROUND_NAMES[r])}: lost to ${opp.city} in ${n}.`);
-        level = (r + 1) as PlayoffLevel;
-        break;
-      }
-    }
-  } else {
-    log.push('Missed the playoffs.');
-  }
+  const power = wins82 >= cutoff ? rating + s.mods.wins * 0.5 + (ovr - 85) * 0.25 : null;
+  const { level, champion, log } = playoffs(s, power, rng);
 
   // Awards
   // Voters tire of handing the same player the trophy.
@@ -268,15 +314,14 @@ function simulateSeason(s: GameState): void {
   const fmvp = level === 5 && rng() < 0.93;
 
   // Consequences
-  const expect = act === 1 ? (s.idx < 2 ? 0 : 1) : act === 4 ? 1 : 3;
-  const gap = level - expect;
-  s.patience = clamp(s.patience + gap * 6 + (level === 5 ? 20 : 0) - (act === 1 ? 0 : 2));
-  s.trust = clamp(s.trust + clamp(gap * 3, -9, 6) + (level === 5 ? 8 : 0));
+  consequences(s, level, act);
   const load = s.workload === 'heavy' ? 5.5 : s.workload === 'standard' ? 3.5 : 1.5;
   s.wear = clamp(s.wear + load * (games / len) + level * 0.3 - 2);
-  // Contracts expire and role players age; good rosters are expensive to keep together.
-  s.cast = clamp(s.cast - (3 + s.cast * 0.07));
+  // Contracts expire and role players age; deep benches are expensive to keep together.
+  s.depth = clamp(s.depth - (3 + s.depth * 0.08));
   s.assets = clamp(s.assets + 5);
+  s.depth = Math.round(s.depth);
+  syncCast(s);
   for (const k of METERS) s[k] = Math.round(s[k]);
 
   const record: SeasonRecord = {
@@ -293,12 +338,32 @@ function simulateSeason(s: GameState): void {
     fmvp,
     headline: headline(s, level, wins, len, mvp, rng),
     deltas: diff(before, s),
+    champion,
+    moves: s.news,
   };
+  s.news = [];
   s.history.push(record);
   s.phase = 'recap';
   s.inbox = [];
 }
 
+/**
+ * What the season does to his trust and the owner's patience.
+ *
+ * Both meters drift back toward neutral every year, so goodwill has to be re-earned,
+ * and the bar rises: ownership expects more as he enters his prime and as the
+ * payroll (the cast) gets more expensive.
+ */
+function consequences(s: GameState, level: PlayoffLevel, act: number): void {
+  const pricey = s.cast >= 65 ? 1 : 0;
+  const expect = act === 1 ? Math.min(2, Math.floor(s.idx / 2)) : act === 4 ? 1 + pricey : 3 + pricey;
+  const gap = level - expect;
+  // Ownership remembers about three seasons: a quarter of the distance to neutral closes each year.
+  s.patience = clamp(s.patience + (52 - s.patience) * 0.25 + goodwill(s.patience, gap * 7 + (level === 5 ? 8 : 0)));
+  // His trust fades more slowly than an owner's patience, but it fades.
+  // A title helps, but the season's whole swing is capped and, like any goodwill, damped near the top.
+  s.trust = clamp(s.trust + (56 - s.trust) * 0.2 + goodwill(s.trust, clamp(gap * 3 + (level === 5 ? 5 : 0), -9, 7)));
+}
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 
 function headline(s: GameState, level: PlayoffLevel, wins: number, len: number, mvp: boolean, rng: Rng): string {
