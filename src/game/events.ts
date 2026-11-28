@@ -1,0 +1,564 @@
+import { EXILE, FA_2010, FA_2014, FA_2018, TEAMS, actAt, teamName, type Landing } from './data';
+import type { Choice, Effects, EventDef, GameState, Rng } from './types';
+
+const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+
+/** Move him (and you) to a new franchise. */
+export function moveTeam(s: GameState, to: Landing, trust: number, why: string): void {
+  s.teamId = to.teamId;
+  s.cast = to.cast;
+  s.assets = to.assets;
+  s.patience = 75;
+  s.trust = clamp(trust);
+  s.stints.push({ teamId: to.teamId, fromIdx: s.idx });
+  s.forks.push({ idx: s.idx, text: why });
+}
+
+const T = (s: GameState) => teamName(s.teamId);
+const city = (s: GameState) => TEAMS[s.teamId].city;
+
+interface SimpleChoice {
+  label: string;
+  hint?: string;
+  needAssets?: number;
+  fx: Effects;
+  out: string;
+}
+
+/** A plain memo: fixed text, fixed trade-offs. `{team}` and `{city}` are filled in. */
+function memo(id: string, from: string, subject: string, body: string, choices: SimpleChoice[]): EventDef {
+  const fill = (text: string, s: GameState) => text.replace(/\{team\}/g, T(s)).replace(/\{city\}/g, city(s));
+  return {
+    id,
+    from,
+    subject: (s) => fill(subject, s),
+    body: (s) => fill(body, s),
+    choices: (s) =>
+      choices.map((c, i) => ({
+        id: String.fromCharCode(97 + i),
+        label: c.label,
+        hint: c.hint,
+        needAssets: c.needAssets,
+        effects: c.fx,
+        outcome: fill(c.out, s),
+      })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Standing memos: every offseason
+// ---------------------------------------------------------------------------
+
+const roster: EventDef = {
+  id: 'roster',
+  from: 'Assistant GM',
+  subject: () => 'Roster plan for the summer',
+  body: (s) => {
+    const cast =
+      s.cast >= 70 ? 'a championship-level supporting cast' : s.cast >= 55 ? 'a solid playoff rotation' : s.cast >= 40 ? 'a few useful pieces and a lot of filler' : 'almost nothing around him';
+    const assets = s.assets >= 55 ? 'a full cupboard of picks and cap room' : s.assets >= 30 ? 'some picks and a little flexibility' : 'very little left to trade';
+    return `Where we stand: ${cast}, and ${assets}. Contracts expire and legs get older, so the group gets worse every summer we do nothing. Tell me which way to go.`;
+  },
+  choices: (s) => {
+    const act = actAt(s.idx).n;
+    return [
+      {
+        id: 'allin',
+        label: 'Trade picks for a proven star',
+        hint: 'Big jump now, costs most of your future',
+        needAssets: 30,
+        effects: { cast: 13, assets: -30, trust: act === 1 ? 2 : 4 },
+        outcome: 'The deal is done. The back page calls it a heist; the draft board in your office is nearly empty.',
+      },
+      {
+        id: 'vets',
+        label: 'Sign veterans who fit around him',
+        hint: 'Modest upgrade, modest cost',
+        needAssets: 10,
+        effects: { cast: 6, assets: -10 },
+        outcome: 'Two shooters and a backup big sign on. Nobody throws a parade, but the rotation makes sense.',
+      },
+      {
+        id: 'draft',
+        label: 'Build through the draft',
+        hint: act === 1 ? 'Slow, cheap, keeps options open' : 'Slow and cheap; he would rather win now',
+        effects: { cast: 3, assets: 8, trust: act === 1 ? 0 : -4 },
+        outcome: 'You keep the picks and use them. The kids can play, eventually.',
+      },
+      {
+        id: 'hold',
+        label: 'Stand pat and bank flexibility',
+        hint: 'Roster ages; cupboard refills',
+        effects: { assets: 14, trust: act === 1 ? -1 : -3 },
+        outcome: 'A quiet summer. The cap sheet looks beautiful. The depth chart does not.',
+      },
+    ];
+  },
+};
+
+const workload: EventDef = {
+  id: 'workload',
+  from: 'Head Athletic Trainer',
+  subject: () => 'His minutes this season',
+  body: (s) => {
+    const state =
+      s.wear >= 70 ? 'His body is carrying a frightening amount of mileage.' : s.wear >= 45 ? 'The mileage is starting to show up in the scans.' : s.wear >= 20 ? 'He recovers faster than anyone I have worked with, but nobody is immune.' : 'He is as fresh as he will ever be.';
+    return `${state} I need a number from you before camp. More minutes win more games and score more points this year. They also get paid back later, with interest.`;
+  },
+  choices: () => [
+    {
+      id: 'heavy',
+      label: 'Heavy: 40 minutes, every night',
+      hint: 'More wins and points now, more wear',
+      run: (s) => {
+        s.workload = 'heavy';
+      },
+      outcome: 'He nods. He was going to ask for that anyway.',
+    },
+    {
+      id: 'standard',
+      label: 'Standard: 36 minutes, a few nights off',
+      hint: 'Balanced',
+      run: (s) => {
+        s.workload = 'standard';
+      },
+      outcome: 'A normal star workload. The trainer files the plan without comment.',
+    },
+    {
+      id: 'managed',
+      label: 'Managed: 32 minutes, rest on back-to-backs',
+      hint: 'Fewer games and wins, protects his body',
+      run: (s) => {
+        s.workload = 'managed';
+        s.trust = clamp(s.trust - (actAt(s.idx).n === 4 ? 0 : 2));
+      },
+      outcome: 'The trainer looks relieved. The ticket office does not.',
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// Offseason pools, one per act
+// ---------------------------------------------------------------------------
+
+const ACT_POOLS: Record<number, EventDef[]> = {
+  1: [
+    memo('a1_coach', 'Ownership', 'The coaching search', 'We need a head coach who can grow with him. I have two finalists and the option of keeping the man we have. Your call, but I will remember whose call it was.', [
+      { label: 'Hire the veteran disciplinarian', hint: 'Better habits, colder relationship', fx: { cast: 4, trust: -4 }, out: 'Practices get longer and louder. The defence improves. He calls the coach "sir" without warmth.' },
+      { label: 'Hire the players’ coach he likes', hint: 'He is happy; structure is loose', fx: { trust: 6, cast: 1 }, out: 'He texts you a single thumbs-up. Film sessions start on time, more or less.' },
+      { label: 'Keep the incumbent', hint: 'Saves money, tests the owner', fx: { patience: -6, assets: 4 }, out: 'Continuity, you tell the press. Ownership reads the same quote with a raised eyebrow.' },
+    ]),
+    memo('a1_circle', 'His camp', 'Jobs for his friends', 'He would like three childhood friends on the payroll: one in the equipment room, one in player development, one "in the front office." He has not made it a demand. Yet.', [
+      { label: 'Hire all three', hint: 'He feels at home; ownership grumbles', fx: { trust: 8, patience: -6 }, out: 'The friends arrive in matching team polos. He has never looked more comfortable in the building.' },
+      { label: 'Offer one junior role', hint: 'A compromise', fx: { trust: 3 }, out: 'One friend starts in the video room. It turns out he is good at it.' },
+      { label: 'Decline politely', hint: 'Keeps the org chart clean', fx: { trust: -8, patience: 3 }, out: 'He says he understands. He stops dropping by your office after practice.' },
+    ]),
+    memo('a1_extension', 'His agent', 'Rookie extension', 'He will sign. The question is for how long. The team wants five years. He wants three and a player option, so that he can look around while he is still in his prime.', [
+      { label: 'Push for five years', hint: 'Security for the team', fx: { trust: -6, patience: 10 }, out: 'He signs the long deal after a tense week. Ownership sends champagne. His agent sends nothing.' },
+      { label: 'Give him three and the option', hint: 'He holds the leverage', fx: { trust: 8, patience: -6 }, out: 'He signs in ten minutes. Ownership now knows exactly what year to be nervous about.' },
+    ]),
+    memo('a1_usa', 'Team USA liaison', 'A summer with the national team', 'The national team wants him for a full summer of camps and games. He wants to go. Your medical staff would rather he spent July on a beach.', [
+      { label: 'Encourage him to go', hint: 'He grows; adds mileage', fx: { trust: 4, wear: 3, wins: 1 }, out: 'He comes back with a medal and three new moves stolen from older stars.' },
+      { label: 'Ask him to rest', hint: 'Fresh legs; he sulks', fx: { trust: -4, wear: -3 }, out: 'He stays home and watches every game on television with his arms folded.' },
+    ]),
+  ],
+  2: [
+    memo('a2_star', 'His camp', 'He wants a second star', 'He has a name in mind, an All-Star who is unhappy where he is. Getting him means most of your picks. Not getting him means a conversation neither of you will enjoy.', [
+      { label: 'Pay the price', hint: 'A real co-star; the cupboard is bare', needAssets: 30, fx: { cast: 14, assets: -30, trust: 8 }, out: 'The trade call ends at 2 a.m. He posts a photo of two jerseys side by side.' },
+      { label: 'Counter with role players', hint: 'Cheaper, less than he asked for', needAssets: 10, fx: { cast: 5, assets: -10, trust: -3 }, out: 'You bring in two rotation players. He is professional about it, which is not the same as pleased.' },
+      { label: 'Ask him to trust the plan', hint: 'Keeps assets; costs goodwill', fx: { trust: -8, assets: 5 }, out: '"The plan," he repeats, slowly, as if testing how the words taste.' },
+    ]),
+    memo('a2_coach', 'Head Coach', 'He has stopped listening to me', 'I draw up a play and he runs something else. It usually works, which makes it worse. I need to know if you are backing me or him.', [
+      { label: 'Back the coach', hint: 'Structure holds; he notices', fx: { trust: -7, cast: 3 }, out: 'You sit both of them down. The plays get run. The silence in the film room could be bottled.' },
+      { label: 'Replace the coach', hint: 'He wins; ownership pays two salaries', fx: { trust: 7, patience: -8 }, out: 'The coach is gone by Friday. Everyone in the league now knows who runs your bench.' },
+      { label: 'Mediate and split the difference', hint: 'Nobody is happy, nobody leaves', fx: { trust: 1 }, out: 'A truce: the coach calls the first three quarters, he calls the fourth.' },
+    ]),
+    memo('a2_tax', 'Ownership', 'The luxury tax bill', 'I have seen the projected tax number and I would like you to explain to me why I should pay it. Use small words.', [
+      { label: 'Fight for the full budget', hint: 'Keeps the roster; spends your credit', fx: { patience: -10, cast: 4 }, out: 'You win the argument. The owner signs the cheque and mentions, lightly, that he keeps receipts.' },
+      { label: 'Shed salary', hint: 'Owner is happy; roster and star are not', fx: { cast: -6, patience: 10, trust: -6 }, out: 'A useful veteran is traded for cap relief. He finds out from a reporter.' },
+      { label: 'Attach a pick to dump a bad contract', hint: 'Roster intact, future thinner', needAssets: 10, fx: { assets: -10, patience: 4 }, out: 'A creative three-team deal makes the number smaller. It also makes your draft smaller.' },
+    ]),
+    memo('a2_rings', 'PR Director', '"Still no ring" is trending', 'Every talk show in the country is running the same segment about him and championships. He reads all of it. How do you want to handle the press this year?', [
+      { label: 'Take the heat yourself', hint: 'You become the story', fx: { trust: 6, patience: -4 }, out: 'You tell the cameras the roster is your responsibility. The segments change subject. Some of them now feature you.' },
+      { label: 'Challenge him publicly', hint: 'Risky motivation', fx: { trust: -8, wins: 3 }, out: 'You say greatness is measured in June. He plays the first month of the season like a man settling a score.' },
+      { label: 'Say nothing', hint: 'Let it burn out', fx: {}, out: 'The cycle moves on after a week. It will be back in May.' },
+    ]),
+  ],
+  3: [
+    memo('a3_tweet', 'PR Director', 'He posted about the roster', 'At 11:40 last night he posted that the team needs "another playmaker." It has four million views. Reporters are in the lobby.', [
+      { label: 'Go and get him a playmaker', hint: 'He gets his way, in public', needAssets: 20, fx: { assets: -20, cast: 9, trust: 6 }, out: 'A point guard arrives within the week. The league takes note of how transactions get made here.' },
+      { label: 'Handle it privately', hint: 'You hold the line quietly', fx: { trust: -3, patience: 5 }, out: 'A long dinner. He deletes nothing, but he does not post again.' },
+      { label: 'Let a rival narrative leak', hint: 'You win the news cycle and lose him', fx: { trust: -12, patience: 4 }, out: 'A story appears about stars who want to be general managers. He knows exactly where it came from.' },
+    ]),
+    memo('a3_agency', 'His agent', 'Another client of ours', 'We represent a guard who would look good in your backcourt. He is asking for more than the market says he is worth. I am sure you appreciate how these relationships work.', [
+      { label: 'Pay the premium', hint: 'Keeps the peace, strains the cap', needAssets: 12, fx: { trust: 8, assets: -12, cast: 3 }, out: 'The guard signs. He is fine. The contract is not.' },
+      { label: 'Offer market value only', hint: 'Sound business, cold shoulder', fx: { trust: -7 }, out: 'The guard signs elsewhere. Your next three calls to the agency go to voicemail.' },
+    ]),
+    memo('a3_assistant', 'His camp', 'A suggestion about the bench', 'He thinks the lead assistant should be the head coach. He has thought so for a while. He would like you to think so too.', [
+      { label: 'Promote the assistant', hint: 'His coach, his team', fx: { trust: 8, patience: -5 }, out: 'The new coach’s first timeout looks a lot like a conversation between old friends.' },
+      { label: 'Keep the current coach', hint: 'Experience over preference', fx: { trust: -6, cast: 2 }, out: 'The coach stays and knows why you had to say so out loud.' },
+    ]),
+    memo('a3_costar', 'Assistant GM', 'Our second star wants out', 'The young co-star is tired of being the sidekick and has asked for a trade. He has not gone public. We have a few days to choose how this goes.', [
+      { label: 'Trade him for picks', hint: 'Roster drops, cupboard fills', fx: { cast: -10, assets: 26 }, out: 'He goes west for three first-rounders. He will make an All-Star team within the year.' },
+      { label: 'Trade him for veterans', hint: 'Stay competitive', fx: { cast: -3, assets: 6, trust: 4 }, out: 'You get two starters back. The team is older and, for now, about as good.' },
+      { label: 'Have LeBron talk him round', hint: 'It might hold', fx: { trust: 3, wins: -1 }, out: 'They meet for three hours. The request is withdrawn, and everyone agrees not to mention it again.' },
+    ]),
+    memo('a3_studio', 'His camp', 'A film shoot in July', 'His production company has a feature shooting for six weeks this summer. He will train on set. He would like the team’s blessing rather than the team’s opinion.', [
+      { label: 'Give the blessing', hint: 'He appreciates it', fx: { trust: 5, wear: -1 }, out: 'A court is built on the studio lot. He shows up to camp in shape and in a good mood.' },
+      { label: 'Object on the record', hint: 'Basketball first', fx: { trust: -6, wins: 1 }, out: 'He shoots the film anyway, then spends October proving a point to you.' },
+    ]),
+  ],
+  4: [
+    memo('a4_surgery', 'Team Physician', 'Cleaning up the foot', 'There is an offseason procedure that would take real mileage off his foot. He would miss the first few weeks. Without it he plays through pain all year, and it only gets worse.', [
+      { label: 'Schedule the procedure', hint: 'Misses about 12 games; sheds wear', fx: { wear: -14, rest: 12 }, out: 'It goes well. He watches the opening weeks in a walking boot and a very good suit.' },
+      { label: 'Play through it', hint: 'Available now, pays later', fx: { wear: 6, trust: 2 }, out: 'He tapes it tighter and says he has played through worse. He has.' },
+    ]),
+    memo('a4_role', 'Head Coach', 'Who runs the offence now', 'We have younger legs who can carry the scoring. I would like to move him off the ball and save him for fourth quarters. He will not like hearing it from me.', [
+      { label: 'Redesign around the younger players', hint: 'Better team, bruised pride', fx: { cast: 5, trust: -6, ppg: -2.5, wear: -3 }, out: 'He listens, says "all right," and spends the year as the most overqualified second option in history.' },
+      { label: 'Keep him as the hub', hint: 'He stays the centre of everything', fx: { trust: 4, wear: 4 }, out: 'Everything still runs through him. Most nights that is still the right answer.' },
+    ]),
+    memo('a4_rebuild', 'Ownership', 'Thinking about what comes after', 'I have to consider the franchise after him. I would like to start collecting young players and picks now. Tell me why I should not.', [
+      { label: 'Refuse: contend while he is here', hint: 'Spends credit and picks', needAssets: 10, fx: { patience: -10, assets: -10, cast: 6, trust: 4 }, out: 'You talk the owner into one more push. He agrees, in the tone of a man starting a stopwatch.' },
+      { label: 'Do both, carefully', hint: 'A half-step', fx: { cast: 1, assets: 4 }, out: 'One pick kept, one veteran signed. Nobody is thrilled. Nobody is angry.' },
+      { label: 'Start the youth movement', hint: 'Future first; he is insulted', fx: { assets: 16, cast: -5, trust: -8, patience: 8 }, out: 'The roster gets younger around him. He starts referring to teammates as "the kids."' },
+    ]),
+    memo('a4_record', 'Analytics', 'The record chase', 'He is climbing the all-time lists and every arena wants to see the milestone nights. We can feed the chase with a few more touches a game, or we can play it straight.', [
+      { label: 'Feed the chase', hint: 'More points, slightly worse offence', fx: { ppg: 2, wins: -2, trust: 5 }, out: 'The plays called for him go up. So do the ticket prices on the road.' },
+      { label: 'Play it straight', hint: 'Team first', fx: { wins: 1, trust: -2 }, out: 'He says the numbers will come on their own. He checks them anyway.' },
+    ]),
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// In-season pool
+// ---------------------------------------------------------------------------
+
+const MID_POOL: EventDef[] = [
+  memo('m_deadline', 'Assistant GM', 'Trade deadline, 48 hours out', 'Phones are busy. We can buy a rotation piece, sell one for picks, or sit on our hands.', [
+    { label: 'Buy', hint: 'Help now', needAssets: 15, fx: { assets: -15, cast: 6, trust: 2 }, out: 'A veteran wing joins in time for the road trip and hits four threes in his first game.' },
+    { label: 'Stand pat', fx: {}, out: 'The deadline passes. Your phone finally stops buzzing.' },
+    { label: 'Sell', hint: 'Picks for later; he is not amused', fx: { cast: -5, assets: 15, trust: -6 }, out: 'A starter is traded for a first-rounder. He hears about it during shootaround.' },
+  ]),
+  memo('m_ankle', 'Head Athletic Trainer', 'He rolled his ankle last night', 'It is a moderate sprain. He says he can play Friday. I would hold him out two weeks. You are the tiebreaker.', [
+    { label: 'Sit him for two weeks', hint: 'Lose games, protect the body', fx: { rest: 7, wear: -3 }, out: 'The team goes 3–4 without him. He returns moving like himself.' },
+    { label: 'Clear him for Friday', hint: 'Wins now, wear later', fx: { wear: 7, wins: 1 }, out: 'He plays 41 minutes on a taped ankle and scores 35. The trainer does not speak to you for a day.' },
+    { label: 'Let him decide', hint: 'He will play', fx: { trust: 4, wear: 5 }, out: 'He plays, of course. He appreciates being asked.' },
+  ]),
+  memo('m_feud', 'Head Coach', 'Two of our veterans are not speaking', 'It started over a missed rotation and now involves their wives. It is getting into the games.', [
+    { label: 'Trade one of them', hint: 'Clean break', fx: { cast: -2, assets: 4, wins: 1 }, out: 'One of them is a Sacramento King by Thursday. The room breathes out.' },
+    { label: 'Ask LeBron to sort it out', hint: 'His locker room', fx: { trust: 3, wins: 2 }, out: 'He books a restaurant, pays for dinner, and does not let anyone leave until it is settled.' },
+    { label: 'Leave it to the players', hint: 'It may fester', fx: { wins: -3 }, out: 'It festers. A pass that should have been thrown in a close game is not thrown.' },
+  ]),
+  memo('m_postgame', 'PR Director', 'His postgame comments', 'After the loss he said the roster is "top-heavy" and that he "is not the general manager." The clip is everywhere.', [
+    { label: 'Agree with him in public', hint: 'He feels backed; ownership feels blamed', fx: { trust: 5, patience: -6 }, out: 'You tell reporters he is right and that help is coming. Ownership asks who authorised "help."' },
+    { label: 'Have a private word', hint: 'Hold your ground', fx: { trust: -5, patience: 4 }, out: 'You remind him that everyone in the building wants the same thing. He says, "Do they?"' },
+  ]),
+  memo('m_buyout', 'Assistant GM', 'A veteran is about to be bought out', 'A former All-Star is getting cut loose by a lottery team. He would sign with us for the minimum if we open a roster spot.', [
+    { label: 'Sign him', hint: 'Depth for the playoffs', fx: { cast: 3 }, out: 'He is slower than you remembered and smarter than you expected. He helps.' },
+    { label: 'Keep the young player instead', hint: 'A development bet', fx: { assets: 3 }, out: 'The veteran signs with a rival. The young player you kept gets another year to grow.' },
+  ]),
+  memo('m_skid', 'Ownership', 'Six losses in a row', 'I am watching the same games you are. Give me a reason not to make a change on the bench.', [
+    { label: 'Change the coach', hint: 'A jolt, at a cost', fx: { wins: 2, patience: -8, trust: 2 }, out: 'The interim coach simplifies everything. The team wins eight of its next ten.' },
+    { label: 'Back the coach', hint: 'Ride it out', fx: { patience: 2, trust: -1 }, out: 'You give a vote of confidence and mean it. The streak ends at seven.' },
+  ]),
+  memo('m_allstar', 'League Office', 'All-Star weekend requests', 'The league would like him for the game, a skills event, two sponsor appearances and a late-night show. He has said yes to all of it.', [
+    { label: 'Let him do everything', hint: 'He loves it; no rest', fx: { trust: 3, wear: 2 }, out: 'He is on television for seventy-two straight hours and flies back delighted.' },
+    { label: 'Ask him to cut it down', hint: 'A real break', fx: { trust: -2, wear: -3 }, out: 'He plays the game and skips the rest. He sleeps for most of Monday.' },
+  ]),
+  memo('m_minutes', 'Head Athletic Trainer', 'He played 44 minutes again', 'That is five times this month. The coach says he needs him out there. I say January is a strange time to spend what we will need in May.', [
+    { label: 'Order a minutes cap', hint: 'Lose a few games, save his legs', fx: { wear: -5, wins: -2 }, out: 'The coach complies, visibly. Two winnable games get away in the fourth quarter.' },
+    { label: 'Let it ride', hint: 'Win now', fx: { wear: 5, wins: 2 }, out: 'He keeps playing 40-plus and the team keeps winning. The trainer keeps a file.' },
+  ]),
+  memo('m_rookie', 'Head Coach', 'The rookie wants real minutes', 'He has earned them in practice. Playing him means benching a veteran LeBron trusts, and living with rookie mistakes.', [
+    { label: 'Play the rookie', hint: 'Growth for later', fx: { cast: 3, wins: -1, assets: 2 }, out: 'The kid loses you a game in February and wins you two in March.' },
+    { label: 'Stay with the veteran', hint: 'Stability', fx: { trust: 2 }, out: 'The veteran keeps his spot. The rookie keeps his warm-ups on.' },
+  ]),
+  memo('m_national', 'League Office', 'A reminder about resting stars', 'We note that he is listed as questionable for Thursday’s national broadcast, the second night of a back-to-back. The league takes a dim view of healthy stars in street clothes.', [
+    { label: 'Rest him anyway', hint: 'Body over broadcast', fx: { wear: -3, patience: -3, rest: 1 }, out: 'He sits. The league fines the team. The owner forwards you the invoice.' },
+    { label: 'Play him', hint: 'Keep everyone happy but his knees', fx: { wear: 3, trust: 1 }, out: 'He plays, scores 30 and ices both knees on the flight home.' },
+  ]),
+];
+
+// ---------------------------------------------------------------------------
+// Hinge seasons
+// ---------------------------------------------------------------------------
+
+const welcome: EventDef = {
+  id: 'welcome',
+  from: 'Ownership',
+  hinge: true,
+  blocking: true,
+  subject: (s) => (s.teamId === 'CLE' ? 'We got him' : `The balls bounced our way: he is coming to ${city(s)}`),
+  body: (s) =>
+    `${s.flags.includes('lottery_spin') && s.teamId !== 'CLE' ? 'In another world Cleveland wins this lottery. In this one, the ' + T(s) + ' did.' : 'Cleveland won the lottery, and the most anticipated prospect in a generation is staying forty miles from home.'} You are running basketball operations. He is nineteen. You have him under contract for the start of what could be a very long career, and your only job is to not waste it.`,
+  choices: () => [
+    { id: 'ok', label: 'Get to work', outcome: 'The draft-night cap is still on your desk. The phone is already ringing.' },
+  ],
+};
+
+function freeAgency(id: string, year: number, pool: Landing[]): EventDef {
+  const options = (s: GameState) => {
+    const list = pool.filter((d) => d.teamId !== s.teamId);
+    // From 2014 on, going home is on the table for a player who left.
+    if (year >= 2014 && s.teamId !== s.originTeamId) {
+      list.unshift({ teamId: s.originTeamId, cast: 62, assets: 44, pitch: 'Home. Young talent, trade chips, and unfinished business with the city that drafted him.' });
+    }
+    return list;
+  };
+  const tier = (s: GameState) => (s.trust >= 65 ? 'loyal' : s.trust >= 35 ? 'open' : 'gone');
+  const best = (s: GameState) => options(s).reduce((a, b) => (b.cast > a.cast ? b : a));
+
+  return {
+    id,
+    from: 'His agent',
+    hinge: true,
+    blocking: true,
+    subject: () => `Free agency, summer of ${year}`,
+    body: (s) => {
+      const menu = options(s)
+        .map((d) => `• ${teamName(d.teamId)}: ${d.pitch}`)
+        .join('\n');
+      const mood =
+        tier(s) === 'loyal'
+          ? `He trusts you. If you tell him the ${T(s)} are the place to win, he will sign again. If you tell him it is time to go, he will ask where, and he will expect you to come.`
+          : tier(s) === 'open'
+            ? `He has not decided. He is willing to hear your case for staying with the ${T(s)}, but he is taking meetings, and he has told every team that you come with him.`
+            : `I will be direct: he does not believe this front office can build a winner, and he has already chosen. His new team wants the one executive who knows how to build around him, so you are part of the deal.`;
+      return `His contract is up and the whole league has cleared cap space.\n\n${mood}\n\nWho is calling:\n${menu}`;
+    },
+    choices: (s) => {
+      const t = tier(s);
+      const moves: Choice[] = options(s).map((d) => ({
+        id: `go_${d.teamId}`,
+        label: `Take him to the ${teamName(d.teamId)}`,
+        hint: d.teamId === s.originTeamId ? 'The homecoming' : `Supporting cast ${d.cast}, assets ${d.assets}`,
+        run: (st: GameState) => {
+          const from = T(st);
+          const home = d.teamId === st.originTeamId;
+          moveTeam(st, d, Math.max(st.trust, 55) + 8, home ? `${year}: he went home to ${TEAMS[d.teamId].city}.` : `${year}: left the ${from} for the ${teamName(d.teamId)}.`);
+          return home
+            ? `He announces it in a first-person essay. ${TEAMS[d.teamId].city} forgives everything by lunchtime.`
+            : `He announces it on live television. ${from} fans burn jerseys; ${TEAMS[d.teamId].city} sells out the season in an afternoon. Your new office has a better view.`;
+        },
+      }));
+
+      if (t === 'gone') {
+        const d = best(s);
+        return [
+          {
+            id: 'follow',
+            label: `Pack your office for ${TEAMS[d.teamId].city}`,
+            hint: 'His decision, not yours',
+            run: (st: GameState) => {
+              const from = T(st);
+              moveTeam(st, d, 45, `${year}: walked away from the ${from} and chose the ${teamName(d.teamId)} on his own.`);
+              return `He never asked what you thought. You find out which city you live in from the broadcast, like everyone else.`;
+            },
+          },
+        ];
+      }
+
+      const pitch = (kind: 'roster' | 'legacy'): Choice => ({
+        id: `pitch_${kind}`,
+        label: kind === 'roster' ? 'Pitch him on staying: the roster' : 'Pitch him on staying: loyalty and legacy',
+        hint: kind === 'roster' ? (s.cast >= 65 ? 'This roster makes a strong case' : 'This roster makes a weak case') : s.trust >= 50 ? 'He is listening' : 'He is sceptical',
+        run: (st: GameState, rng: Rng) => {
+          const p = kind === 'roster' ? (st.cast >= 65 ? 0.78 : st.cast >= 55 ? 0.45 : 0.2) : (st.trust - 15) / 60;
+          if (rng() < p) {
+            st.trust = clamp(st.trust + 6);
+            st.patience = clamp(st.patience + 15);
+            st.forks.push({ idx: st.idx, text: `${year}: he listened to your pitch and re-signed with the ${T(st)}.` });
+            return `Three days of silence, then a one-line text: "Let’s finish it." He re-signs. ${city(st)} exhales.`;
+          }
+          const d = best(st);
+          const from = T(st);
+          moveTeam(st, d, 45, `${year}: your pitch failed and he left the ${from} for the ${teamName(d.teamId)}.`);
+          return `He hears you out, thanks you, and signs with the ${teamName(d.teamId)}. Their owner hires you the same week, on his recommendation, which he does not let you forget.`;
+        },
+      });
+
+      if (t === 'loyal') {
+        return [
+          {
+            id: 'stay',
+            label: `Re-sign with the ${T(s)}`,
+            hint: 'He stays because you asked',
+            run: (st: GameState) => {
+              st.trust = clamp(st.trust + 5);
+              st.patience = clamp(st.patience + 15);
+              st.forks.push({ idx: st.idx, text: `${year}: he re-signed with the ${T(st)} without taking a meeting.` });
+              return `No television special. A press release, a handshake, and a parade of relieved season-ticket holders.`;
+            },
+          },
+          ...moves,
+        ];
+      }
+      return [pitch('roster'), pitch('legacy'), ...moves];
+    },
+  };
+}
+
+const lockout: EventDef = memo(
+  'lockout',
+  'League Office',
+  'Lockout: the season will be 66 games',
+  'The owners and players have settled, late. The season starts on Christmas and is compressed into four months, with back-to-back-to-backs. Until camp opens, teams may not contact players. Informally, people find ways.',
+  [
+    { label: 'Quietly arrange workouts for him and the roster', hint: 'Sharp start; bends the rules', fx: { trust: 4, wins: 3, wear: 2 }, out: 'A "charity scrimmage" series keeps the group together. They open the season in midseason form.' },
+    { label: 'Follow the rules and let him rest', hint: 'Fresh legs for a brutal schedule', fx: { wear: -5, wins: -1 }, out: 'He spends the autumn with his family. He reports to camp rested and a step slow for two weeks.' },
+  ],
+);
+lockout.hinge = true;
+
+const bubble: EventDef = memo(
+  'bubble',
+  'League Office',
+  'The season is suspended',
+  'A pandemic has stopped the league in March. The plan is to finish the season in summer, in a sealed campus in Florida with no fans, no families for weeks, and daily testing. Some stars are wavering about going.',
+  [
+    { label: 'Go all in on the bubble', hint: 'A title is a title', fx: { wins: 3, wear: 3, trust: 3 }, out: 'He treats the campus like a monastery. Three months away from home, for one goal.' },
+    { label: 'Tell him the choice is his, with no pressure', hint: 'He goes, on his terms', fx: { trust: 6, wins: -1 }, out: 'He goes anyway, but he remembers that you did not push.' },
+  ],
+);
+bubble.hinge = true;
+
+const son: EventDef = {
+  id: 'son',
+  from: 'His camp',
+  hinge: true,
+  subject: () => 'His son is in this draft',
+  body: (s) =>
+    `He has said for years that he wants to share an NBA floor with his son. The young man is a second-round talent at best. No father and son have ever played together in this league, and the ${T(s)} hold the picks to make it happen. The whole sport is watching what you do on draft night.`,
+  choices: () => [
+    {
+      id: 'second',
+      label: 'Take him in the second round',
+      hint: 'A roster spot for history',
+      effects: { trust: 14, cast: -1, assets: -4, flag: 'father_son', fork: '2024: drafted his son; father and son shared the floor.' },
+      outcome: 'On opening night they check in together. The arena stands for a full minute. He will tell you later it was the best night of his career.',
+    },
+    {
+      id: 'first',
+      label: 'Trade up and make it a first-round moment',
+      hint: 'Expensive, unforgettable',
+      needAssets: 20,
+      effects: { trust: 18, cast: -1, assets: -20, flag: 'father_son', fork: '2024: traded up to draft his son in the first round.' },
+      outcome: 'The commissioner reads the name. He is in the green room in tears. Draft analysts are less moved.',
+    },
+    {
+      id: 'pass',
+      label: 'Pass, and draft for need',
+      hint: 'Basketball decision; he will not forget it',
+      effects: { trust: -14, cast: 2, fork: '2024: passed on drafting his son.' },
+      outcome: 'Another team takes his son eleven picks later. He congratulates the young man on camera and does not look at you for a month.',
+    },
+  ],
+};
+
+const farewell: EventDef = {
+  id: 'farewell',
+  from: 'His camp',
+  hinge: true,
+  subject: () => 'Season twenty-four',
+  body: () =>
+    `He is forty-two. Nobody has ever played a twenty-fourth season. He has not said this is the last one, but he asked me to ask you how you would want it to go, which he has never done before.`,
+  choices: () => [
+    {
+      id: 'tour',
+      label: 'Announce a farewell tour',
+      hint: 'Every arena says goodbye; the season becomes a ceremony',
+      effects: { trust: 10, patience: 15, wins: -2, ppg: 1, flag: 'farewell', fork: '2026: announced a farewell tour.' },
+      outcome: 'Thirty arenas, thirty tribute videos, thirty rocking chairs he will never sit in. He pretends to hate it.',
+    },
+    {
+      id: 'quiet',
+      label: 'Say nothing and chase one more ring',
+      hint: 'No ceremony, full focus',
+      effects: { wins: 3, trust: 3, fork: '2026: skipped the farewell tour for one last title run.' },
+      outcome: 'No announcement. He tells the team in camp: "I did not come back to wave."',
+    },
+    {
+      id: 'bench',
+      label: 'Ask him to come off the bench',
+      hint: 'Best for the team and his body; hardest to say',
+      effects: { cast: 5, wear: -5, ppg: -5, trust: -8, fork: '2026: finished his career as a sixth man.' },
+      outcome: 'A long pause. Then: "If it wins." He becomes the most decorated sixth man the sport has seen.',
+    },
+  ],
+};
+
+const hotseat: EventDef = {
+  id: 'hotseat',
+  from: 'Ownership',
+  hinge: true,
+  blocking: true,
+  subject: () => 'We need to talk about your position',
+  body: (s) =>
+    `I have run out of patience with the results. ${s.trust >= 40 ? 'I intended to make a change this morning. Then he called me, and I am told he was very clear about who he wants running this team.' : 'I am making a change, and since he has made it plain he is not happy here either, I am taking the best offer for him too.'}`,
+  choices: (s) =>
+    s.trust >= 40
+      ? [
+          {
+            id: 'saved',
+            label: 'Thank him, and get back to work',
+            hint: 'He spent his credit to save your job',
+            run: (st: GameState) => {
+              st.patience = 40;
+              st.trust = clamp(st.trust - 12);
+              st.forks.push({ idx: st.idx, text: `${2003 + st.idx}: ownership tried to fire you; he vetoed it.` });
+              return 'You keep your office. He keeps the receipt.';
+            },
+          },
+        ]
+      : [
+          {
+            id: 'exile',
+            label: 'Clear out your desk and follow him',
+            hint: 'A new city for both of you',
+            run: (st: GameState, rng: Rng) => {
+              const pool = EXILE.filter((t) => t !== st.teamId);
+              const to = pool[Math.floor(rng() * pool.length)];
+              const from = T(st);
+              moveTeam(st, { teamId: to, cast: 52, assets: 36, pitch: '' }, 45, `${2003 + st.idx}: the ${from} fired you and traded him to the ${teamName(to)}, who hired you.`);
+              return `He is traded to the ${teamName(to)} for a mountain of picks. Their owner, who has just bet the franchise on him, asks who built his best teams. You start Monday.`;
+            },
+          },
+        ],
+};
+
+// ---------------------------------------------------------------------------
+// Registry
+// ---------------------------------------------------------------------------
+
+const ALL: EventDef[] = [
+  roster,
+  workload,
+  welcome,
+  hotseat,
+  lockout,
+  bubble,
+  son,
+  farewell,
+  freeAgency('fa2010', 2010, FA_2010),
+  freeAgency('fa2014', 2014, FA_2014),
+  freeAgency('fa2018', 2018, FA_2018),
+  ...MID_POOL,
+  ...Object.values(ACT_POOLS).flat(),
+];
+
+export const EVENTS: Record<string, EventDef> = Object.fromEntries(ALL.map((e) => [e.id, e]));
+
+/** Offseason hinge by season index. */
+export const OFFSEASON_HINGE: Record<number, string> = {
+  7: 'fa2010',
+  8: 'lockout',
+  11: 'fa2014',
+  15: 'fa2018',
+  21: 'son',
+  23: 'farewell',
+};
+
+export const MIDSEASON_HINGE: Record<number, string> = { 16: 'bubble' };
+
+export const actPoolIds = (act: number) => ACT_POOLS[act].map((e) => e.id);
+export const midPoolIds = () => MID_POOL.map((e) => e.id);

@@ -1,0 +1,147 @@
+import { ACTS, GHOST, SCORING_RECORD, TEAMS, seasonLabel } from '../game/data';
+import { ghostTotals, yourTotals, type Totals } from '../game/engine';
+import type { GameState, PlayoffLevel } from '../game/types';
+
+const RESULT: Record<PlayoffLevel, string> = { 0: 'Missed', 1: 'Rd 1', 2: 'Rd 2', 3: 'Conf. finals', 4: 'Finals', 5: 'Champion' };
+
+export function CompareTable({ you, real, caption }: { you: Totals; real: Totals; caption: string }) {
+  const rows: [string, number, number][] = [
+    ['Championships', you.rings, real.rings],
+    ['Finals reached', you.finals, real.finals],
+    ['MVP awards', you.mvps, real.mvps],
+    ['Points', you.points, real.points],
+    ['Games', you.games, real.games],
+    ['Legacy score', you.legacy, real.legacy],
+  ];
+  return (
+    <table className="compare">
+      <caption>{caption}</caption>
+      <thead>
+        <tr>
+          <th scope="col"></th>
+          <th scope="col">Yours</th>
+          <th scope="col">Real</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([label, a, b]) => (
+          <tr key={label}>
+            <th scope="row">{label}</th>
+            <td className={a > b ? 'ahead' : a < b ? 'behind' : ''}>{a.toLocaleString()}</td>
+            <td>{b.toLocaleString()}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function Ledger({ game }: { game: GameState }) {
+  const n = game.history.length;
+  if (n === 0) {
+    return (
+      <section className="card">
+        <h2>The ledger</h2>
+        <p>Nothing to compare yet. After each season, your version of his career is set against the real one here.</p>
+      </section>
+    );
+  }
+  const you = yourTotals(game);
+  const toRecord = SCORING_RECORD - you.points;
+  return (
+    <section>
+      <div className="card">
+        <h2>The ledger</h2>
+        <CompareTable you={you} real={ghostTotals(n)} caption={`Your timeline against the real one, through ${n} ${n === 1 ? 'season' : 'seasons'}`} />
+        <p className="note">
+          {toRecord > 0
+            ? `${toRecord.toLocaleString()} points short of the old all-time scoring record of ${SCORING_RECORD.toLocaleString()}.`
+            : `Past the old all-time scoring record of ${SCORING_RECORD.toLocaleString()} by ${(-toRecord).toLocaleString()} points.`}
+        </p>
+      </div>
+      <div className="card scroll">
+        <h3>Season by season</h3>
+        <table className="seasons">
+          <thead>
+            <tr>
+              <th scope="col">Season</th>
+              <th scope="col">Yours</th>
+              <th scope="col">Real</th>
+            </tr>
+          </thead>
+          <tbody>
+            {game.history.map((h) => {
+              const g = GHOST[h.idx];
+              return (
+                <tr key={h.idx}>
+                  <th scope="row">{seasonLabel(h.idx)}</th>
+                  <td>
+                    {TEAMS[h.teamId].city} {h.wins}–{h.losses}, {h.ppg.toFixed(1)} ppg
+                    <small className={h.playoff === 5 ? 'champ' : ''}>
+                      {RESULT[h.playoff]}
+                      {h.mvp ? ' · MVP' : ''}
+                    </small>
+                  </td>
+                  <td>
+                    {g ? (
+                      <>
+                        {g.team} {g.w}–{g.l}, {g.ppg.toFixed(1)} ppg
+                        <small className={g.playoff === 5 ? 'champ' : ''}>
+                          {RESULT[g.playoff]}
+                          {g.mvp ? ' · MVP' : ''}
+                        </small>
+                      </>
+                    ) : (
+                      'In progress'
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+export function Timeline({ game }: { game: GameState }) {
+  return (
+    <section className="card">
+      <h2>Timeline</h2>
+      {game.forks.length === 0 && game.history.length === 0 && <p>The career has not started. Points where your timeline leaves the real one are recorded here.</p>}
+      {ACTS.filter((a) => a.from <= game.idx).map((a) => (
+        <div key={a.n} className="tl-act">
+          <h3>
+            Act {a.n}: {a.name}
+          </h3>
+          <ol className="tl">
+            {Array.from({ length: a.to - a.from + 1 }, (_, i) => a.from + i)
+              .filter((i) => i <= game.idx)
+              .map((i) => {
+                const h = game.history.find((x) => x.idx === i);
+                const forks = game.forks.filter((f) => f.idx === i);
+                if (!h && forks.length === 0) return null;
+                return (
+                  <li key={i}>
+                    <b>{seasonLabel(i)}</b>
+                    {forks.map((f) => (
+                      <p key={f.text} className="fork">
+                        {f.text.replace(/^\d{4}: (.)/, (_, c: string) => c.toUpperCase())}
+                      </p>
+                    ))}
+                    {h && (
+                      <p className={h.playoff === 5 ? 'champ' : ''}>
+                        {TEAMS[h.teamId].city}, {h.wins}–{h.losses}. {h.playoffLog[h.playoffLog.length - 1]}
+                        {h.playoff === 5 ? ' Champions.' : ''}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+          </ol>
+        </div>
+      ))}
+    </section>
+  );
+}

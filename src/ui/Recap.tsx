@@ -1,0 +1,71 @@
+import { FIRST_YEAR, GHOST, SEASONS, TEAMS, seasonLabel } from '../game/data';
+import { ghostTotals, yourTotals } from '../game/engine';
+import type { GameState } from '../game/types';
+import { CompareTable } from './Ledger';
+import { Deltas } from './Meters';
+
+export function Recap({ game, onNext }: { game: GameState; onNext: () => void }) {
+  const r = game.history[game.history.length - 1];
+  const real = GHOST[r.idx];
+  const awards = [r.mvp && 'Most Valuable Player', r.fmvp && 'Finals MVP'].filter(Boolean);
+  const last = r.idx === SEASONS - 1;
+
+  return (
+    <section>
+      <article className="paper">
+        <p className="masthead">
+          The {TEAMS[r.teamId].city} Record <span>{seasonLabel(r.idx)} season in review</span>
+        </p>
+        <h2 className="headline">{r.headline}</h2>
+        <div className="statline">
+          <div>
+            <b>
+              {r.wins}–{r.losses}
+            </b>
+            <span>Record</span>
+          </div>
+          <div>
+            <b>{r.ppg.toFixed(1)}</b>
+            <span>Points per game</span>
+          </div>
+          <div>
+            <b>{r.games}</b>
+            <span>Games played</span>
+          </div>
+          <div>
+            <b>{r.points.toLocaleString()}</b>
+            <span>Points</span>
+          </div>
+        </div>
+        <ul className="rounds">
+          {r.playoffLog.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+          {r.playoff === 5 && <li className="champ">NBA champions.</li>}
+        </ul>
+        {awards.length > 0 && <p className="awards">Honours: {awards.join(', ')}</p>}
+      </article>
+
+      <div className="card">
+        <h3>In the real timeline</h3>
+        {real ? (
+          <p>
+            {real.team}, {real.w}–{real.l}. {real.ppg.toFixed(1)} points in {real.g} games. {real.note}.
+          </p>
+        ) : (
+          <p>The real twenty-fourth season is still being played, so there is nothing to compare this one against yet.</p>
+        )}
+        <CompareTable you={yourTotals(game)} real={ghostTotals(r.idx + 1)} caption={last ? 'Your 24 seasons against the real career (23 seasons completed)' : `Career through ${r.idx + 1} ${r.idx ? 'seasons' : 'season'}`} />
+      </div>
+
+      <div className="card">
+        <h3>What the season cost and earned you</h3>
+        <Deltas deltas={r.deltas} />
+      </div>
+
+      <button className="primary wide" onClick={onNext}>
+        {last ? 'See the career retrospective' : `On to the summer of ${FIRST_YEAR + r.idx + 1}`}
+      </button>
+    </section>
+  );
+}
