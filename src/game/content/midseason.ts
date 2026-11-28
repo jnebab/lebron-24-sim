@@ -26,7 +26,7 @@ export const MID_GENERIC: EventDef[] = [
 
 /** Midseason messages tied to a single act (see `acts`). */
 export const MID_ACT1: EventDef[] = [
-  memo('m_a1_wall', 'Head Coach', 'The rookie has hit the wall', 'It is January and he is nineteen. He has never played this many games in a season and his legs have started to look it. He says he is fine. His shot says otherwise.', [
+  memo('m_a1_wall', 'Head Coach', 'His legs have hit the wall', 'It is January and the schedule has caught up with him. His legs have started to look it. He says he is fine. His shot says otherwise.', [
     { label: 'Rest him for two games', hint: 'Fresh legs; he is not pleased', fx: { rest: 2, wear: -2, trust: -1 }, out: 'He sits and watches in the tunnel with his arms crossed. He returns scoring 32.' },
     { label: 'Keep playing him', hint: 'Wins now; the legs pay', fx: { wear: 2, wins: 1 }, out: 'He plays through it. The shooting numbers improve slowly and then all at once.' },
   ], [1]),
@@ -53,8 +53,8 @@ export const MID_ACT2: EventDef[] = [
     { label: 'Deny it publicly', hint: 'Owner relaxes; he rolls his eyes', fx: { trust: -3, patience: 3 }, out: 'You say he is committed. He is not asked, and he does not appreciate being quoted by proxy.' },
     { label: 'Say nothing', hint: 'Respect his space', fx: { trust: 2, patience: -3 }, out: 'The story simmers for a week. The owner calls you at midnight, twice.' },
   ], [2]),
-  memo('m_a2_ball', 'Head Coach', 'One ball, two stars', 'He and the second star are both averaging more shots than the offence can bear. They are polite about it. Their assists have dropped. I have two plans, and neither is quite fair.', [
-    { label: 'Run more through him', hint: 'More of him; second star sulks', fx: { ppg: 1.5, wins: -1, trust: 3 }, out: 'He takes eight more shots a week. The second star spends the next practice shooting alone.' },
+  memo('m_a2_ball', 'Head Coach', 'One ball, two scorers', 'He and the team’s second-leading scorer are both averaging more shots than the offence can bear. They are polite about it. Their assists have dropped. I have two plans, and neither is quite fair.', [
+    { label: 'Run more through him', hint: 'More of him; the other scorer sulks', fx: { ppg: 1.5, wins: -1, trust: 3 }, out: 'He takes eight more shots a week. The other scorer spends the next practice shooting alone.' },
     { label: 'Split the offence evenly', hint: 'Balanced; he is annoyed', fx: { wins: 1, trust: -3 }, out: 'The offence is fairer and a little blander. The assist numbers recover. His smile does not.' },
   ], [2]),
   memo('m_a2_rental', 'Assistant GM', 'A contender wants a rental, and we have one', 'A rival would like our backup guard for the stretch run. They are offering a good pick. We could also go the other way and buy a starter from a team on the edge of the playoff race.', [

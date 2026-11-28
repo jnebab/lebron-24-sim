@@ -8,9 +8,10 @@ export const ACT4_OFFSEASON: EventDef[] = [
     { label: 'Swap the pick for a veteran he likes', hint: 'Now, not later', needAssets: 4, fx: { cast: 4, trust: 5, assets: -4 }, out: 'A trusted veteran arrives for a pick nobody can pronounce. He sends a one-word text: "Thanks."' },
     { label: 'Keep the pick and draft late', hint: 'Cheap, quiet', fx: { assets: 5, trust: -2 }, out: 'You take the best player on the board at pick 27. He is called a project. He will be.' },
   ]),
-  memo('a4_farewell', 'Ownership', 'A farewell tour', 'The marketing department has proposed a "farewell season" campaign, with tributes in every arena and a commemorative range of jerseys. He has not said that this is his last year. He has not said it is not.', [
-    { label: 'Sell the farewell', hint: 'Revenue and goodwill; he feels hurried', fx: { patience: 8, trust: -7 }, out: 'The campaign sells out in a week. He reads every poster on the way to the bus.' },
-    { label: 'Say nothing about endings', hint: 'He decides on his own terms', fx: { trust: 3, patience: -4 }, out: 'The marketing department is told the word "farewell" is retired. It finds three synonyms.' },
+  memo('a4_tour', 'His camp', 'A summer exhibition tour overseas', 'His sponsors have built a three-city exhibition tour for August, with a stadium crowd at every stop. He wants to go. The tour is lucrative, and it is also eleven flights in sixteen days for the oldest legs on our roster.', [
+    { label: 'Approve the full tour', hint: 'Goodwill and revenue; wear', fx: { trust: 4, patience: 5, wear: 3 }, out: 'He plays in three cities before breakfast, by his own body clock. The sponsors send a very large fruit basket.' },
+    { label: 'Cut it to one stop', hint: 'A compromise', fx: { trust: 1, patience: 2, wear: 1 }, out: 'One city, one crowd, one flight home. His agent describes the arrangement as "pragmatic."' },
+    { label: 'Decline the tour', hint: 'Rest; sponsors and owner grumble', fx: { trust: -3, wear: -1 }, out: 'He spends August at home. The owner asks, twice, what the sponsors have been told.' },
   ]),
   memo('a4_mileage', 'Team Physician', 'The mileage report', 'I have added up his minutes, playoff games and practices. The total is more than most players log in twenty years. I can build him a recovery programme, but not a free one, or I can give him ten games off.', [
     { label: 'Build the recovery programme', hint: 'Costs money; he cheers', needAssets: 8, fx: { wear: -5, assets: -8, trust: 3 }, out: 'A cryotherapy suite and a sleep lab appear in the basement. He starts spending nights there.' },

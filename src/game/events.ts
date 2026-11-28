@@ -514,7 +514,7 @@ const hotseat: EventDef = {
 // Registry
 // ---------------------------------------------------------------------------
 
-const ALL: EventDef[] = [
+export const ALL_EVENTS: EventDef[] = [
   roster,
   workload,
   welcome,
@@ -530,7 +530,7 @@ const ALL: EventDef[] = [
   ...Object.values(ACT_POOLS).flat(),
 ];
 
-export const EVENTS: Record<string, EventDef> = Object.fromEntries(ALL.map((e) => [e.id, e]));
+export const EVENTS: Record<string, EventDef> = Object.fromEntries(ALL_EVENTS.map((e) => [e.id, e]));
 
 /** Offseason hinge by season index. */
 export const OFFSEASON_HINGE: Record<number, string> = {

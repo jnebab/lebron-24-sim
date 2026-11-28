@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACTS } from './data';
-import { EVENTS, actPoolIds, midPoolIds } from './events';
+import { ALL_EVENTS, EVENTS, actPoolIds, midPoolIds } from './events';
 import { newGame } from './engine';
 import type { Effects, GameState } from './types';
 
@@ -10,12 +10,10 @@ const unique = [...new Set(memoIds)];
 
 describe('content registry', () => {
   it('has unique ids', () => {
-    // Object.fromEntries would hide duplicates, so compare against the pools themselves.
-    expect(unique.length).toBe(
-      new Set([...[1, 2, 3, 4].flatMap((a) => actPoolIds(a)), ...[1, 2, 3, 4].flatMap((a) => midPoolIds(a))]).size,
-    );
-    const acts = [1, 2, 3, 4].flatMap((a) => actPoolIds(a));
-    expect(new Set(acts).size).toBe(acts.length);
+    // Object.fromEntries would hide duplicates, so check the raw list.
+    const ids = ALL_EVENTS.map((e) => e.id);
+    const dupes = ids.filter((id, i) => ids.indexOf(id) !== i);
+    expect(dupes).toEqual([]);
     for (const id of unique) expect(EVENTS[id], id).toBeDefined();
     for (const id of unique) expect(EVENTS[id].id).toBe(id);
   });
