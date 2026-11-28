@@ -57,7 +57,7 @@ export function syncCast(s: GameState): void {
 /** Stars who would be on `teamId` this season if he played there. */
 export function arrivalsFor(s: GameState, teamId: string, idx = s.idx): Star[] {
   return STARS.filter((st) => !onRoster(s, st.id))
-    .filter((st) => (s.starTeams[st.id] ?? realTeam(st, idx, teamId)) === teamId)
+    .filter((st) => (s.starTeams[st.id] ?? realTeam(st, idx, teamId, true)) === teamId)
     .filter((st) => starValue(st, idx) >= ARRIVAL_MIN)
     .sort((a, b) => starValue(b, idx) - starValue(a, idx))
     .slice(0, MAX_COSTARS);
@@ -120,8 +120,8 @@ export function rosterTurnover(s: GameState): void {
   for (const st of STARS) {
     if (s.costars.length >= MAX_COSTARS) break;
     if (onRoster(s, st.id) || s.starTeams[st.id]) continue;
-    const now = realTeam(st, s.idx, s.teamId);
-    const before = realTeam(st, s.idx - 1, s.teamId);
+    const now = realTeam(st, s.idx, s.teamId, true);
+    const before = realTeam(st, s.idx - 1, s.teamId, true);
     if (now === s.teamId && before !== s.teamId && starValue(st, s.idx) >= ARRIVAL_MIN) {
       s.costars.push({ id: st.id, since: s.idx });
       s.news.push(before ? `${st.name} arrived from ${teamLabel(before, s.idx)}.` : `${st.name} joined as a rookie.`);

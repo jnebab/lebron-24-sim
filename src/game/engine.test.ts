@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { FA_2010, FA_2014, FA_2018, GHOST, HOMECOMING, SEASONS, actAt } from './data';
-import { EVENTS, moveTeam } from './events';
+import { ALL_EVENTS, EVENTS, moveTeam } from './events';
 import { advance, choose, ghostTotals, isLocked, newGame, yourTotals } from './engine';
-import { deriveCast, landingCast, rivalField, whereIs } from './league';
+import { arrivalsFor, deriveCast, landingCast, rivalField, whereIs } from './league';
 import { STARS, STAR_BY_ID, starValue } from './stars';
 import type { Choice, GameState } from './types';
 
@@ -17,7 +17,7 @@ interface Trace {
   pitchFails: number;
 }
 
-function play(seed: number, mode: 'history' | 'lottery', policy: Policy, trace?: Trace, onSeason?: (s: GameState) => void): GameState {
+function play(seed: number, mode: 'history' | 'lottery', policy: Policy, trace?: Trace, onSeason?: (s: GameState) => void, onStep?: (s: GameState) => void): GameState {
   let s = newGame(mode, seed);
   let guard = 0;
   while (s.phase !== 'finale') {
@@ -42,6 +42,7 @@ function play(seed: number, mode: 'history' | 'lottery', policy: Policy, trace?:
       const wasMid = s.phase === 'midseason';
       s = advance(s);
       if (wasMid) onSeason?.(s);
+      onStep?.(s);
     }
   }
   return s;
@@ -152,6 +153,93 @@ describe('co-stars', () => {
     moveTeam(s, FA_2010[0], 70, 'test');
     expect(s.costars.map((c) => c.id).sort()).toEqual(['bosh', 'wade']);
     expect(s.news.join(' ')).toContain('Wade');
+  });
+
+  it('lands every pool memo cast effect on depth', () => {
+    let checked = 0;
+    for (const ev of ALL_EVENTS) {
+      for (const c of ev.choices(newGame('history', 4))) {
+        const fx = c.effects?.cast;
+        if (!fx || c.run) continue;
+        const s = newGame('history', 4);
+        s.depth = 50;
+        s.assets = 100;
+        s.inbox = [{ id: ev.id }];
+        const next = choose(s, ev.id, c.id);
+        expect(next.depth - s.depth, `${ev.id}/${c.id}`).toBe(fx);
+        expect(next.cast).toBe(deriveCast(next));
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(40);
+  });
+
+  it('trades the youngest co-star away when he asks out, or keeps him', () => {
+    const base = newGame('history', 5);
+    base.idx = 12;
+    base.costars = [
+      { id: 'kyrie', since: 8 },
+      { id: 'love', since: 11 },
+    ];
+    base.inbox = [{ id: 'a3_costar' }];
+    expect(EVENTS.a3_costar.when?.(base)).toBe(true);
+    expect(EVENTS.a3_costar.body(base)).toContain('Kyrie Irving');
+    for (const id of ['picks', 'vets']) {
+      const s = choose(base, 'a3_costar', id);
+      expect(s.costars.map((c) => c.id)).toEqual(['love']);
+      const to = s.starTeams.kyrie;
+      expect(to).toBeTruthy();
+      expect(to).not.toBe(s.teamId);
+      expect(rivalField(s).find((r) => r.teamId === to)?.stars).toContain('kyrie');
+    }
+    const kept = choose(base, 'a3_costar', 'talk');
+    expect(kept.costars).toHaveLength(2);
+    expect(EVENTS.a3_costar.when?.({ ...base, costars: [] })).toBe(false);
+  });
+
+  it('never sends the co-star memo when there is no co-star', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      play(seed, 'history', scatter, undefined, undefined, (s) => {
+        if (s.inbox.some((i) => i.id === 'a3_costar' && !i.resolved)) expect(s.costars.length).toBeGreaterThan(0);
+      });
+    }
+  });
+
+  it('lands with the opening-night roster of that season', () => {
+    const at = (idx: number, teamId: string) => {
+      const s = newGame('history', 3);
+      s.idx = idx;
+      return arrivalsFor(s, teamId).map((x) => x.id).sort();
+    };
+    // Summer 2010: Anthony only reached New York in February 2011.
+    expect(at(7, 'NYK')).toEqual(['stoudemire']);
+    expect(at(7, 'MIA')).toEqual(['bosh', 'wade']);
+    expect(at(7, 'CHI')).toEqual(['rose']);
+    expect(at(7, 'LAC')).toEqual(['griffin']);
+    expect(at(7, 'NJN')).toEqual([]);
+    expect(at(11, 'CLE')).toEqual(['kyrie', 'love']);
+    expect(at(11, 'HOU')).toEqual(['harden', 'howard']);
+    expect(at(11, 'CHI')).toEqual(['butler', 'rose']);
+    expect(at(11, 'LAL')).toEqual(['kobe']);
+    // Summer 2018: Butler joined Philadelphia in November.
+    expect(at(15, 'PHI')).toEqual(['embiid', 'simmons']);
+    expect(at(15, 'HOU')).toEqual(['cp3', 'harden']);
+    expect(at(15, 'LAL')).toEqual([]);
+    // The rival view keeps the finished-season rule.
+    const s = newGame('history', 3);
+    s.idx = 7;
+    expect(whereIs(s, STAR_BY_ID.melo)).toBe('NYK');
+  });
+
+  it('gives lottery teams their real 2003 roster, minus the pick they lose', () => {
+    const lottery = { CLE: ['zydrunas'], DEN: [], TOR: ['carter'], MIA: [], LAC: ['brand'], MEM: ['pau'] } as Record<string, string[]>;
+    const seen = new Set<string>();
+    for (let seed = 1; seed < 400 && seen.size < 6; seed++) {
+      const s = newGame('lottery', seed);
+      seen.add(s.teamId);
+      expect(s.costars.map((c) => c.id).sort()).toEqual(lottery[s.teamId]);
+    }
+    expect(seen.size).toBe(6);
   });
 
   it('keeps Bosh in Toronto when he does not go to Miami', () => {

@@ -8,7 +8,9 @@
  * - `peak`: what he adds to a supporting cast at his best, on the 0-100 cast scale.
  * - `teams`: where he really played, as [first season index, team id] stints, each
  *   lasting until the next one starts. A season split by a mid-season trade counts
- *   for the team he finished it with. A stint marked `lbj` only happened because
+ *   for the team he finished it with (that is where he plays in the playoffs);
+ *   `mid` marks those stints, so the roster at the START of a season can still be
+ *   read (`realTeam(..., atStart)`), which is what landing spots and arrivals use. A stint marked `lbj` only happened because
  *   LeBron was on that team (Bosh in Miami, Love in Cleveland, Davis with the
  *   Lakers); without him there, the player stays at `alt` instead.
  * - `first`/`last`: first and last real NBA seasons, where they fall inside the window.
@@ -26,6 +28,10 @@ export interface Stint {
   lbj?: boolean;
   /** Where he plays instead when LeBron is not on `team` */
   alt?: string;
+  /** He joined during this season (a mid-season trade or signing): he opened it elsewhere */
+  mid?: boolean;
+  /** For a first stint marked `mid`: the team he opened that season with */
+  opened?: string;
 }
 
 export interface Star {
@@ -45,66 +51,66 @@ const st = (from: number, team: string, extra: Partial<Stint> = {}): Stint => ({
 
 export const STARS: Star[] = [
   // --- The 2003 draft class -------------------------------------------------
-  { id: 'wade', name: 'Dwyane Wade', pos: 'SG', from: 1, to: 9, peak: 24, first: 0, last: 15, draft2003: 'MIA', teams: [st(0, 'MIA'), st(13, 'CHI'), st(14, 'MIA')] },
+  { id: 'wade', name: 'Dwyane Wade', pos: 'SG', from: 1, to: 9, peak: 24, first: 0, last: 15, draft2003: 'MIA', teams: [st(0, 'MIA'), st(13, 'CHI'), st(14, 'MIA', { mid: true })] },
   { id: 'bosh', name: 'Chris Bosh', pos: 'PF', from: 2, to: 10, peak: 16, first: 0, last: 12, draft2003: 'TOR', teams: [st(0, 'TOR'), st(7, 'MIA', { lbj: true, alt: 'TOR' })] },
-  { id: 'melo', name: 'Carmelo Anthony', pos: 'SF', from: 2, to: 10, peak: 20, first: 0, last: 18, draft2003: 'DEN', teams: [st(0, 'DEN'), st(7, 'NYK'), st(14, 'OKC'), st(15, 'HOU'), st(16, 'POR'), st(18, 'LAL')] },
+  { id: 'melo', name: 'Carmelo Anthony', pos: 'SF', from: 2, to: 10, peak: 20, first: 0, last: 18, draft2003: 'DEN', teams: [st(0, 'DEN'), st(7, 'NYK', { mid: true }), st(14, 'OKC'), st(15, 'HOU'), st(16, 'POR', { mid: true }), st(18, 'LAL')] },
 
   // --- Established stars in 2003 --------------------------------------------
   { id: 'duncan', name: 'Tim Duncan', pos: 'PF', from: 0, to: 9, peak: 23, first: 0, last: 12, teams: [st(0, 'SAS')] },
   { id: 'parker', name: 'Tony Parker', pos: 'PG', from: 3, to: 10, peak: 13, first: 0, last: 15, teams: [st(0, 'SAS'), st(15, 'CHA')] },
   { id: 'ginobili', name: 'Manu Ginóbili', pos: 'SG', from: 1, to: 8, peak: 12, first: 0, last: 14, teams: [st(0, 'SAS')] },
-  { id: 'shaq', name: "Shaquille O'Neal", pos: 'C', from: 0, to: 2, peak: 21, first: 0, last: 7, teams: [st(0, 'LAL'), st(1, 'MIA'), st(4, 'PHX'), st(6, 'CLE', { lbj: true, alt: 'PHX' }), st(7, 'BOS')] },
+  { id: 'shaq', name: "Shaquille O'Neal", pos: 'C', from: 0, to: 2, peak: 21, first: 0, last: 7, teams: [st(0, 'LAL'), st(1, 'MIA'), st(4, 'PHX', { mid: true }), st(6, 'CLE', { lbj: true, alt: 'PHX' }), st(7, 'BOS')] },
   { id: 'kobe', name: 'Kobe Bryant', pos: 'SG', from: 0, to: 9, peak: 24, first: 0, last: 12, teams: [st(0, 'LAL')] },
   { id: 'dirk', name: 'Dirk Nowitzki', pos: 'PF', from: 0, to: 8, peak: 22, first: 0, last: 15, teams: [st(0, 'DAL')] },
   { id: 'nash', name: 'Steve Nash', pos: 'PG', from: 1, to: 6, peak: 18, first: 0, last: 10, teams: [st(0, 'DAL'), st(1, 'PHX'), st(9, 'LAL')] },
-  { id: 'garnett', name: 'Kevin Garnett', pos: 'PF', from: 0, to: 6, peak: 21, first: 0, last: 12, teams: [st(0, 'MIN'), st(4, 'BOS'), st(10, 'NJN'), st(12, 'MIN')] },
+  { id: 'garnett', name: 'Kevin Garnett', pos: 'PF', from: 0, to: 6, peak: 21, first: 0, last: 12, teams: [st(0, 'MIN'), st(4, 'BOS'), st(10, 'NJN'), st(11, 'MIN', { mid: true })] },
   { id: 'pierce', name: 'Paul Pierce', pos: 'SF', from: 0, to: 7, peak: 16, first: 0, last: 13, teams: [st(0, 'BOS'), st(10, 'NJN'), st(11, 'WAS'), st(12, 'LAC')] },
   { id: 'rallen', name: 'Ray Allen', pos: 'SG', from: 0, to: 6, peak: 13, first: 0, last: 10, teams: [st(0, 'OKC'), st(4, 'BOS'), st(9, 'MIA', { lbj: true, alt: 'BOS' })] },
-  { id: 'iverson', name: 'Allen Iverson', pos: 'PG', from: 0, to: 3, peak: 18, first: 0, last: 6, teams: [st(0, 'PHI'), st(3, 'DEN'), st(5, 'DET'), st(6, 'PHI')] },
-  { id: 'tmac', name: 'Tracy McGrady', pos: 'SG', from: 0, to: 4, peak: 19, first: 0, last: 8, teams: [st(0, 'ORL'), st(1, 'HOU'), st(6, 'NYK'), st(7, 'DET'), st(8, 'ATL')] },
+  { id: 'iverson', name: 'Allen Iverson', pos: 'PG', from: 0, to: 3, peak: 18, first: 0, last: 6, teams: [st(0, 'PHI'), st(3, 'DEN', { mid: true }), st(5, 'DET', { mid: true }), st(6, 'PHI', { mid: true })] },
+  { id: 'tmac', name: 'Tracy McGrady', pos: 'SG', from: 0, to: 4, peak: 19, first: 0, last: 8, teams: [st(0, 'ORL'), st(1, 'HOU'), st(6, 'NYK', { mid: true }), st(7, 'DET'), st(8, 'ATL')] },
   { id: 'yao', name: 'Yao Ming', pos: 'C', from: 1, to: 5, peak: 14, first: 0, last: 7, teams: [st(0, 'HOU')] },
-  { id: 'carter', name: 'Vince Carter', pos: 'SG', from: 0, to: 5, peak: 15, first: 0, last: 16, teams: [st(0, 'TOR'), st(1, 'NJN'), st(6, 'ORL'), st(7, 'PHX'), st(8, 'DAL'), st(11, 'MEM'), st(14, 'SAC'), st(15, 'ATL')] },
-  { id: 'kidd', name: 'Jason Kidd', pos: 'PG', from: 0, to: 4, peak: 14, first: 0, last: 9, teams: [st(0, 'NJN'), st(4, 'DAL'), st(9, 'NYK')] },
-  { id: 'billups', name: 'Chauncey Billups', pos: 'PG', from: 1, to: 6, peak: 12, first: 0, last: 10, teams: [st(0, 'DET'), st(5, 'DEN'), st(7, 'NYK'), st(8, 'LAC'), st(10, 'DET')] },
-  { id: 'rasheed', name: 'Rasheed Wallace', pos: 'PF', from: 0, to: 4, peak: 11, first: 0, last: 6, teams: [st(0, 'DET'), st(6, 'BOS')] },
-  { id: 'bwallace', name: 'Ben Wallace', pos: 'C', from: 0, to: 3, peak: 11, first: 0, last: 8, teams: [st(0, 'DET'), st(3, 'CHI'), st(4, 'CLE'), st(6, 'DET')] },
+  { id: 'carter', name: 'Vince Carter', pos: 'SG', from: 0, to: 5, peak: 15, first: 0, last: 16, teams: [st(0, 'TOR'), st(1, 'NJN', { mid: true }), st(6, 'ORL'), st(7, 'PHX', { mid: true }), st(8, 'DAL'), st(11, 'MEM'), st(14, 'SAC'), st(15, 'ATL')] },
+  { id: 'kidd', name: 'Jason Kidd', pos: 'PG', from: 0, to: 4, peak: 14, first: 0, last: 9, teams: [st(0, 'NJN'), st(4, 'DAL', { mid: true }), st(9, 'NYK')] },
+  { id: 'billups', name: 'Chauncey Billups', pos: 'PG', from: 1, to: 6, peak: 12, first: 0, last: 10, teams: [st(0, 'DET'), st(5, 'DEN', { mid: true }), st(7, 'NYK', { mid: true }), st(8, 'LAC'), st(10, 'DET')] },
+  { id: 'rasheed', name: 'Rasheed Wallace', pos: 'PF', from: 0, to: 4, peak: 11, first: 0, last: 6, teams: [st(0, 'DET', { mid: true, opened: 'POR' }), st(6, 'BOS')] },
+  { id: 'bwallace', name: 'Ben Wallace', pos: 'C', from: 0, to: 3, peak: 11, first: 0, last: 8, teams: [st(0, 'DET'), st(3, 'CHI'), st(4, 'CLE', { mid: true }), st(6, 'DET')] },
   { id: 'brand', name: 'Elton Brand', pos: 'PF', from: 0, to: 3, peak: 13, first: 0, last: 12, teams: [st(0, 'LAC'), st(5, 'PHI'), st(9, 'DAL'), st(10, 'ATL'), st(12, 'PHI')] },
-  { id: 'stoudemire', name: "Amar'e Stoudemire", pos: 'PF', from: 1, to: 7, peak: 16, first: 0, last: 12, teams: [st(0, 'PHX'), st(7, 'NYK'), st(11, 'DAL'), st(12, 'MIA')] },
-  { id: 'pau', name: 'Pau Gasol', pos: 'PF', from: 2, to: 8, peak: 15, first: 0, last: 15, teams: [st(0, 'MEM'), st(4, 'LAL'), st(11, 'CHI'), st(13, 'SAS')] },
+  { id: 'stoudemire', name: "Amar'e Stoudemire", pos: 'PF', from: 1, to: 7, peak: 16, first: 0, last: 12, teams: [st(0, 'PHX'), st(7, 'NYK'), st(11, 'DAL', { mid: true }), st(12, 'MIA')] },
+  { id: 'pau', name: 'Pau Gasol', pos: 'PF', from: 2, to: 8, peak: 15, first: 0, last: 15, teams: [st(0, 'MEM'), st(4, 'LAL', { mid: true }), st(11, 'CHI'), st(13, 'SAS')] },
   { id: 'zydrunas', name: 'Zydrunas Ilgauskas', pos: 'C', from: 0, to: 2, peak: 8, first: 0, last: 7, teams: [st(0, 'CLE'), st(7, 'MIA')] },
 
   // --- Arrived 2004-2012 ------------------------------------------------------
   { id: 'howard', name: 'Dwight Howard', pos: 'C', from: 4, to: 10, peak: 18, first: 1, last: 18, teams: [st(1, 'ORL'), st(9, 'LAL'), st(10, 'HOU'), st(13, 'ATL'), st(14, 'CHA'), st(15, 'WAS'), st(16, 'LAL'), st(17, 'PHI'), st(18, 'LAL')] },
   { id: 'cp3', name: 'Chris Paul', pos: 'PG', from: 4, to: 15, peak: 18, first: 2, last: 22, teams: [st(2, 'NOP'), st(8, 'LAC'), st(14, 'HOU'), st(16, 'OKC'), st(17, 'PHX'), st(20, 'GSW'), st(21, 'SAS'), st(22, 'LAC')] },
-  { id: 'durant', name: 'Kevin Durant', pos: 'SF', from: 7, to: 17, peak: 23, first: 4, teams: [st(4, 'OKC'), st(13, 'GSW'), st(16, 'NJN'), st(19, 'PHX'), st(22, 'HOU')] },
-  { id: 'westbrook', name: 'Russell Westbrook', pos: 'PG', from: 8, to: 16, peak: 18, first: 5, teams: [st(5, 'OKC'), st(16, 'HOU'), st(17, 'WAS'), st(18, 'LAL', { lbj: true, alt: 'WAS' }), st(19, 'LAC'), st(21, 'DEN')] },
-  { id: 'rose', name: 'Derrick Rose', pos: 'PG', from: 6, to: 8, peak: 18, first: 5, last: 20, teams: [st(5, 'CHI'), st(13, 'NYK'), st(14, 'MIN'), st(16, 'DET'), st(17, 'NYK'), st(20, 'MEM')] },
-  { id: 'harden', name: 'James Harden', pos: 'SG', from: 9, to: 17, peak: 21, first: 6, teams: [st(6, 'OKC'), st(9, 'HOU'), st(17, 'NJN'), st(18, 'PHI'), st(20, 'LAC')] },
-  { id: 'griffin', name: 'Blake Griffin', pos: 'PF', from: 7, to: 12, peak: 15, first: 7, last: 19, teams: [st(7, 'LAC'), st(14, 'DET'), st(17, 'NJN'), st(19, 'BOS')] },
-  { id: 'love', name: 'Kevin Love', pos: 'PF', from: 7, to: 11, peak: 14, first: 5, teams: [st(5, 'MIN'), st(11, 'CLE', { lbj: true, alt: 'MIN' }), st(15, 'CLE'), st(19, 'MIA')] },
-  { id: 'kyrie', name: 'Kyrie Irving', pos: 'PG', from: 10, to: 20, peak: 17, first: 8, teams: [st(8, 'CLE'), st(14, 'BOS'), st(16, 'NJN'), st(19, 'DAL')] },
+  { id: 'durant', name: 'Kevin Durant', pos: 'SF', from: 7, to: 17, peak: 23, first: 4, teams: [st(4, 'OKC'), st(13, 'GSW'), st(16, 'NJN'), st(19, 'PHX', { mid: true }), st(22, 'HOU')] },
+  { id: 'westbrook', name: 'Russell Westbrook', pos: 'PG', from: 8, to: 16, peak: 18, first: 5, teams: [st(5, 'OKC'), st(16, 'HOU'), st(17, 'WAS'), st(18, 'LAL', { lbj: true, alt: 'WAS' }), st(19, 'LAC', { mid: true }), st(21, 'DEN')] },
+  { id: 'rose', name: 'Derrick Rose', pos: 'PG', from: 6, to: 8, peak: 18, first: 5, last: 20, teams: [st(5, 'CHI'), st(13, 'NYK'), st(14, 'MIN', { mid: true }), st(16, 'DET'), st(17, 'NYK', { mid: true }), st(20, 'MEM')] },
+  { id: 'harden', name: 'James Harden', pos: 'SG', from: 9, to: 17, peak: 21, first: 6, teams: [st(6, 'OKC'), st(9, 'HOU'), st(17, 'NJN', { mid: true }), st(18, 'PHI', { mid: true }), st(20, 'LAC', { mid: true })] },
+  { id: 'griffin', name: 'Blake Griffin', pos: 'PF', from: 7, to: 12, peak: 15, first: 7, last: 19, teams: [st(7, 'LAC'), st(14, 'DET', { mid: true }), st(17, 'NJN', { mid: true }), st(19, 'BOS')] },
+  { id: 'love', name: 'Kevin Love', pos: 'PF', from: 7, to: 11, peak: 14, first: 5, teams: [st(5, 'MIN'), st(11, 'CLE', { lbj: true, alt: 'MIN' }), st(15, 'CLE'), st(19, 'MIA', { mid: true })] },
+  { id: 'kyrie', name: 'Kyrie Irving', pos: 'PG', from: 10, to: 20, peak: 17, first: 8, teams: [st(8, 'CLE'), st(14, 'BOS'), st(16, 'NJN'), st(19, 'DAL', { mid: true })] },
   { id: 'curry', name: 'Stephen Curry', pos: 'PG', from: 9, to: 20, peak: 24, first: 6, teams: [st(6, 'GSW')] },
   { id: 'klay', name: 'Klay Thompson', pos: 'SG', from: 11, to: 15, peak: 11, first: 8, teams: [st(8, 'GSW'), st(21, 'DAL')] },
   { id: 'draymond', name: 'Draymond Green', pos: 'PF', from: 12, to: 16, peak: 11, first: 9, teams: [st(9, 'GSW')] },
   { id: 'kawhi', name: 'Kawhi Leonard', pos: 'SF', from: 11, to: 18, peak: 22, first: 8, teams: [st(8, 'SAS'), st(15, 'TOR'), st(16, 'LAC')] },
   { id: 'pg13', name: 'Paul George', pos: 'SF', from: 10, to: 19, peak: 17, first: 7, teams: [st(7, 'IND'), st(14, 'OKC'), st(16, 'LAC'), st(21, 'PHI')] },
-  { id: 'aldridge', name: 'LaMarcus Aldridge', pos: 'PF', from: 7, to: 15, peak: 13, first: 3, last: 18, teams: [st(3, 'POR'), st(12, 'SAS'), st(17, 'NJN')] },
-  { id: 'butler', name: 'Jimmy Butler', pos: 'SF', from: 12, to: 20, peak: 17, first: 8, teams: [st(8, 'CHI'), st(14, 'MIN'), st(15, 'PHI'), st(16, 'MIA'), st(21, 'GSW')] },
+  { id: 'aldridge', name: 'LaMarcus Aldridge', pos: 'PF', from: 7, to: 15, peak: 13, first: 3, last: 18, teams: [st(3, 'POR'), st(12, 'SAS'), st(17, 'NJN', { mid: true })] },
+  { id: 'butler', name: 'Jimmy Butler', pos: 'SF', from: 12, to: 20, peak: 17, first: 8, teams: [st(8, 'CHI'), st(14, 'MIN'), st(15, 'PHI', { mid: true }), st(16, 'MIA'), st(21, 'GSW', { mid: true })] },
   { id: 'lillard', name: 'Damian Lillard', pos: 'PG', from: 11, to: 20, peak: 17, first: 9, teams: [st(9, 'POR'), st(20, 'MIL'), st(22, 'POR')] },
-  { id: 'davis', name: 'Anthony Davis', pos: 'PF', from: 11, to: 20, peak: 22, first: 9, teams: [st(9, 'NOP'), st(16, 'LAL', { lbj: true, alt: 'NOP' }), st(21, 'DAL')] },
+  { id: 'davis', name: 'Anthony Davis', pos: 'PF', from: 11, to: 20, peak: 22, first: 9, teams: [st(9, 'NOP'), st(16, 'LAL', { lbj: true, alt: 'NOP' }), st(21, 'DAL', { mid: true })] },
   { id: 'derozan', name: 'DeMar DeRozan', pos: 'SG', from: 13, to: 19, peak: 13, first: 6, teams: [st(6, 'TOR'), st(15, 'SAS'), st(18, 'CHI'), st(21, 'SAC')] },
 
   // --- Arrived 2013 and later -------------------------------------------------
   { id: 'giannis', name: 'Giannis Antetokounmpo', pos: 'PF', from: 14, to: 23, peak: 24, first: 10, teams: [st(10, 'MIL')] },
   { id: 'jokic', name: 'Nikola Jokić', pos: 'C', from: 16, to: 23, peak: 25, first: 12, teams: [st(12, 'DEN')] },
   { id: 'embiid', name: 'Joel Embiid', pos: 'C', from: 14, to: 21, peak: 21, first: 13, teams: [st(13, 'PHI')] },
-  { id: 'simmons', name: 'Ben Simmons', pos: 'PG', from: 14, to: 17, peak: 12, first: 14, teams: [st(14, 'PHI'), st(18, 'NJN')] },
+  { id: 'simmons', name: 'Ben Simmons', pos: 'PG', from: 14, to: 17, peak: 12, first: 14, teams: [st(14, 'PHI'), st(18, 'NJN', { mid: true })] },
   { id: 'towns', name: 'Karl-Anthony Towns', pos: 'C', from: 15, to: 22, peak: 14, first: 12, teams: [st(12, 'MIN'), st(21, 'NYK')] },
   { id: 'booker', name: 'Devin Booker', pos: 'SG', from: 17, to: 23, peak: 15, first: 12, teams: [st(12, 'PHX')] },
   { id: 'jbrown', name: 'Jaylen Brown', pos: 'SG', from: 17, to: 23, peak: 14, first: 13, teams: [st(13, 'BOS')] },
   { id: 'tatum', name: 'Jayson Tatum', pos: 'SF', from: 17, to: 22, peak: 20, first: 14, teams: [st(14, 'BOS')] },
   { id: 'mitchell', name: 'Donovan Mitchell', pos: 'SG', from: 17, to: 23, peak: 15, first: 14, teams: [st(14, 'UTA'), st(19, 'CLE')] },
-  { id: 'luka', name: 'Luka Dončić', pos: 'PG', from: 17, to: 23, peak: 24, first: 15, teams: [st(15, 'DAL'), st(21, 'LAL')] },
+  { id: 'luka', name: 'Luka Dončić', pos: 'PG', from: 17, to: 23, peak: 24, first: 15, teams: [st(15, 'DAL'), st(21, 'LAL', { mid: true })] },
   { id: 'sga', name: 'Shai Gilgeous-Alexander', pos: 'PG', from: 19, to: 23, peak: 24, first: 15, teams: [st(15, 'LAC'), st(16, 'OKC')] },
   { id: 'edwards', name: 'Anthony Edwards', pos: 'SG', from: 20, to: 23, peak: 17, first: 17, teams: [st(17, 'MIN')] },
   { id: 'brunson', name: 'Jalen Brunson', pos: 'PG', from: 20, to: 23, peak: 14, first: 15, teams: [st(15, 'DAL'), st(19, 'NYK')] },
@@ -159,11 +165,19 @@ export function starTrend(star: Star, idx: number): 'Rising' | 'Prime' | 'Fading
 }
 
 /** His real team in a season, before this timeline's own changes. */
-export function realTeam(star: Star, idx: number, lebronTeam: string): string | null {
+export function realTeam(star: Star, idx: number, lebronTeam: string, atStart = false): string | null {
   if (idx < star.first || (star.last !== undefined && idx > star.last)) return null;
-  let stint: Stint | undefined;
-  for (const t of star.teams) if (t.from <= idx) stint = t;
-  if (!stint) return null;
+  let at = -1;
+  star.teams.forEach((t, i) => {
+    if (t.from <= idx) at = i;
+  });
+  if (at < 0) return null;
+  let stint = star.teams[at];
+  // Opening-night roster: a stint that began mid-season does not count yet.
+  if (atStart && stint.mid && stint.from === idx) {
+    if (at === 0) return stint.opened ?? null;
+    stint = star.teams[at - 1];
+  }
   if (stint.lbj && stint.team !== lebronTeam) return stint.alt ?? null;
   return stint.team;
 }

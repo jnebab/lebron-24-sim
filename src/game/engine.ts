@@ -117,7 +117,8 @@ export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
   return s;
 }
 
-function pickFromPool(s: GameState, ids: string[], rng: Rng): string {
+function pickFromPool(s: GameState, all: string[], rng: Rng): string {
+  const ids = all.filter((id) => EVENTS[id].when?.(s) ?? true);
   let fresh = ids.filter((id) => !s.used.includes(id));
   if (fresh.length === 0) {
     s.used = s.used.filter((id) => !ids.includes(id));
@@ -144,7 +145,7 @@ function buildOffseason(s: GameState): void {
 
 function buildMidseason(s: GameState): void {
   const rng = rngFor(s);
-  const id = MIDSEASON_HINGE[s.idx] ?? pickFromPool(s, midPoolIds(), rng);
+  const id = MIDSEASON_HINGE[s.idx] ?? pickFromPool(s, midPoolIds(actAt(s.idx).n), rng);
   s.phase = 'midseason';
   s.inbox = [{ id }];
 }
@@ -318,7 +319,9 @@ function simulateSeason(s: GameState): void {
   const load = s.workload === 'heavy' ? 5.5 : s.workload === 'standard' ? 3.5 : 1.5;
   s.wear = clamp(s.wear + load * (games / len) + level * 0.3 - 2);
   // Contracts expire and role players age; deep benches are expensive to keep together.
-  s.depth = clamp(s.depth - (3 + s.depth * 0.08));
+  // Champions get poached and paid: each title costs extra role players, which keeps
+  // a sensible front office from stacking eight or more rings in a row.
+  s.depth = clamp(s.depth - (3 + s.depth * 0.08) - (level === 5 ? 5 : 0));
   s.assets = clamp(s.assets + 5);
   s.depth = Math.round(s.depth);
   syncCast(s);
@@ -362,7 +365,7 @@ function consequences(s: GameState, level: PlayoffLevel, act: number): void {
   s.patience = clamp(s.patience + (52 - s.patience) * 0.25 + goodwill(s.patience, gap * 7 + (level === 5 ? 8 : 0)));
   // His trust fades more slowly than an owner's patience, but it fades.
   // A title helps, but the season's whole swing is capped and, like any goodwill, damped near the top.
-  s.trust = clamp(s.trust + (56 - s.trust) * 0.2 + goodwill(s.trust, clamp(gap * 3 + (level === 5 ? 5 : 0), -9, 7)));
+  s.trust = clamp(s.trust + (58 - s.trust) * 0.25 + goodwill(s.trust, clamp(gap * 3 + (level === 5 ? 5 : 0), -9, 7)));
 }
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 

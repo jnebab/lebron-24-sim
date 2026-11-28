@@ -1,7 +1,13 @@
-import { EXILE, EXILE_DEPTH, FA_2010, FA_2014, FA_2018, HOMECOMING, TEAMS, actAt, teamName, type Landing } from './data';
-import { addCostar, arrivalsFor, landingCast, names, offerLabel, relocate, starCost, starOffers } from './league';
+import { EXILE, EXILE_DEPTH, FA_2010, FA_2014, FA_2018, HOMECOMING, TEAMS, actAt, teamLabel, teamName, type Landing } from './data';
+import { ACT1_OFFSEASON } from './content/act1';
+import { ACT2_OFFSEASON } from './content/act2';
+import { ACT3_OFFSEASON } from './content/act3';
+import { ACT4_OFFSEASON } from './content/act4';
+import { MID_ACT1, MID_ACT2, MID_ACT3, MID_ACT4, MID_GENERIC } from './content/midseason';
+import { addCostar, arrivalsFor, hash, landingCast, names, offerLabel, relocate, starCost, starOffers, syncCast } from './league';
+import { T, city, memo } from './memo';
 import { STAR_BY_ID, starValue, type Star } from './stars';
-import type { Choice, Effects, EventDef, GameState, Rng } from './types';
+import type { Choice, EventDef, GameState, Rng } from './types';
 
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 
@@ -12,37 +18,6 @@ export function moveTeam(s: GameState, to: Landing, trust: number, why: string):
   s.trust = clamp(trust);
   s.stints.push({ teamId: to.teamId, fromIdx: s.idx });
   s.forks.push({ idx: s.idx, text: why });
-}
-
-const T = (s: GameState) => teamName(s.teamId);
-const city = (s: GameState) => TEAMS[s.teamId].city;
-
-interface SimpleChoice {
-  label: string;
-  hint?: string;
-  needAssets?: number;
-  fx: Effects;
-  out: string;
-}
-
-/** A plain memo: fixed text, fixed trade-offs. `{team}` and `{city}` are filled in. */
-function memo(id: string, from: string, subject: string, body: string, choices: SimpleChoice[]): EventDef {
-  const fill = (text: string, s: GameState) => text.replace(/\{team\}/g, T(s)).replace(/\{city\}/g, city(s));
-  return {
-    id,
-    from,
-    subject: (s) => fill(subject, s),
-    body: (s) => fill(body, s),
-    choices: (s) =>
-      choices.map((c, i) => ({
-        id: String.fromCharCode(97 + i),
-        label: c.label,
-        hint: c.hint,
-        needAssets: c.needAssets,
-        effects: c.fx,
-        outcome: fill(c.out, s),
-      })),
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -162,18 +137,88 @@ const a2Star: EventDef = {
   from: 'His camp',
   subject: () => 'He wants a second star',
   body: (s) => {
-    const [want, ...others] = starOffers(s, 'a2_star', 3);
+    const [want, other] = starOffers(s, 'a2_star', 2);
     if (!want) return 'He wants another star. We already carry three, and there is nobody left to buy without breaking the roster. He would still like to hear that you are trying.';
-    const alt = others.length ? ` There are cheaper names on the market (${names(others.map((x) => x.name))}), but they are not the one he asked for.` : '';
+    const alt = other ? ` ${other.name} is also available, but he is not the one he asked for.` : '';
     return `He has a name in mind: ${offerLabel(s, want)}. Getting him means most of your picks. Not getting him means a conversation neither of you will enjoy.${alt}`;
   },
   choices: (s) => {
-    const [want, ...others] = starOffers(s, 'a2_star', 3);
+    // Pool memos show at most three replies: the stars on offer, then the cheaper fallbacks.
+    const [want, other] = starOffers(s, 'a2_star', 2);
+    const counter: Choice = { id: 'counter', label: 'Counter with role players', hint: 'Cheaper, less than he asked for', needAssets: 10, effects: { cast: 5, assets: -10, trust: -3 }, outcome: 'You bring in two rotation players. He is professional about it, which is not the same as pleased.' };
+    const plan: Choice = { id: 'plan', label: 'Ask him to trust the plan', hint: 'Keeps assets; costs goodwill', effects: { trust: -8, assets: 5 }, outcome: '"The plan," he repeats, slowly, as if testing how the words taste.' };
+    const stars = [want, other].filter((x): x is Star => !!x).map((st, i) => starTrade(s, st, i === 0 ? 8 : 2, i === 0 ? 'The one he asked for' : 'Not his first choice'));
+    return stars.length === 2 ? [...stars, plan] : [...stars, counter, plan];
+  },
+};
+
+/** The co-star most likely to want his own team: the youngest. */
+function restless(s: GameState): Star | undefined {
+  return s.costars
+    .map((c) => STAR_BY_ID[c.id])
+    .sort((a, b) => b.first - a.first || a.id.localeCompare(b.id))[0];
+}
+
+/** Trade a co-star away; he lands on a team in the other conference, where he counts as a rival. */
+function tradeAway(s: GameState, st: Star, salt: string): string {
+  const conf = TEAMS[s.teamId].conf;
+  const pool = Object.values(TEAMS).filter((t) => t.conf !== conf).map((t) => t.id);
+  const to = pool[Math.floor(hash(s.idx, st.id, salt) * pool.length)];
+  s.costars = s.costars.filter((c) => c.id !== st.id);
+  s.starTeams[st.id] = to;
+  s.news.push(`${st.name} was traded to ${teamLabel(to, s.idx)}.`);
+  syncCast(s);
+  return to;
+}
+
+/** Act 3: the youngest co-star asks out. Only sent when there is a co-star to ask. */
+const a3Costar: EventDef = {
+  id: 'a3_costar',
+  from: 'Assistant GM',
+  when: (s) => s.costars.length > 0,
+  subject: () => 'Our second star wants out',
+  body: (s) => {
+    const st = restless(s);
+    return st
+      ? `${st.name} is tired of being the sidekick and has asked for a trade. He has not gone public. We have a few days to choose how this goes.`
+      : 'Nobody on the roster is asking out this summer.';
+  },
+  choices: (s) => {
+    const st = restless(s);
+    const v = st ? starValue(st, s.idx) : 0;
     return [
-      ...(want ? [starTrade(s, want, 8, 'The one he asked for')] : []),
-      ...others.map((st) => starTrade(s, st, 2, 'Not his first choice')),
-      { id: 'counter', label: 'Counter with role players', hint: 'Cheaper, less than he asked for', needAssets: 10, effects: { cast: 5, assets: -10, trust: -3 }, outcome: 'You bring in two rotation players. He is professional about it, which is not the same as pleased.' },
-      { id: 'plan', label: 'Ask him to trust the plan', hint: 'Keeps assets; costs goodwill', effects: { trust: -8, assets: 5 }, outcome: '"The plan," he repeats, slowly, as if testing how the words taste.' },
+      {
+        id: 'picks',
+        label: st ? `Trade ${st.name} for picks` : 'Trade him for picks',
+        hint: `Lose ${v} of cast; the cupboard fills`,
+        run: (d: GameState) => {
+          if (!st) return;
+          d.assets = clamp(d.assets + 20);
+          const to = tradeAway(d, st, 'picks');
+          return `${st.name} goes to ${teamLabel(to, d.idx)} for three first-rounders. You will see him again in the playoffs.`;
+        },
+      },
+      {
+        id: 'vets',
+        label: st ? `Trade ${st.name} for veterans` : 'Trade him for veterans',
+        hint: 'Stay competitive, a little older',
+        run: (d: GameState) => {
+          if (!st) return;
+          // Two starters come back: most, not all, of what he was worth.
+          d.depth = clamp(d.depth + v * 0.6);
+          d.assets = clamp(d.assets + 4);
+          d.trust = clamp(d.trust + 3);
+          const to = tradeAway(d, st, 'vets');
+          return `${st.name} goes to ${teamLabel(to, d.idx)}. You get two starters back. The team is older and, for now, nearly as good.`;
+        },
+      },
+      {
+        id: 'talk',
+        label: 'Have LeBron talk him round',
+        hint: 'He stays, for now',
+        effects: { trust: 3, wins: -1 },
+        outcome: 'They meet for three hours. The request is withdrawn, and everyone agrees not to mention it again.',
+      },
     ];
   },
 };
@@ -202,6 +247,7 @@ const ACT_POOLS: Record<number, EventDef[]> = {
       { label: 'Encourage him to go', hint: 'He grows; adds mileage', fx: { trust: 4, wear: 3, wins: 1 }, out: 'He comes back with a medal and three new moves stolen from older stars.' },
       { label: 'Ask him to rest', hint: 'Fresh legs; he sulks', fx: { trust: -4, wear: -3 }, out: 'He stays home and watches every game on television with his arms folded.' },
     ]),
+    ...ACT1_OFFSEASON,
   ],
   2: [
     a2Star,
@@ -220,6 +266,7 @@ const ACT_POOLS: Record<number, EventDef[]> = {
       { label: 'Challenge him publicly', hint: 'Risky motivation', fx: { trust: -8, wins: 3 }, out: 'You say greatness is measured in June. He plays the first month of the season like a man settling a score.' },
       { label: 'Say nothing', hint: 'Let it burn out', fx: {}, out: 'The cycle moves on after a week. It will be back in May.' },
     ]),
+    ...ACT2_OFFSEASON,
   ],
   3: [
     memo('a3_tweet', 'PR Director', 'He posted about the roster', 'At 11:40 last night he posted that the team needs "another playmaker." It has four million views. Reporters are in the lobby.', [
@@ -235,15 +282,12 @@ const ACT_POOLS: Record<number, EventDef[]> = {
       { label: 'Promote the assistant', hint: 'His coach, his team', fx: { trust: 8, patience: -5 }, out: 'The new coach’s first timeout looks a lot like a conversation between old friends.' },
       { label: 'Keep the current coach', hint: 'Experience over preference', fx: { trust: -6, cast: 2 }, out: 'The coach stays and knows why you had to say so out loud.' },
     ]),
-    memo('a3_costar', 'Assistant GM', 'Our second star wants out', 'The young co-star is tired of being the sidekick and has asked for a trade. He has not gone public. We have a few days to choose how this goes.', [
-      { label: 'Trade him for picks', hint: 'Roster drops, cupboard fills', fx: { cast: -10, assets: 26 }, out: 'He goes west for three first-rounders. He will make an All-Star team within the year.' },
-      { label: 'Trade him for veterans', hint: 'Stay competitive', fx: { cast: -3, assets: 6, trust: 4 }, out: 'You get two starters back. The team is older and, for now, about as good.' },
-      { label: 'Have LeBron talk him round', hint: 'It might hold', fx: { trust: 3, wins: -1 }, out: 'They meet for three hours. The request is withdrawn, and everyone agrees not to mention it again.' },
-    ]),
+    a3Costar,
     memo('a3_studio', 'His camp', 'A film shoot in July', 'His production company has a feature shooting for six weeks this summer. He will train on set. He would like the team’s blessing rather than the team’s opinion.', [
       { label: 'Give the blessing', hint: 'He appreciates it', fx: { trust: 5, wear: -1 }, out: 'A court is built on the studio lot. He shows up to camp in shape and in a good mood.' },
       { label: 'Object on the record', hint: 'Basketball first', fx: { trust: -6, wins: 1 }, out: 'He shoots the film anyway, then spends October proving a point to you.' },
     ]),
+    ...ACT3_OFFSEASON,
   ],
   4: [
     memo('a4_surgery', 'Team Physician', 'Cleaning up the foot', 'There is an offseason procedure that would take real mileage off his foot. He would miss the first few weeks. Without it he plays through pain all year, and it only gets worse.', [
@@ -263,6 +307,7 @@ const ACT_POOLS: Record<number, EventDef[]> = {
       { label: 'Feed the chase', hint: 'More points, slightly worse offence', fx: { ppg: 2, wins: -2, trust: 5 }, out: 'The plays called for him go up. So do the ticket prices on the road.' },
       { label: 'Play it straight', hint: 'Team first', fx: { wins: 1, trust: -2 }, out: 'He says the numbers will come on their own. He checks them anyway.' },
     ]),
+    ...ACT4_OFFSEASON,
   ],
 };
 
@@ -314,6 +359,11 @@ const MID_POOL: EventDef[] = [
     { label: 'Rest him anyway', hint: 'Body over broadcast', fx: { wear: -3, patience: -3, rest: 1 }, out: 'He sits. The league fines the team. The owner forwards you the invoice.' },
     { label: 'Play him', hint: 'Keep everyone happy but his knees', fx: { wear: 3, trust: 1 }, out: 'He plays, scores 30 and ices both knees on the flight home.' },
   ]),
+  ...MID_GENERIC,
+  ...MID_ACT1,
+  ...MID_ACT2,
+  ...MID_ACT3,
+  ...MID_ACT4,
 ];
 
 // ---------------------------------------------------------------------------
@@ -573,7 +623,7 @@ const hotseat: EventDef = {
 // Registry
 // ---------------------------------------------------------------------------
 
-const ALL: EventDef[] = [
+export const ALL_EVENTS: EventDef[] = [
   roster,
   workload,
   welcome,
@@ -589,7 +639,7 @@ const ALL: EventDef[] = [
   ...Object.values(ACT_POOLS).flat(),
 ];
 
-export const EVENTS: Record<string, EventDef> = Object.fromEntries(ALL.map((e) => [e.id, e]));
+export const EVENTS: Record<string, EventDef> = Object.fromEntries(ALL_EVENTS.map((e) => [e.id, e]));
 
 /** Offseason hinge by season index. */
 export const OFFSEASON_HINGE: Record<number, string> = {
@@ -604,4 +654,4 @@ export const OFFSEASON_HINGE: Record<number, string> = {
 export const MIDSEASON_HINGE: Record<number, string> = { 16: 'bubble' };
 
 export const actPoolIds = (act: number) => ACT_POOLS[act].map((e) => e.id);
-export const midPoolIds = () => MID_POOL.map((e) => e.id);
+export const midPoolIds = (act: number) => MID_POOL.filter((e) => !e.acts || e.acts.includes(act)).map((e) => e.id);
