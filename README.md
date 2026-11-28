@@ -22,6 +22,12 @@ npm run build    # type-check and build to dist/
 BALANCE=1 npm test   # print outcome distributions over simulated careers
 ```
 
+## Deploy
+
+Pushes to `main` build and deploy the site to GitHub Pages via `.github/workflows/deploy.yml`. Other branches and pull requests run tests and a build via `ci.yml`. One-time setup: Settings -> Pages -> Source: GitHub Actions.
+
+Live: https://jnebab.github.io/lebron-24-sim/
+
 ## Layout
 
 - `src/game/data.ts`: teams, acts, landing spots, rating curves, and the real career's season lines
