@@ -484,7 +484,7 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
   );
 }
 
-function Metric({ label, value, sub }: { label: string; value: string; sub: string }) {
+export function Metric({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <div>
       <dt>{label}</dt>
@@ -496,7 +496,7 @@ function Metric({ label, value, sub }: { label: string; value: string; sub: stri
   );
 }
 
-function Bar({ value, max, bad }: { value: number; max: number; bad?: boolean }) {
+export function Bar({ value, max, bad }: { value: number; max: number; bad?: boolean }) {
   return (
     <span className={`ibar${bad ? ' bad' : ''}`} aria-hidden="true">
       <i style={{ width: `${Math.max(0, Math.min(100, (value / max) * 100))}%` }} />

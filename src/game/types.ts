@@ -100,6 +100,8 @@ export interface Fork {
 export interface GameState {
   version: number;
   seed: number;
+  /** The seed the career started from. Never changes: draft classes and free-agent classes are generated from it. */
+  career: number;
   phase: Phase;
   /** Season index, 0 = 2003-04 ... 23 = 2026-27 */
   idx: number;
@@ -140,12 +142,101 @@ export interface GameState {
   trades: TradeWindow;
   /** A star he asked for this season (a2_star): getting him pleases him, not trying costs trust */
   want?: string;
+  /** Your first-round picks that you have traded away: draft season index -> the team that owns it */
+  picksOwed: Record<string, string>;
+  /** Players you drafted who are still developing (they add to the cast through `youth`) */
+  prospects: Prospect[];
+  /** This summer's draft room (null outside the offseason or before the first draft) */
+  draft: DraftRoom | null;
+  /** This summer's free-agency board */
+  fa: FaRoom | null;
+}
+
+/**
+ * A drafted player in development, as a plain description
+ * (generated players are not in STARS); a real star also carries his id and keeps his real curve.
+ */
+export interface Prospect {
+  id: string;
+  /** A real star from STARS, when he is one */
+  star?: string;
+  name: string;
+  pos: 'PG' | 'SG' | 'SF' | 'PF' | 'C';
+  born: number;
+  from: number;
+  to: number;
+  peak: number;
+  first: number;
+  last?: number;
+  profile: {
+    shooting: number;
+    creation: number;
+    defence: number;
+    rim: number;
+    rebounding: number;
+    durability: number;
+    ballNeed: number;
+    archetype: string;
+  };
+  /** Draft season index and pick number */
+  drafted: number;
+  slot: number;
+  /** His current deal: the rookie scale first, then whatever he re-signed for */
+  deal: Deal;
+}
+
+export interface DraftRoom {
+  idx: number;
+  /** The team this room belongs to (rebuilt if he moves) */
+  teamId: string;
+  /** Your pick number, or null when you have no pick (traded, sold, or used) */
+  slot: number | null;
+  /** Where your own pick landed before any trade (for the record) */
+  ownSlot: number | null;
+  /** Lottery note for the draft room */
+  lottery: string;
+  /** Scouting reports per prospect id (0 to 2) */
+  scouted: Record<string, number>;
+  /** Reports used this summer (the first few are free) */
+  reports: number;
+  /** Pick trades made this summer (up, down, sold) */
+  moves: number;
+  /** The prospect you took, if any */
+  took: string | null;
+  /** The draft has been held (you picked, passed, or the scouting director picked for you) */
+  done: boolean;
+  /** Picks that changed hands in this draft: pick number -> the team holding it now */
+  held: Record<string, string>;
+}
+
+export interface FaBid {
+  id: string;
+  tier: 'max' | 'near-max' | 'mid' | 'min';
+  years: number;
+  pitch: 'costar' | 'starter' | 'sixth';
+  chance: number;
+  signed: boolean;
+  /** Where he went when he said no */
+  went?: string;
+}
+
+export interface FaRoom {
+  idx: number;
+  teamId: string;
+  /** Bids on other teams' free agents this summer, in order */
+  bids: FaBid[];
+  /** Your own players whose deals ran out: re-sign or let go (co-star ids and prospect ids) */
+  pending: string[];
+  /** Role players signed this summer (generated ids) */
+  signed: string[];
+  /** The mid-level exception has been used */
+  mle: boolean;
 }
 
 export interface Deal {
   start: number;
   end: number;
-  tier: 'max' | 'near-max' | 'mid';
+  tier: 'max' | 'near-max' | 'mid' | 'min';
   rookie?: boolean;
 }
 

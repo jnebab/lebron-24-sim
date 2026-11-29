@@ -96,7 +96,7 @@ export function salaryTier(value: number): Tier {
   return value >= 17 ? 'max' : value >= 11 ? 'near-max' : 'mid';
 }
 
-export const TIER_LABEL: Record<Tier, string> = { max: 'Max', 'near-max': 'Near-max', mid: 'Mid-level' };
+export const TIER_LABEL: Record<Tier, string> = { max: 'Max', 'near-max': 'Near-max', mid: 'Mid-level', min: 'Minimum' };
 
 /** Length of a veteran deal signed in `start`: 2 to 5 years, older players get shorter ones. */
 export function dealLength(p: Pick<PlayerDesc, 'id' | 'born' | 'first'>, start: number): number {
@@ -143,7 +143,7 @@ export function newDeal(p: PlayerDesc, start: number, years?: number): Deal {
 /** What it costs, in picks & cap, to re-sign him for the seasons from `idx`. */
 export function resignCost(p: PlayerDesc, idx: number, early: boolean): number {
   const v = valueAt(p, idx);
-  const base = { max: 5, 'near-max': 3, mid: 2 }[salaryTier(v)];
+  const base = { max: 5, 'near-max': 3, mid: 2, min: 1 }[salaryTier(v)];
   return Math.round(early ? base * 0.75 : base);
 }
 

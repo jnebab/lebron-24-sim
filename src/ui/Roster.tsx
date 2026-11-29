@@ -1,5 +1,7 @@
 import { TEAMS, teamLabel } from '../game/data';
-import { MAX_COSTARS, conferenceRivals, contractYearsLeft, rosterFits } from '../game/league';
+import { MAX_COSTARS, YOUTH_SHARE, conferenceRivals, contractOf, contractYearsLeft, rosterFits, youthAt } from '../game/league';
+import { TIER_LABEL } from '../game/players';
+import { ProspectList } from './DraftRoom';
 import { STAR_BY_ID, starTrend, starValue } from '../game/stars';
 import type { GameState } from '../game/types';
 
@@ -16,7 +18,7 @@ export function Roster({ game, onOpenDesk }: { game: GameState; onOpenDesk?: () 
       <div className="card">
         <h2>The roster</h2>
         <p className="note">
-          Supporting cast {game.cast}: role players plus what each co-star adds this season, his value times how well he fits beside LeBron. Stars rise into their prime,
+          Supporting cast {game.cast}: role players, the prospects you drafted, and what each co-star adds this season, his value times how well he fits beside LeBron. Stars rise into their prime,
           hold it, then fade; contracts and age wear the role players down every summer.
         </p>
         <h3>
@@ -33,7 +35,8 @@ export function Roster({ game, onOpenDesk }: { game: GameState; onOpenDesk?: () 
                   <span className="who">
                     <b>{st.name}</b>
                     <small>
-                      {st.pos} · with him since {2003 + c.since} · {contractYearsLeft(game, c.id, idx) === 1 ? 'final year of his deal' : `${contractYearsLeft(game, c.id, idx)} years left`}
+                      {st.pos} · with him since {2003 + c.since} · {TIER_LABEL[contractOf(game, c.id, idx).tier]}
+                      {contractOf(game, c.id, idx).rookie ? ' (rookie scale)' : ''}, {contractYearsLeft(game, c.id, idx) === 1 ? 'final year of his deal' : `${contractYearsLeft(game, c.id, idx)} years left`}
                     </small>
                   </span>
                   <span className="val">
@@ -59,6 +62,17 @@ export function Roster({ game, onOpenDesk }: { game: GameState; onOpenDesk?: () 
             </span>
           </li>
         </ul>
+        <h3>
+          Prospects in development <span className="count">+{youthAt(game, idx).toFixed(1)} to the cast</span>
+        </h3>
+        {game.prospects?.length ? (
+          <>
+            <ProspectList game={game} />
+            <p className="note">Players you drafted add {Math.round(YOUTH_SHARE * 100)}% of their value while on their deals (rookies play behind the rotation). A drafted star joins the co-stars once he is good enough and a slot is free. Prospects cannot be included in trade offers.</p>
+          </>
+        ) : (
+          <p className="note">Nobody yet. The draft room opens every summer from 2004.</p>
+        )}
       </div>
 
       {onOpenDesk && (

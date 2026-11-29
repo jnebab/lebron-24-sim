@@ -5,7 +5,7 @@ import { advance, choose, ghostTotals, newGame, yourTotals } from './engine';
 import { allStarFormat, allStarLine, awardFloor, honourList } from './awards';
 import { arrivalsFor, deriveCast, rivalField, rosterFits, whereIs } from './league';
 import { STARS, STAR_BY_ID, starValue } from './stars';
-import { first, firstDesk, newTrace, play, randomDesk, savvy, savvyDesk, scatter, sensible, sensibleDesk, type DeskPolicy, type Policy, type Trace } from './autoplay';
+import { first, firstDesk, firstOffice, frontOfficeDesk, newTrace, play, randomDesk, savvy, savvyDesk, savvyOffice, scatter, scatterOffice, sensible, sensibleDesk, sensibleOffice, withOffice, type DeskPolicy, type Policy, type Trace } from './autoplay';
 import type { GameState } from './types';
 
 const SENS = { desk: sensibleDesk };
@@ -281,10 +281,11 @@ describe.runIf(env.BALANCE)('balance', () => {
     const mean = (xs: number[]) => xs.reduce((a, x) => a + x, 0) / Math.max(1, xs.length);
     const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
     const policies: [string, Policy, DeskPolicy | undefined][] = [
-      ['first', first, firstDesk],
-      ['scatter', scatter, randomDesk],
-      ['sensible', sensible, sensibleDesk],
-      ['trade-savvy', savvy, savvyDesk],
+      ['first', first, withOffice(firstDesk, firstOffice)],
+      ['scatter', scatter, withOffice(randomDesk, scatterOffice)],
+      ['sensible', sensible, withOffice(sensibleDesk, sensibleOffice)],
+      ['trade-savvy', savvy, withOffice(savvyDesk, savvyOffice)],
+      ['front-office', savvy, frontOfficeDesk],
     ];
     for (const [name, policy, desk] of policies) {
       const traces: Trace[] = [];
@@ -316,6 +317,12 @@ describe.runIf(env.BALANCE)('balance', () => {
         goneTier: pct(traces.filter((x) => x.gone).length),
         pitches: `${traces.reduce((a, x) => a + x.pitchFails, 0)} failed of ${traces.reduce((a, x) => a + x.pitches, 0)}`,
         trades: mean(traces.map((x) => x.trades)).toFixed(1),
+        drafted: mean(runs.map((r) => r.history.reduce((a, h) => a + h.moves.filter((m) => /^(You|The scouting director) drafted/.test(m)).length, 0))).toFixed(1),
+        draftedStars: mean(runs.map((r) => r.history.reduce((a, h) => a + h.moves.filter((m) => /^(You|The scouting director) drafted/.test(m) && !m.includes('-year-old')).length, 0))).toFixed(2),
+        signed: mean(runs.map((r) => r.history.reduce((a, h) => a + h.moves.filter((m) => m.startsWith('Signed ') && m.includes('in free agency')).length, 0))).toFixed(2),
+        bidsLost: mean(runs.map((r) => r.history.reduce((a, h) => a + h.moves.filter((m) => m.includes('turned down your offer')).length, 0))).toFixed(2),
+        endAssets: mean(runs.map((r) => r.assets)).toFixed(0),
+        endDepth: mean(runs.map((r) => r.depth)).toFixed(0),
         rookieWins: mean(runs.map((r) => r.history[0].wins)).toFixed(1),
         miami2010Wins: miami.length ? `${mean(miami).toFixed(1)} (n=${miami.length})` : 'n/a',
         wear: mean(runs.map((r) => r.wear)).toFixed(0),

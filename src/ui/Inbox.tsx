@@ -3,6 +3,9 @@ import { FIRST_YEAR, actAt, seasonLabel } from '../game/data';
 import { inboxDone, isLocked } from '../game/engine';
 import { EVENTS } from '../game/events';
 import { MAX_TRADES, windowStatus } from '../game/trades';
+import { draftStatus } from '../game/draft';
+import { MAX_BIDS, faStatus, freeAgents, ownFreeAgents } from '../game/freeagency';
+import { HingeScout } from './HingeScout';
 import type { GameState } from '../game/types';
 import { Deltas } from './Meters';
 
@@ -12,9 +15,11 @@ interface Props {
   onNext: () => void;
   /** Open the trade desk (offered in the summer and at the deadline) */
   onOpenDesk?: () => void;
+  /** Open the draft room or the free-agency board (summer) */
+  onOpenOffice?: (view: 'draft' | 'fa') => void;
 }
 
-export function Inbox({ game, onChoose, onNext, onOpenDesk }: Props) {
+export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const firstOpen = game.inbox.find((i) => !i.resolved && !isLocked(game, i.id))?.id ?? null;
   const pickedItem = game.inbox.find((i) => i.id === picked);
@@ -55,6 +60,7 @@ export function Inbox({ game, onChoose, onNext, onOpenDesk }: Props) {
               {open && !item.resolved && (
                 <div className="msg-body">
                   <p className="text">{ev.body(game)}</p>
+                  <HingeScout game={game} itemId={item.id} />
                   <div className="choices">
                     {ev.choices(game).map((c) => {
                       const short = (c.needAssets ?? 0) > game.assets;
@@ -93,10 +99,47 @@ export function Inbox({ game, onChoose, onNext, onOpenDesk }: Props) {
         </button>
       )}
 
+      {summer && onOpenOffice && <OfficeCards game={game} open={onOpenOffice} />}
+
       <button className="primary wide" disabled={!done} onClick={onNext}>
         {summer ? 'Start the season' : 'Play out the season'}
         {!done && <small>{left} {left === 1 ? 'message' : 'messages'} still to answer</small>}
       </button>
     </section>
+  );
+}
+
+/** The summer's optional rooms: the draft and free agency. Neither blocks the season. */
+function OfficeCards({ game, open }: { game: GameState; open: (view: 'draft' | 'fa') => void }) {
+  const d = draftStatus(game);
+  const f = faStatus(game);
+  const room = d.room;
+  const own = ownFreeAgents(game).length;
+  const pool = freeAgents(game).length;
+  return (
+    <>
+      {room && (
+        <button className="card desk-link" onClick={() => open('draft')}>
+          <span className="kicker">The {FIRST_YEAR + game.idx} draft</span>
+          <b>Open the draft room</b>
+          <small>
+            {room.done
+              ? 'The draft is over: see how the first round went.'
+              : d.open
+                ? `${room.slot ? `Your pick: No. ${room.slot}.` : 'You have no pick this year.'} Prospect cards, scouting reports, and offers to move up or down. Optional: the scouting director picks for you if you do not.`
+                : d.reason}
+          </small>
+        </button>
+      )}
+      <button className="card desk-link" onClick={() => open('fa')}>
+        <span className="kicker">Free agency</span>
+        <b>Open the free-agency board</b>
+        <small>
+          {f.open
+            ? `${pool} ${pool === 1 ? 'star' : 'stars'} on the market${own ? `, ${own} of your own to re-sign` : ''}. Cap sheet, signing chances and ${f.bidsLeft} of ${MAX_BIDS} offers left. Optional.`
+            : f.reason}
+        </small>
+      </button>
+    </>
   );
 }

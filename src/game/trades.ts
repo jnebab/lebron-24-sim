@@ -10,7 +10,7 @@
  */
 import { TEAMS, actAt, teamLabel } from './data';
 import { EVENTS } from './events';
-import { MAX_COSTARS, addCostar, contractOf, contractYearsLeft, names, onRoster, placeStar, rivalField, syncCast, whereIs, type Rival } from './league';
+import { MAX_COSTARS, addCostar, contractOf, contractYearsLeft, names, onRoster, placeStar, rivalField, syncCast, whereIs, youthAt, type Rival } from './league';
 import { ageOf, describeStar, hash, newDeal, resignCost, valueAt, type Tier } from './players';
 import { currentRoster, outlook, projectSeason, rosterFitsFor, scoutingCard, type OutlookYear, type Roster, type SeasonProjection } from './scouting';
 import { STARS, STAR_BY_ID, starValue } from './stars';
@@ -236,7 +236,7 @@ export const PLAYER_BACK = 0.7;
 /** A team buying one of your stars pays this share of what he is worth to them. */
 export const SALE_SHARE = 0.65;
 
-const PREFS: Record<Mode, { assets: number; depth: number }> = {
+export const PREFS: Record<Mode, { assets: number; depth: number }> = {
   contending: { assets: 0.9, depth: 1.1 },
   middle: { assets: 1, depth: 0.9 },
   rebuilding: { assets: 1.1, depth: 0.7 },
@@ -361,7 +361,7 @@ export interface Reaction {
   patienceWhy: string[];
 }
 
-const PAYROLL: Record<Tier, number> = { max: 3, 'near-max': 2, mid: 1 };
+export const PAYROLL: Record<Tier, number> = { max: 3, 'near-max': 2, mid: 1, min: 0.5 };
 
 function payroll(s: GameState, ids: string[]): number {
   return ids.reduce((a, id) => a + PAYROLL[contractOf(s, id, s.idx).tier], 0);
@@ -500,9 +500,9 @@ export function applyTrade(prev: GameState, t: Trade): DealResult {
   return { state: s, ok: true, message: line };
 }
 
-function projectCast(s: GameState, r: Roster): number {
+export function projectCast(s: GameState, r: Roster): number {
   const fits = rosterFitsAll(r.costars, s.idx);
-  return Math.round(Math.max(0, Math.min(100, r.depth + r.costars.reduce((a, id) => a + valueAt(STAR_BY_ID[id], s.idx) * fits[id], 0))));
+  return Math.round(Math.max(0, Math.min(100, r.depth + (r.youth ?? youthAt(s, s.idx)) + r.costars.reduce((a, id) => a + valueAt(STAR_BY_ID[id], s.idx) * fits[id], 0))));
 }
 
 function rosterFitsAll(ids: string[], idx: number): Record<string, number> {

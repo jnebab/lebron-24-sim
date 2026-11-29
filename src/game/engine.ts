@@ -3,11 +3,13 @@ import { GHOST, LOTTERY, OVR_CURVE, PPG_CURVE, SEASONS, TEAMS, actAt, ageAt, sea
 import { EVENTS, MIDSEASON_HINGE, OFFSEASON_HINGE, actPoolIds, midPoolIds } from './events';
 import { arrivalsFor, conferenceRivals, names, onRoster, placeStar, rosterFits, rosterTurnover, syncCast, type Rival } from './league';
 import { describeStar, seasonInjury } from './players';
+import { closeDraft, developProspects, openDraft } from './draft';
+import { closeFreeAgency, openFa } from './freeagency';
 import { STARS } from './stars';
 import { STAR_BY_ID, starValue } from './stars';
 import type { Conf, Delta, Effects, GameState, PlayoffLevel, Rng, SeasonRecord } from './types';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 const clamp = (n: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, n));
 const METERS = ['trust', 'cast', 'assets', 'patience', 'wear'] as const;
@@ -66,6 +68,7 @@ export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
   const s: GameState = {
     version: SAVE_VERSION,
     seed: seed | 0,
+    career: seed | 0,
     phase: 'offseason',
     idx: 0,
     teamId: 'CLE',
@@ -90,6 +93,10 @@ export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
     stints: [],
     contracts: {},
     trades: { key: '', done: 0, acquired: [] },
+    picksOwed: {},
+    prospects: [],
+    draft: null,
+    fa: null,
   };
   let pick = LOTTERY[0];
   if (mode === 'lottery') {
@@ -137,7 +144,13 @@ function pickFromPool(s: GameState, all: string[], rng: Rng): string {
 
 function buildOffseason(s: GameState): void {
   const rng = rngFor(s);
-  if (s.idx > 0) rosterTurnover(s);
+  // July: the free-agency board opens first, so co-stars whose deals ran out wait on it.
+  openFa(s);
+  if (s.idx > 0) {
+    rosterTurnover(s);
+    developProspects(s);
+  }
+  openDraft(s);
   const ids: string[] = [];
   const hinge = OFFSEASON_HINGE[s.idx];
   if (s.idx === 0) ids.push('welcome');
@@ -187,7 +200,13 @@ export function choose(prev: GameState, itemId: string, choiceId: string): GameS
 export function advance(prev: GameState): GameState {
   if (prev.phase !== 'recap' && !inboxDone(prev)) return prev;
   const s = structuredClone(prev);
-  if (s.phase === 'offseason') buildMidseason(s);
+  if (s.phase === 'offseason') {
+    // Anything left in the draft room or on the free-agency board follows its default.
+    closeDraft(s);
+    closeFreeAgency(s);
+    syncCast(s);
+    buildMidseason(s);
+  }
   else if (s.phase === 'midseason') simulateSeason(s);
   else if (s.phase === 'recap') {
     if (s.idx >= SEASONS - 1) {
@@ -393,8 +412,9 @@ function simulateSeason(s: GameState): void {
   // Contracts expire and role players age; deep benches are expensive to keep together.
   // Champions get poached and paid: each title costs extra role players, which keeps
   // a sensible front office from stacking eight or more rings in a row.
-  s.depth = clamp(s.depth - (3 + s.depth * 0.08) - (level === 5 ? 5 : 0));
-  s.assets = clamp(s.assets + 5);
+  s.depth = clamp(s.depth - (3 + s.depth * 0.08) - (level === 5 ? 6 : 0));
+  // The cupboard refills a little each year. Your own first-round pick is now a separate, real asset in the draft room, so the abstract refill is smaller than before.
+  s.assets = clamp(s.assets + 4);
   s.depth = Math.round(s.depth);
   syncCast(s);
   for (const k of METERS) s[k] = Math.round(s[k]);
