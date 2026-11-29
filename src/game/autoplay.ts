@@ -18,6 +18,7 @@ import type { Choice, Coach, GameState, Rotation } from './types';
 import { candidates, changeCost, coachEffects, hireCoach, staffStatus } from './coach';
 import { floorCast, moodOf, profileScores } from './rotation';
 import { describeStar } from './players';
+import { mandatePick, workOffers } from './autoOffice';
 
 export type Policy = (s: GameState, itemId: string, choices: Choice[]) => number;
 export type DeskPolicy = (s: GameState) => GameState;
@@ -101,6 +102,7 @@ function affordable(s: GameState, reserve: number): Listing[] {
 
 /** Picks what a reasonable front office would: protect the relationship, build the cast, mind his body. */
 export const sensible: Policy = (s, id, choices) => {
+  if (id === 'mandate') return mandatePick(s, choices);
   const find = (pred: (c: Choice) => boolean) => choices.findIndex(pred);
   const act = actAt(s.idx).n;
   const by = (want: string) => find((c) => c.id === want);
@@ -169,6 +171,7 @@ function extendWorthKeeping(s: GameState, minValue: number, reserve: number): Ga
 export const sensibleDesk: DeskPolicy = (s) => {
   s = sensibleStaff(s);
   if (!windowStatus(s).open) return s;
+  s = workOffers(s, 'sensible');
   s = extendWorthKeeping(s, 8, 5);
   if (s.costars.length >= 3) return s;
   const act = actAt(s.idx).n;
@@ -187,8 +190,8 @@ export const sensibleDesk: DeskPolicy = (s) => {
  * asking price without weighing fit or age. `firstDesk` takes the top of the market
  * list as it is sorted on screen; `randomDesk` takes any of them.
  */
-export const randomDesk: DeskPolicy = (s) => unskilledDesk(randomStaff(s), (st, n) => Math.abs(st.seed) % n);
-export const firstDesk: DeskPolicy = (s) => unskilledDesk(s, () => 0);
+export const randomDesk: DeskPolicy = (s) => unskilledDesk(workOffers(randomStaff(s), 'scatter'), (st, n) => Math.abs(st.seed) % n);
+export const firstDesk: DeskPolicy = (s) => unskilledDesk(workOffers(s, 'first'), () => 0);
 
 function unskilledDesk(s: GameState, pickIndex: (s: GameState, n: number) => number): GameState {
   if (!windowStatus(s).open || s.costars.length >= 3) return s;
@@ -244,6 +247,7 @@ function rosterCast(s: GameState, ids: string[], depth: number, idx = s.idx): nu
 export const savvyDesk: DeskPolicy = (s) => {
   s = sensibleStaff(s, true);
   if (!windowStatus(s).open) return s;
+  s = workOffers(s, 'savvy');
   s = extendWorthKeeping(s, 7, 0);
   const summer = s.phase === 'offseason';
   const act = actAt(s.idx).n;

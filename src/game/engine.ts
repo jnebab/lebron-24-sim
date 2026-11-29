@@ -10,6 +10,8 @@ import { hotSeat, incumbentCoach, openStaff, seasonRapport } from './coach';
 import { AUTO_ROTATION, developmentStep, effectiveWorkload, floorCast, floorEffects, minutesPlan, planTerms } from './rotation';
 import { finalWhistle, tipOff } from './season';
 import { STAR_BY_ID, starValue } from './stars';
+import { closeOffice, emptyTalks, syncOffice } from './trades';
+import { newOwner, ownerVerdict } from './owner';
 import type { Conf, Delta, Effects, GameState, PlayoffLevel, Rng, SeasonRecord } from './types';
 
 export const SAVE_VERSION = 6;
@@ -106,6 +108,8 @@ export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
     minutes: null,
     run: null,
     reports: [],
+    owner: newOwner(),
+    talks: emptyTalks(),
   };
   let pick = LOTTERY[0];
   if (mode === 'lottery') {
@@ -171,9 +175,10 @@ function buildOffseason(s: GameState): void {
   else if (s.patience <= HOT_SEAT && !hinge?.startsWith('fa')) ids.push('hotseat');
   if (hinge) ids.push(hinge);
   else if (s.idx > 0) ids.push(pickFromPool(s, actPoolIds(actAt(s.idx).n), rng));
-  ids.push('roster', 'workload');
+  ids.push('mandate', 'roster', 'workload');
   s.phase = 'offseason';
   s.inbox = ids.map((id) => ({ id }));
+  syncOffice(s);
 }
 
 function buildMidseason(s: GameState): void {
@@ -181,6 +186,7 @@ function buildMidseason(s: GameState): void {
   const id = MIDSEASON_HINGE[s.idx] ?? pickFromPool(s, midPoolIds(actAt(s.idx).n), rng);
   s.phase = 'midseason';
   s.inbox = [{ id }];
+  syncOffice(s);
 }
 
 /** A message is locked while an earlier blocking message is unanswered. */
@@ -209,6 +215,7 @@ export function choose(prev: GameState, itemId: string, choiceId: string): GameS
   if (itemId === 'workload') s.minutes = null;
   syncCast(s);
   item.resolved = { choiceId, label: choice.label, outcome: custom || choice.outcome || '', deltas: diff(before, s) };
+  syncOffice(s);
   return s;
 }
 
@@ -220,11 +227,15 @@ export function advance(prev: GameState): GameState {
     // Anything left in the draft room or on the free-agency board follows its default.
     closeDraft(s);
     closeFreeAgency(s);
+    closeOffice(s);
     syncCast(s);
     buildMidseason(s);
     startSeason(s);
   }
-  else if (s.phase === 'midseason') simulateSeason(s);
+  else if (s.phase === 'midseason') {
+    closeOffice(s);
+    simulateSeason(s);
+  }
   else if (s.phase === 'recap') {
     if (s.idx >= SEASONS - 1) {
       s.phase = 'finale';
@@ -506,8 +517,9 @@ function consequences(s: GameState, level: PlayoffLevel, act: number): void {
   const pricey = s.cast >= 65 ? 1 : 0;
   const expect = act === 1 ? Math.min(2, Math.floor(s.idx / 2)) : act === 4 ? 1 + pricey : 3 + pricey;
   const gap = level - expect;
-  // Ownership remembers about three seasons: a quarter of the distance to neutral closes each year.
-  s.patience = clamp(s.patience + (52 - s.patience) * 0.25 + goodwill(s.patience, gap * 7 + (level === 5 ? 8 : 0)));
+  // The owner judges the season against this summer's mandate (owner.ts): the default mandate is the
+  // expectation above; patience drifts to his neutral and moves with the result, weighted by his profile.
+  ownerVerdict(s, level);
   // His trust fades more slowly than an owner's patience, but it fades.
   // A title helps, but the season's whole swing is capped and, like any goodwill, damped near the top.
   s.trust = clamp(s.trust + (58 - s.trust) * 0.25 + goodwill(s.trust, clamp(gap * 3 + (level === 5 ? 5 : 0), -9, 7)));

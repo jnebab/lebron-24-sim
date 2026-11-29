@@ -14,16 +14,18 @@ import { TradeDesk } from './TradeDesk';
 import { DraftRoom } from './DraftRoom';
 import { FreeAgency } from './FreeAgency';
 import { Coach } from './Coach';
+import { MandateLine, Owner } from './Owner';
 
 const SAVE_KEY = 'twentyfour-seasons.save';
 type Tab = 'desk' | 'roster' | 'ledger' | 'timeline' | 'awards';
-export type OfficeView = 'roster' | 'desk' | 'draft' | 'fa' | 'coach';
+export type OfficeView = 'roster' | 'desk' | 'draft' | 'fa' | 'owner' | 'coach';
 const OFFICE_VIEWS: [OfficeView, string, string][] = [
   ['roster', 'Roster', 'Roster'],
   ['desk', 'Trade desk', 'Trades'],
   ['draft', 'Draft room', 'Draft'],
   ['fa', 'Free agency', 'Signings'],
   ['coach', 'Head coach', 'Coach'],
+  ['owner', 'Owner', 'Owner'],
 ];
 
 function load(): GameState | null {
@@ -107,6 +109,7 @@ export function App() {
           </span>
         </div>
         {game.phase !== 'finale' && <Meters game={game} />}
+        {(game.phase === 'offseason' || game.phase === 'midseason') && <MandateLine game={game} onOpen={() => openOffice('owner')} />}
         <nav className="tabs" aria-label="Views">
           {tabs.map(([id, label, short]) => (
             <button key={id} className={tab === id ? 'on' : ''} aria-current={tab === id} onClick={() => setTab(id)}>
@@ -139,6 +142,7 @@ export function App() {
             {rosterView === 'draft' && <DraftRoom key={`${game.idx}:${game.phase}:${game.teamId}`} game={game} onChange={setGame} />}
             {rosterView === 'fa' && <FreeAgency key={`${game.idx}:${game.phase}:${game.teamId}`} game={game} onChange={setGame} />}
             {rosterView === 'coach' && <Coach key={`${game.idx}:${game.phase}:${game.teamId}`} game={game} onChange={setGame} />}
+            {rosterView === 'owner' && <Owner key={`${game.idx}:${game.phase}:${game.teamId}`} game={game} onChange={setGame} />}
           </section>
         )}
         {tab === 'ledger' && <Ledger game={game} />}

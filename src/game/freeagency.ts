@@ -25,6 +25,7 @@ import { depthBuyCost, picksAndCap } from './prices';
 import { currentRoster, projectSeason, type SeasonProjection } from './scouting';
 import { STARS, STAR_BY_ID, starTrend, starValue, type Pos } from './stars';
 import { MARKET_MIN, PAYROLL, extend, expiringCostars, extensionCost, marketContext, teamMode } from './trades';
+import { budgetOverrun, chargeOverrun, type Overrun } from './owner';
 import type { FaBid, FaRoom, GameState } from './types';
 import { AUTO_ROTATION, roleResignFactor } from './rotation';
 import { incumbentCoach } from './coach';
@@ -235,6 +236,8 @@ export interface Chance {
   titleWith: number;
   winsNow: number;
   winsWith: number;
+  /** The signing against the owner's mandate budget (its patience is included above) */
+  budget?: Overrun;
 }
 
 const projCache = new Map<string, SeasonProjection>();
@@ -313,6 +316,9 @@ export function signingChance(s: GameState, offer: Offer): Chance {
     patience -= 2;
     patienceWhy.push('A big contract into his mid-thirties: the owner worries about the last years.');
   }
+  const budget = budgetOverrun(s, sheet.payroll, after.payroll);
+  if (budget.patience) patience += budget.patience;
+  if (budget.line) patienceWhy.push(budget.line);
   let trust = 0;
   const trustWhy: string[] = [];
   if (s.want === offer.id) {
@@ -325,7 +331,7 @@ export function signingChance(s: GameState, offer: Offer): Chance {
     trust += 1;
     trustWhy.push('More help is always welcome.');
   }
-  return { chance, parts, rivals, problems, cost, patience, patienceWhy, trust, trustWhy, titleNow: now.titleOdds, titleWith: withHim.titleOdds, winsNow: now.wins, winsWith: withHim.wins };
+  return { chance, parts, rivals, problems, cost, patience, patienceWhy, trust, trustWhy, titleNow: now.titleOdds, titleWith: withHim.titleOdds, winsNow: now.wins, winsWith: withHim.wins, budget };
 }
 
 export interface FaResult {
@@ -352,6 +358,7 @@ export function submitBid(prev: GameState, offer: Offer): FaResult {
   if (signed) {
     s.assets = clamp(s.assets - c.cost);
     s.patience = clamp(s.patience + c.patience);
+    if (c.budget?.patience && s.owner) s.owner.overrun += -c.budget.patience;
     s.trust = clamp(s.trust + c.trust);
     if (s.want === offer.id) s.flags.push(`asked:${offer.id}`);
     s.contracts[offer.id] = { start: s.idx, end: s.idx + offer.years - 1, tier: offer.tier };
@@ -422,6 +429,11 @@ export function roleProblems(s: GameState, p: RolePlayer): string[] {
   return out;
 }
 
+/** A role player against the owner's mandate budget (his depth counts one unit per 15). */
+export function roleOverrun(s: GameState, p: RolePlayer): Overrun {
+  return budgetOverrun(s, capSheet(s).payroll, capSheet(s, r1(p.value / DEPTH_PER_UNIT)).payroll);
+}
+
 export function signRolePlayer(prev: GameState, id: string): FaResult {
   const p = rolePlayers(prev).find((x) => x.id === id);
   if (!p) return fail(prev, 'Not on the board.');
@@ -429,6 +441,7 @@ export function signRolePlayer(prev: GameState, id: string): FaResult {
   if (problems.length) return fail(prev, problems[0]);
   const s = structuredClone(prev);
   const over = capSheet(s).payroll >= TAX_LINE;
+  chargeOverrun(s, roleOverrun(prev, p));
   s.assets = clamp(s.assets - p.ask);
   s.depth = clamp(s.depth + p.value);
   if (over) s.patience = clamp(s.patience - 1);

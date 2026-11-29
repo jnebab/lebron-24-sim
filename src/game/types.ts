@@ -166,6 +166,10 @@ export interface GameState {
   run: SeasonRun | null;
   /** This season's checkpoint reports so far */
   reports: Checkpoint[];
+  /** The owner: this season's mandate, his trust in your word, and past verdicts */
+  owner: OwnerState;
+  /** Trade talks in the current window: counters, moods, cold teams and offers on your desk */
+  talks: TalksState;
 }
 
 /**
@@ -417,4 +421,111 @@ export interface SeasonRun {
   modsAtStart: { wins: number; rest: number; ppg: number };
   /** The plan at the start of the season: expected wins and games, minutes target */
   plan: { wins: number; games: number; minutes: number };
+}
+
+// ---------------------------------------------------------------------------
+// Front-office politics: the owner's mandate and trade talks (save version 6)
+// ---------------------------------------------------------------------------
+
+/** A season goal: 0 missing the playoffs is fine, 1 make them, 2 win a round, 3 conference finals, 4 Finals, 5 title. */
+export type Target = 0 | 1 | 2 | 3 | 4 | 5;
+
+/** The owner's terms for one season. */
+export interface Mandate {
+  idx: number;
+  teamId: string;
+  /** The result he expects */
+  target: Target;
+  /** The default mandate's clause: one round more if the cast ends the season at 65 or better */
+  raise: boolean;
+  /** Payroll ceiling in cap-sheet units (cap line 9, tax line 12) */
+  budget: number;
+  /** 'two-year': this season's miss is (partly) forgiven and next season's target is one level higher */
+  horizon: 'season' | 'two-year';
+  /** Share of a miss forgiven this season under a two-year plan (1 = all of it) */
+  forgive: number;
+  /** How the terms came about */
+  kind: 'default' | 'stretch' | 'retool' | 'plan';
+  /** Picks & cap the owner puts in for a promise (paid when agreed) */
+  injection: number;
+  /** Agreed: the terms bind for the season */
+  agreed: boolean;
+  /** Proposals made this summer */
+  rounds: number;
+  /** This summer's negotiation, in order */
+  log: string[];
+}
+
+/** How a season went against the mandate. */
+export interface MandateResult {
+  idx: number;
+  teamId: string;
+  target: Target;
+  /** Target after the cast clause */
+  effective: Target;
+  level: number;
+  /** level - effective */
+  gap: number;
+  met: boolean;
+  kind: Mandate['kind'];
+  budget: number;
+  /** Patience the result moved */
+  patience: number;
+  /** Over-budget patience charged during the season */
+  overrun: number;
+}
+
+export interface OwnerState {
+  mandate: Mandate | null;
+  /** The owner's trust in your word, -3..3: kept promises raise it, broken ones lower it */
+  credit: number;
+  /** Extra budget earned by a met stretch target (applies to the next mandate) */
+  bonus: number;
+  /** A two-year plan's second year: that season's target is raised by `bump` */
+  plan: { idx: number; teamId: string; bump: number } | null;
+  /** Patience charged for going over the budget this season */
+  overrun: number;
+  history: MandateResult[];
+}
+
+/** Talks with one team in the current window. */
+export interface TeamTalks {
+  /** Proposals sent that they did not take as they were */
+  rounds: number;
+  /** Their patience with you, 0-100 (the "talks" meter) */
+  mood: number;
+  lowballs: number;
+  walks: number;
+  /** Counters they made, and deals agreed with them, this window */
+  countered: number;
+  deals: number;
+  cold: boolean;
+  /** Their counter-offer, while it stands */
+  counter: TradeOffer | null;
+  /** Players of theirs you asked about (rival bidders hear about it) */
+  targets: string[];
+}
+
+/** A deal on the table: theirs (incoming) or their counter to yours. */
+export interface TradeOffer {
+  id: string;
+  teamId: string;
+  get: string[];
+  give: string[];
+  assets: number;
+  depth: number;
+  takeBack?: string[];
+  /** One line on what they want (narrated) */
+  pitch: string;
+  status: 'open' | 'accepted' | 'declined' | 'withdrawn';
+}
+
+export interface TalksState {
+  /** The window these talks belong to (a trade window key), and the team you run */
+  key: string;
+  teamId: string;
+  teams: Record<string, TeamTalks>;
+  /** Offers other teams brought to you this window */
+  offers: TradeOffer[];
+  log: string[];
 }
