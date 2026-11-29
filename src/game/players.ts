@@ -248,7 +248,8 @@ export function seasonInjury(p: PlayerDesc, idx: number, seed: number): number {
 export type FitKey = 'spacing' | 'creation' | 'defence' | 'rim' | 'overlap';
 
 export interface FitPart {
-  key: FitKey;
+  /** 'role' marks a part added by the rotation or the coach's system (see FitMod) */
+  key: FitKey | 'role';
   label: string;
   /** Change to the multiplier */
   delta: number;
@@ -269,12 +270,13 @@ export const FIT_MAX = 1.15;
  * co-stars on the roster, without him). Shooting around LeBron helps; two
  * ball-dominant creators overlap; a roster with no rim protection values a big more.
  */
-export function fitFor(p: PlayerDesc, others: PlayerDesc[], idx: number): Fit {
+export function fitFor(p: PlayerDesc, others: PlayerDesc[], idx: number, mod: FitMod = NEUTRAL_FIT): Fit {
   const g = p.profile;
   const lbj = lebronProfile(idx);
   const mates = others.filter((o) => o.id !== p.id).map((o) => o.profile);
   const parts: FitPart[] = [];
-  const add = (key: FitKey, label: string, delta: number, note: string) => parts.push({ key, label, delta: Math.round(delta * 1000) / 1000, note });
+  const weight = (key: FitKey) => (mod.weights[key] ?? 1) * (key === 'overlap' ? (mod.overlap?.[p.id] ?? 1) : 1);
+  const add = (key: FitKey, label: string, delta: number, note: string) => parts.push({ key, label, delta: Math.round(delta * weight(key) * 1000) / 1000, note });
 
   const spacing = (g.shooting - 5.5) * 0.025;
   add('spacing', 'Spacing', spacing, g.shooting >= 7 ? 'Shooting opens the floor for his drives' : g.shooting <= 4 ? 'Defenders can sag off him into the lane' : 'An average shooter beside him');
@@ -305,11 +307,34 @@ export function fitFor(p: PlayerDesc, others: PlayerDesc[], idx: number): Fit {
   const overlap = -Math.max(0, g.ballNeed - 5) * 0.015 - (g.ballNeed >= 7 ? dominant * 0.04 : 0);
   add('overlap', 'Ball-dominance overlap', overlap, g.ballNeed >= 7 ? (dominant ? 'Two ball-dominant creators beside LeBron: someone stands in the corner' : 'Needs the ball, and so does LeBron') : g.ballNeed <= 4 ? 'Happy without the ball' : 'Shares the ball well enough');
 
+  for (const x of mod.extra?.[p.id] ?? []) parts.push(x);
+
   const sum = parts.reduce((a, x) => a + x.delta, 0);
   return { mult: Math.round(clampTo(1 + sum, FIT_MIN, FIT_MAX) * 100) / 100, parts };
 }
 
 /** Fit of every member of a group of co-stars, each against the rest. */
-export function groupFit(group: PlayerDesc[], idx: number): Record<string, Fit> {
-  return Object.fromEntries(group.map((p) => [p.id, fitFor(p, group, idx)]));
+export function groupFit(group: PlayerDesc[], idx: number, mod: FitMod = NEUTRAL_FIT): Record<string, Fit> {
+  return Object.fromEntries(group.map((p) => [p.id, fitFor(p, group, idx, mod)]));
 }
+
+/**
+ * A re-weighting of the fit calculation: the head coach's system, and the roles in
+ * the rotation. Each part of the fit is multiplied by its weight (1 = as before);
+ * `overlap` softens or sharpens one player's ball-dominance term (a star the system
+ * runs isolations for, a creator moved to the bench); `extra` adds bounded parts of
+ * its own (a role he is miscast in). The default changes nothing.
+ */
+export interface FitMod {
+  weights: Record<FitKey, number>;
+  overlap?: Record<string, number>;
+  extra?: Record<string, FitPart[]>;
+  /** Share of a starter's minutes each co-star plays (1 = starter; a sixth man or reserve plays less) */
+  minutes?: Record<string, number>;
+  /** Multiplier on what role players add */
+  depth?: number;
+  /** Multiplier on what each prospect in development adds, by prospect id */
+  youth?: Record<string, number>;
+}
+
+export const NEUTRAL_FIT: FitMod = { weights: { spacing: 1, creation: 1, defence: 1, rim: 1, overlap: 1 } };
