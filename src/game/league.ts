@@ -6,7 +6,7 @@
 import { TEAMS, teamLabel, type Landing } from './data';
 import { dealAt, describeStar, fitFor, hash, newDeal, resignCost, type Deal, type Fit, type PlayerDesc } from './players';
 import { STARS, STAR_BY_ID, realTeam, starValue, supportBonus, type Star } from './stars';
-import type { Conf, GameState } from './types';
+import type { Conf, GameState, Prospect } from './types';
 
 export { hash };
 
@@ -55,9 +55,32 @@ export function starsContribution(ids: string[], idx: number): number {
   return ids.reduce((a, id) => a + starValue(STAR_BY_ID[id], idx) * fits[id].mult, 0);
 }
 
-/** The cast meter: role players plus what each named co-star adds this season (his value times his fit). */
+/** Share of a developing player's value that reaches the floor: rookies play bench minutes behind the rotation. */
+export const YOUTH_SHARE = 0.2;
+
+/** A drafted player in development as a plain description (a real star keeps his real curve). */
+export function prospectDesc(p: Prospect): PlayerDesc {
+  return p.star ? describeStar(p.star) : { id: p.id, name: p.name, pos: p.pos, born: p.born, from: p.from, to: p.to, peak: p.peak, first: p.first, last: p.last, profile: p.profile };
+}
+
+/** Is he under contract (and in the league) in season `idx`? */
+export function prospectActive(p: Prospect, idx: number): boolean {
+  return idx >= p.first && idx >= p.deal.start && idx <= p.deal.end && (p.last === undefined || idx <= p.last);
+}
+
+/** What one developing player adds to the cast in a season. */
+export function prospectValue(p: Prospect, idx: number): number {
+  return prospectActive(p, idx) ? starValue(prospectDesc(p), idx) * YOUTH_SHARE : 0;
+}
+
+/** What the players you drafted add to the cast in season `idx` (they develop along their own curves). */
+export function youthAt(s: Pick<GameState, 'prospects'>, idx: number): number {
+  return (s.prospects ?? []).reduce((a, p) => a + prospectValue(p, idx), 0);
+}
+
+/** The cast meter: role players, the prospects you drafted, and what each named co-star adds this season (his value times his fit). */
 export function deriveCast(s: GameState): number {
-  return clamp(s.depth + starsContribution(s.costars.map((c) => c.id), s.idx));
+  return clamp(s.depth + youthAt(s, s.idx) + starsContribution(s.costars.map((c) => c.id), s.idx));
 }
 
 /** His contract in a season: the one this timeline wrote for him, else the contract model. */
@@ -115,6 +138,12 @@ export function relocate(s: GameState, to: Landing): string[] {
   for (const c of s.costars) placeStar(s, c.id, from);
   if (s.costars.length) s.news.push(`${names(s.costars.map((c) => STAR_BY_ID[c.id].name))} stayed behind in ${TEAMS[from].city}.`);
   s.costars = [];
+  // Drafted players belong to the franchise and stay behind too (a drafted star joins its roster).
+  if (s.prospects?.length) {
+    for (const p of s.prospects) if (p.star) placeStar(s, p.star, from);
+    s.news.push(`The players you drafted in ${TEAMS[from].city} stayed with the franchise.`);
+    s.prospects = [];
+  }
   s.teamId = to.teamId;
   s.depth = to.depth;
   s.assets = to.assets;
@@ -149,6 +178,8 @@ export function rosterTurnover(s: GameState): void {
   for (const st of STARS) {
     if (s.costars.length >= MAX_COSTARS) break;
     if (onRoster(s, st.id) || s.starTeams[st.id]) continue;
+    // This summer's rookies arrive through the draft room, not by default.
+    if (st.drafted?.idx === s.idx) continue;
     const now = realTeam(st, s.idx, s.teamId, true);
     const before = realTeam(st, s.idx - 1, s.teamId, true);
     if (now === s.teamId && before !== s.teamId && starValue(st, s.idx) >= ARRIVAL_MIN) {
@@ -161,25 +192,51 @@ export function rosterTurnover(s: GameState): void {
 
 /**
  * A co-star whose deal ran out last season and was not extended early becomes a
- * free agent. With the picks & cap to pay him he re-signs (at the July price);
- * without them he signs elsewhere. Returns true when he leaves.
+ * free agent. When this summer's free-agency board is open he waits on it (you
+ * re-sign him or let him go there; if you do neither, `resolveOwnFreeAgent` applies
+ * the July default when the season starts). Returns true when he leaves now.
  */
 function freeAgency(s: GameState, st: Star): boolean {
   if (contractYearsLeft(s, st.id, s.idx - 1) !== 1) return false;
   const p = describeStar(st.id);
   s.contracts ??= {};
+  // His cap hold: the deal he would sign now (the board shows it; re-signing confirms it).
   s.contracts[st.id] = newDeal(p, s.idx);
-  const cost = resignCost(p, s.idx, false);
-  if (s.assets >= cost) {
-    s.assets = clamp(s.assets - cost);
-    s.news.push(`${st.name}'s contract ran out; he re-signed in July for ${cost} picks & cap.`);
+  if (s.fa && s.fa.idx === s.idx && s.fa.teamId === s.teamId) {
+    if (!s.fa.pending.includes(st.id)) s.fa.pending.push(st.id);
     return false;
   }
+  return !resolveOwnFreeAgent(s, st.id, s.assets >= resignCost(p, s.idx, false));
+}
+
+/** Where a star who leaves you in free agency signs (deterministic, never your team). */
+export function walkTo(s: GameState, id: string): string {
   const pool = Object.keys(TEAMS).filter((t) => t !== s.teamId);
-  const to = pool[Math.floor(hash('fa', s.idx, st.id) * pool.length)];
-  placeStar(s, st.id, to);
-  s.news.push(`${st.name}'s contract ran out and there was no cap room to keep him: he signed with ${teamLabel(to, s.idx)}.`);
-  return true;
+  return pool[Math.floor(hash('fa', s.idx, id) * pool.length)];
+}
+
+/**
+ * Re-sign one of your own co-stars whose deal ran out (at the July price), or let
+ * him walk to another team. Returns true when he stays.
+ */
+export function resolveOwnFreeAgent(s: GameState, id: string, keep: boolean): boolean {
+  const st = STAR_BY_ID[id];
+  const p = describeStar(id);
+  const cost = resignCost(p, s.idx, false);
+  if (s.fa) s.fa.pending = s.fa.pending.filter((x) => x !== id);
+  if (keep && s.assets >= cost) {
+    s.assets = clamp(s.assets - cost);
+    s.contracts ??= {};
+    s.contracts[id] = newDeal(p, s.idx);
+    s.news.push(`${st.name}'s contract ran out; he re-signed in July for ${cost} picks & cap.`);
+    return true;
+  }
+  const to = walkTo(s, id);
+  s.costars = s.costars.filter((c) => c.id !== id);
+  placeStar(s, id, to);
+  s.news.push(keep ? `${st.name}'s contract ran out and there was no cap room to keep him: he signed with ${teamLabel(to, s.idx)}.` : `You let ${st.name} walk in free agency: he signed with ${teamLabel(to, s.idx)}.`);
+  syncCast(s);
+  return false;
 }
 
 // ---------------------------------------------------------------------------

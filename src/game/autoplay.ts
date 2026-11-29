@@ -11,6 +11,9 @@ import { STAR_BY_ID, starTrend, starValue } from './stars';
 import { ageOf } from './players';
 import { applyTrade, depthDeal, evaluate, marketContext, type Ctx, expiringCostars, extend, extensionCost, market, rosterAfter, saleOffers, windowStatus, type Listing, type Trade } from './trades';
 import { rosterFitsFor } from './scouting';
+import { availableAt, bestAvailable, draftPlayer, draftStatus, pickValue, prospectView, reportCost, scout, sellPick, tradeUp, tradeUpEval, valueScore } from './draft';
+import { OFFER_TIERS, SIGN_COST, capSheet, decideOwn, faStatus, freeAgents, ownFreeAgents, rolePlayers, signRolePlayer, signingChance, submitBid, type FreeAgent, type Offer, type Pitch } from './freeagency';
+import { hash } from './players';
 import type { Choice, GameState } from './types';
 
 export type Policy = (s: GameState, itemId: string, choices: Choice[]) => number;
@@ -101,7 +104,7 @@ export const sensible: Policy = (s, id, choices) => {
   if (id === 'roster' || id === 'a2_star') {
     const wantsStar = s.costars.length < 3 && (act > 1 || s.cast < 50);
     if (id === 'a2_star' && by('pursue') >= 0 && wantsStar && affordable(s, 0).some((l) => l.id === wantedStar(s))) return by('pursue');
-    if (id === 'roster' && wantsStar && affordable(s, 0).some((l) => l.adjusted >= 10)) return by('desk');
+    if (id === 'roster' && by('desk') >= 0 && wantsStar && affordable(s, 0).some((l) => l.adjusted >= 10)) return by('desk');
     if (s.cast < 62 && by('vets') >= 0) return by('vets');
     if (by('counter') >= 0 && s.cast < 62) return by('counter');
     return Math.max(0, by(act === 1 ? 'draft' : 'hold'), by('plan'));
@@ -286,3 +289,182 @@ export const savvyDesk: DeskPolicy = (s) => {
   }
   return s;
 };
+
+// ---------------------------------------------------------------------------
+// The draft room and the free-agency board
+// ---------------------------------------------------------------------------
+
+/** What a front office does in the draft room and on the free-agency board each summer. */
+export type OfficePolicy = (s: GameState) => GameState;
+
+/** A desk policy that also works the summer's draft room and free-agency board (before any trades). */
+export function withOffice(desk: DeskPolicy | undefined, office: OfficePolicy): DeskPolicy {
+  return (s) => {
+    if (s.phase === 'offseason') s = office(s);
+    return desk ? desk(s) : s;
+  };
+}
+
+const ok = <T extends { ok: boolean; state: GameState }>(s: GameState, r: T) => (r.ok ? r.state : s);
+
+/** Keep own free agents worth `min` next season (co-stars) or `minProspect` now (drafted players). */
+function decideOwnAll(s: GameState, min: number, minProspect: number, reserve = 0): GameState {
+  for (const o of ownFreeAgents(s)) {
+    const keep = o.kind === 'costar' ? o.nextValue >= min : o.value >= minProspect;
+    s = ok(s, decideOwn(s, o.id, keep && o.cost <= s.assets - reserve));
+  }
+  return s;
+}
+
+/** Bid on a free agent at his ask (or the best tier you can offer), the years he wants. */
+function bid(s: GameState, fa: FreeAgent, minChance: number, best = false): GameState {
+  const sheet = capSheet(s);
+  const tiers = OFFER_TIERS.filter((t) => sheet.can[t].ok);
+  const young = fa.age <= 26;
+  const options: Offer[] = [];
+  for (const tier of best ? tiers : tiers.filter((t) => t === fa.ask).concat(tiers.filter((t) => t !== fa.ask)).slice(0, 1)) {
+    for (const pitch of (best ? ['costar', 'starter', 'sixth'] : [young ? 'costar' : 'starter']) as Pitch[]) options.push({ id: fa.id, tier, years: Math.min(fa.years, fa.maxYears), pitch });
+  }
+  let pick: { o: Offer; c: number } | null = null;
+  for (const o of options) {
+    const c = signingChance(s, o);
+    if (c.problems.length) continue;
+    const score = c.chance - c.cost * 0.01;
+    if (!pick || score > pick.c) pick = { o, c: score };
+  }
+  if (!pick || pick.c + 0 < minChance) return s;
+  return ok(s, submitBid(s, pick.o));
+}
+
+/** Unskilled: re-sign everyone it can, draft the top of the board as listed, and bid on the first free agent listed. */
+export const firstOffice: OfficePolicy = (s) => {
+  s = decideOwnAll(s, 0, 0);
+  if (draftStatus(s).open && s.draft?.slot) {
+    const top = availableAt(s, s.draft.slot)[0];
+    if (top) s = ok(s, draftPlayer(s, top.id));
+  }
+  const fa = freeAgents(s).find((x) => !x.bid);
+  if (fa && faStatus(s).open && s.costars.length < 3) s = bid(s, fa, 0);
+  return s;
+};
+
+/** Random-ish: keeps or lets go on a whim, drafts anyone available, bids on anyone. */
+export const scatterOffice: OfficePolicy = (s) => {
+  const r = (k: string) => hash('scatter-office', s.career, s.idx, k);
+  for (const o of ownFreeAgents(s)) s = ok(s, decideOwn(s, o.id, r(o.id) < 0.7 && o.cost <= s.assets));
+  if (draftStatus(s).open && s.draft?.slot) {
+    const pool = availableAt(s, s.draft.slot);
+    if (pool.length) s = ok(s, draftPlayer(s, pool[Math.floor(r('pick') * Math.min(8, pool.length))].id));
+  }
+  const pool = freeAgents(s).filter((x) => !x.bid);
+  if (pool.length && faStatus(s).open && s.costars.length < 3 && r('bid') < 0.6) s = bid(s, pool[Math.floor(r('who') * pool.length)], 0);
+  return s;
+};
+
+/** Scout the best few prospects the free reports cover (and `paid` more), by projected value. */
+function scoutTop(s: GameState, n: number, paid = 0): GameState {
+  if (!draftStatus(s).open || !s.draft?.slot) return s;
+  const pool = availableAt(s, s.draft.slot)
+    .map((e) => ({ e, v: valueScore(s, e) }))
+    .sort((a, b) => b.v - a.v)
+    .slice(0, n);
+  for (const { e } of pool) {
+    if (reportCost(s) > 0 && paid-- <= 0) break;
+    s = ok(s, scout(s, e.id));
+  }
+  return s;
+}
+
+/** Sensible: re-sign good co-stars, draft the best available by likely value, bid on the best fit it can afford. */
+export const sensibleOffice: OfficePolicy = (s) => {
+  s = decideOwnAll(s, 7, 4, 4);
+  s = scoutTop(s, 3);
+  if (draftStatus(s).open && s.draft?.slot) {
+    const best = bestAvailable(s);
+    if (best) s = ok(s, draftPlayer(s, best.id));
+  }
+  if (faStatus(s).open && s.costars.length < 3) {
+    const sheet = capSheet(s);
+    const mine = s.costars.map((c) => c.id);
+    const fa = freeAgents(s)
+      .filter((x) => !x.bid && sheet.can[x.ask].ok && SIGN_COST[x.ask] <= s.assets - 5)
+      .sort((a, b) => b.value * rosterFitsFor(b.id, [...mine, b.id], s.idx).mult - a.value * rosterFitsFor(a.id, [...mine, a.id], s.idx).mult)[0];
+    if (fa) s = bid(s, fa, 0.3);
+  }
+  return s;
+};
+
+/** Trade-savvy: sensible, plus a second bid and a mid-level role player when the bench is thin. */
+export const savvyOffice: OfficePolicy = (s) => {
+  s = sensibleOffice(s);
+  if (faStatus(s).open && s.costars.length < 3 && faStatus(s).bidsLeft >= 2) {
+    const fa = freeAgents(s).filter((x) => !x.bid && x.value >= 10)[0];
+    if (fa) s = bid(s, fa, 0.35, true);
+  }
+  if (faStatus(s).open && s.depth < 42 && s.assets >= 22) {
+    const rp = rolePlayers(s).filter((p) => p.kind === 'mle' && !p.signed).sort((a, b) => b.value / b.ask - a.value / a.ask)[0];
+    if (rp) s = ok(s, signRolePlayer(s, rp.id));
+  }
+  return s;
+};
+
+/**
+ * The whole front office, used well: scouts deeper, trades the pick for veterans in a
+ * title window when the best prospect would not help for years, trades up for a
+ * prospect the scouts love, re-signs by value, chases free agents with the offer most
+ * likely to land, and fills the bench with exceptions.
+ */
+export const frontOffice: OfficePolicy = (s) => {
+  const act = actAt(s.idx).n;
+  s = decideOwnAll(s, 7, 4, 3);
+  if (draftStatus(s).open && s.draft?.slot) {
+    s = scoutTop(s, 4, s.assets >= 30 ? 1 : 0);
+    const winNow = act === 2 || act === 3;
+    const first = bestAvailable(s);
+    const view = first ? prospectView(s, first) : null;
+    // In a title window, a pick that would not help for years becomes a veteran now.
+    if (view && winNow && view.years[0].likely < 3 && view.peak.likely < 12 && s.depth < 55 && pickValue(s.draft!.slot!) >= 3) s = ok(s, sellPick(s, 'depth'));
+    else if (first && s.draft?.slot && s.draft.slot > 2) {
+      // Trade up for a clearly better prospect (ready to help, in a title window), when it is cheap.
+      const myScore = valueScore(s, first);
+      for (const target of [s.draft.slot - 6, s.draft.slot - 3].filter((t) => t >= 1)) {
+        const there = availableAt(s, target)
+          .map((e) => ({ e, v: valueScore(s, e) }))
+          .sort((a, b) => b.v - a.v)[0];
+        if (!there || there.v < myScore * 1.5 || there.v - myScore < 6) continue;
+        if (winNow && prospectView(s, there.e).years[0].likely < 4) continue;
+        let paid = -1;
+        for (let a = 0; a <= Math.floor(s.assets * 0.3); a++) {
+          if (tradeUpEval(s, target, a, false).accepted) {
+            paid = a;
+            break;
+          }
+        }
+        if (paid >= 0) {
+          s = ok(s, tradeUp(s, target, paid, false));
+          break;
+        }
+      }
+    }
+    const best = draftStatus(s).open && s.draft?.slot ? bestAvailable(s) : undefined;
+    if (best) s = ok(s, draftPlayer(s, best.id));
+  }
+  if (faStatus(s).open) {
+    const mine = s.costars.map((c) => c.id);
+    const pool = freeAgents(s)
+      .filter((x) => !x.bid && x.value >= 8)
+      .sort((a, b) => b.value * rosterFitsFor(b.id, [...mine, b.id], s.idx).mult - a.value * rosterFitsFor(a.id, [...mine, a.id], s.idx).mult);
+    for (const fa of pool.slice(0, 3)) {
+      if (s.costars.length >= 3 || !faStatus(s).open || faStatus(s).bidsLeft <= 0) break;
+      s = bid(s, fa, 0.25, true);
+    }
+    if (s.depth < 38 && s.assets >= 18) {
+      const rp = rolePlayers(s).filter((p) => p.kind === 'mle' && !p.signed).sort((a, b) => b.value / b.ask - a.value / a.ask)[0];
+      if (rp) s = ok(s, signRolePlayer(s, rp.id));
+    }
+  }
+  return s;
+};
+
+/** Trade-savvy desk plus the whole front office. */
+export const frontOfficeDesk: DeskPolicy = withOffice(savvyDesk, frontOffice);

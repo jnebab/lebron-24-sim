@@ -53,6 +53,12 @@ export interface Star extends ValueCurve {
   born?: number;
   teams: Stint[];
   draft2003?: string;
+  /**
+   * His real draft, for stars who entered through the 2004-2023 drafts in the first
+   * round: the draft's season index (the summer before season `idx`) and the pick
+   * number. Second-round picks and draft-and-stash cases we are not sure of are left out.
+   */
+  drafted?: { idx: number; slot: number };
 }
 
 const st = (from: number, team: string, extra: Partial<Stint> = {}): Stint => ({ from, team, ...extra });
@@ -88,41 +94,41 @@ export const STARS: Star[] = [
   { id: 'zydrunas', name: 'Zydrunas Ilgauskas', born: 1975, pos: 'C', from: 0, to: 2, peak: 8, first: 0, last: 7, teams: [st(0, 'CLE'), st(7, 'MIA')] },
 
   // --- Arrived 2004-2012 ------------------------------------------------------
-  { id: 'howard', name: 'Dwight Howard', born: 1985, pos: 'C', from: 4, to: 10, peak: 18, first: 1, last: 18, teams: [st(1, 'ORL'), st(9, 'LAL'), st(10, 'HOU'), st(13, 'ATL'), st(14, 'CHA'), st(15, 'WAS'), st(16, 'LAL'), st(17, 'PHI'), st(18, 'LAL')] },
-  { id: 'cp3', name: 'Chris Paul', born: 1985, pos: 'PG', from: 4, to: 15, peak: 18, first: 2, last: 22, teams: [st(2, 'NOP'), st(8, 'LAC'), st(14, 'HOU'), st(16, 'OKC'), st(17, 'PHX'), st(20, 'GSW'), st(21, 'SAS'), st(22, 'LAC')] },
-  { id: 'durant', name: 'Kevin Durant', born: 1988, pos: 'SF', from: 7, to: 17, peak: 23, first: 4, teams: [st(4, 'OKC'), st(13, 'GSW'), st(16, 'NJN'), st(19, 'PHX', { mid: true }), st(22, 'HOU')] },
-  { id: 'westbrook', name: 'Russell Westbrook', born: 1988, pos: 'PG', from: 8, to: 16, peak: 18, first: 5, teams: [st(5, 'OKC'), st(16, 'HOU'), st(17, 'WAS'), st(18, 'LAL', { lbj: true, alt: 'WAS' }), st(19, 'LAC', { mid: true }), st(21, 'DEN')] },
-  { id: 'rose', name: 'Derrick Rose', born: 1988, pos: 'PG', from: 6, to: 8, peak: 18, first: 5, last: 20, teams: [st(5, 'CHI'), st(13, 'NYK'), st(14, 'MIN', { mid: true }), st(16, 'DET'), st(17, 'NYK', { mid: true }), st(20, 'MEM')] },
-  { id: 'harden', name: 'James Harden', born: 1989, pos: 'SG', from: 9, to: 17, peak: 21, first: 6, teams: [st(6, 'OKC'), st(9, 'HOU'), st(17, 'NJN', { mid: true }), st(18, 'PHI', { mid: true }), st(20, 'LAC', { mid: true })] },
-  { id: 'griffin', name: 'Blake Griffin', born: 1989, pos: 'PF', from: 7, to: 12, peak: 15, first: 7, last: 19, teams: [st(7, 'LAC'), st(14, 'DET', { mid: true }), st(17, 'NJN', { mid: true }), st(19, 'BOS')] },
-  { id: 'love', name: 'Kevin Love', born: 1988, pos: 'PF', from: 7, to: 11, peak: 14, first: 5, teams: [st(5, 'MIN'), st(11, 'CLE', { lbj: true, alt: 'MIN' }), st(15, 'CLE'), st(19, 'MIA', { mid: true })] },
-  { id: 'kyrie', name: 'Kyrie Irving', born: 1992, pos: 'PG', from: 10, to: 20, peak: 17, first: 8, teams: [st(8, 'CLE'), st(14, 'BOS'), st(16, 'NJN'), st(19, 'DAL', { mid: true })] },
-  { id: 'curry', name: 'Stephen Curry', born: 1988, pos: 'PG', from: 9, to: 20, peak: 24, first: 6, teams: [st(6, 'GSW')] },
-  { id: 'klay', name: 'Klay Thompson', born: 1990, pos: 'SG', from: 11, to: 15, peak: 11, first: 8, teams: [st(8, 'GSW'), st(21, 'DAL')] },
+  { id: 'howard', name: 'Dwight Howard', born: 1985, pos: 'C', from: 4, to: 10, peak: 18, first: 1, last: 18, teams: [st(1, 'ORL'), st(9, 'LAL'), st(10, 'HOU'), st(13, 'ATL'), st(14, 'CHA'), st(15, 'WAS'), st(16, 'LAL'), st(17, 'PHI'), st(18, 'LAL')], drafted: { idx: 1, slot: 1 } },
+  { id: 'cp3', name: 'Chris Paul', born: 1985, pos: 'PG', from: 4, to: 15, peak: 18, first: 2, last: 22, teams: [st(2, 'NOP'), st(8, 'LAC'), st(14, 'HOU'), st(16, 'OKC'), st(17, 'PHX'), st(20, 'GSW'), st(21, 'SAS'), st(22, 'LAC')], drafted: { idx: 2, slot: 4 } },
+  { id: 'durant', name: 'Kevin Durant', born: 1988, pos: 'SF', from: 7, to: 17, peak: 23, first: 4, teams: [st(4, 'OKC'), st(13, 'GSW'), st(16, 'NJN'), st(19, 'PHX', { mid: true }), st(22, 'HOU')], drafted: { idx: 4, slot: 2 } },
+  { id: 'westbrook', name: 'Russell Westbrook', born: 1988, pos: 'PG', from: 8, to: 16, peak: 18, first: 5, teams: [st(5, 'OKC'), st(16, 'HOU'), st(17, 'WAS'), st(18, 'LAL', { lbj: true, alt: 'WAS' }), st(19, 'LAC', { mid: true }), st(21, 'DEN')], drafted: { idx: 5, slot: 4 } },
+  { id: 'rose', name: 'Derrick Rose', born: 1988, pos: 'PG', from: 6, to: 8, peak: 18, first: 5, last: 20, teams: [st(5, 'CHI'), st(13, 'NYK'), st(14, 'MIN', { mid: true }), st(16, 'DET'), st(17, 'NYK', { mid: true }), st(20, 'MEM')], drafted: { idx: 5, slot: 1 } },
+  { id: 'harden', name: 'James Harden', born: 1989, pos: 'SG', from: 9, to: 17, peak: 21, first: 6, teams: [st(6, 'OKC'), st(9, 'HOU'), st(17, 'NJN', { mid: true }), st(18, 'PHI', { mid: true }), st(20, 'LAC', { mid: true })], drafted: { idx: 6, slot: 3 } },
+  { id: 'griffin', name: 'Blake Griffin', born: 1989, pos: 'PF', from: 7, to: 12, peak: 15, first: 7, last: 19, teams: [st(7, 'LAC'), st(14, 'DET', { mid: true }), st(17, 'NJN', { mid: true }), st(19, 'BOS')], drafted: { idx: 6, slot: 1 } },
+  { id: 'love', name: 'Kevin Love', born: 1988, pos: 'PF', from: 7, to: 11, peak: 14, first: 5, teams: [st(5, 'MIN'), st(11, 'CLE', { lbj: true, alt: 'MIN' }), st(15, 'CLE'), st(19, 'MIA', { mid: true })], drafted: { idx: 5, slot: 5 } },
+  { id: 'kyrie', name: 'Kyrie Irving', born: 1992, pos: 'PG', from: 10, to: 20, peak: 17, first: 8, teams: [st(8, 'CLE'), st(14, 'BOS'), st(16, 'NJN'), st(19, 'DAL', { mid: true })], drafted: { idx: 8, slot: 1 } },
+  { id: 'curry', name: 'Stephen Curry', born: 1988, pos: 'PG', from: 9, to: 20, peak: 24, first: 6, teams: [st(6, 'GSW')], drafted: { idx: 6, slot: 7 } },
+  { id: 'klay', name: 'Klay Thompson', born: 1990, pos: 'SG', from: 11, to: 15, peak: 11, first: 8, teams: [st(8, 'GSW'), st(21, 'DAL')], drafted: { idx: 8, slot: 11 } },
   { id: 'draymond', name: 'Draymond Green', born: 1990, pos: 'PF', from: 12, to: 16, peak: 11, first: 9, teams: [st(9, 'GSW')] },
-  { id: 'kawhi', name: 'Kawhi Leonard', born: 1991, pos: 'SF', from: 11, to: 18, peak: 22, first: 8, teams: [st(8, 'SAS'), st(15, 'TOR'), st(16, 'LAC')] },
-  { id: 'pg13', name: 'Paul George', born: 1990, pos: 'SF', from: 10, to: 19, peak: 17, first: 7, teams: [st(7, 'IND'), st(14, 'OKC'), st(16, 'LAC'), st(21, 'PHI')] },
-  { id: 'aldridge', name: 'LaMarcus Aldridge', born: 1985, pos: 'PF', from: 7, to: 15, peak: 13, first: 3, last: 18, teams: [st(3, 'POR'), st(12, 'SAS'), st(17, 'NJN', { mid: true })] },
-  { id: 'butler', name: 'Jimmy Butler', born: 1989, pos: 'SF', from: 12, to: 20, peak: 17, first: 8, teams: [st(8, 'CHI'), st(14, 'MIN'), st(15, 'PHI', { mid: true }), st(16, 'MIA'), st(21, 'GSW', { mid: true })] },
-  { id: 'lillard', name: 'Damian Lillard', born: 1990, pos: 'PG', from: 11, to: 20, peak: 17, first: 9, teams: [st(9, 'POR'), st(20, 'MIL'), st(22, 'POR')] },
-  { id: 'davis', name: 'Anthony Davis', born: 1993, pos: 'PF', from: 11, to: 20, peak: 22, first: 9, teams: [st(9, 'NOP'), st(16, 'LAL', { lbj: true, alt: 'NOP' }), st(21, 'DAL', { mid: true })] },
-  { id: 'derozan', name: 'DeMar DeRozan', born: 1989, pos: 'SG', from: 13, to: 19, peak: 13, first: 6, teams: [st(6, 'TOR'), st(15, 'SAS'), st(18, 'CHI'), st(21, 'SAC')] },
+  { id: 'kawhi', name: 'Kawhi Leonard', born: 1991, pos: 'SF', from: 11, to: 18, peak: 22, first: 8, teams: [st(8, 'SAS'), st(15, 'TOR'), st(16, 'LAC')], drafted: { idx: 8, slot: 15 } },
+  { id: 'pg13', name: 'Paul George', born: 1990, pos: 'SF', from: 10, to: 19, peak: 17, first: 7, teams: [st(7, 'IND'), st(14, 'OKC'), st(16, 'LAC'), st(21, 'PHI')], drafted: { idx: 7, slot: 10 } },
+  { id: 'aldridge', name: 'LaMarcus Aldridge', born: 1985, pos: 'PF', from: 7, to: 15, peak: 13, first: 3, last: 18, teams: [st(3, 'POR'), st(12, 'SAS'), st(17, 'NJN', { mid: true })], drafted: { idx: 3, slot: 2 } },
+  { id: 'butler', name: 'Jimmy Butler', born: 1989, pos: 'SF', from: 12, to: 20, peak: 17, first: 8, teams: [st(8, 'CHI'), st(14, 'MIN'), st(15, 'PHI', { mid: true }), st(16, 'MIA'), st(21, 'GSW', { mid: true })], drafted: { idx: 8, slot: 30 } },
+  { id: 'lillard', name: 'Damian Lillard', born: 1990, pos: 'PG', from: 11, to: 20, peak: 17, first: 9, teams: [st(9, 'POR'), st(20, 'MIL'), st(22, 'POR')], drafted: { idx: 9, slot: 6 } },
+  { id: 'davis', name: 'Anthony Davis', born: 1993, pos: 'PF', from: 11, to: 20, peak: 22, first: 9, teams: [st(9, 'NOP'), st(16, 'LAL', { lbj: true, alt: 'NOP' }), st(21, 'DAL', { mid: true })], drafted: { idx: 9, slot: 1 } },
+  { id: 'derozan', name: 'DeMar DeRozan', born: 1989, pos: 'SG', from: 13, to: 19, peak: 13, first: 6, teams: [st(6, 'TOR'), st(15, 'SAS'), st(18, 'CHI'), st(21, 'SAC')], drafted: { idx: 6, slot: 9 } },
 
   // --- Arrived 2013 and later -------------------------------------------------
-  { id: 'giannis', name: 'Giannis Antetokounmpo', born: 1994, pos: 'PF', from: 14, to: 23, peak: 24, first: 10, teams: [st(10, 'MIL')] },
+  { id: 'giannis', name: 'Giannis Antetokounmpo', born: 1994, pos: 'PF', from: 14, to: 23, peak: 24, first: 10, teams: [st(10, 'MIL')], drafted: { idx: 10, slot: 15 } },
   { id: 'jokic', name: 'Nikola Jokić', born: 1995, pos: 'C', from: 16, to: 23, peak: 25, first: 12, teams: [st(12, 'DEN')] },
-  { id: 'embiid', name: 'Joel Embiid', born: 1994, pos: 'C', from: 14, to: 21, peak: 21, first: 13, teams: [st(13, 'PHI')] },
-  { id: 'simmons', name: 'Ben Simmons', born: 1996, pos: 'PG', from: 14, to: 17, peak: 12, first: 14, teams: [st(14, 'PHI'), st(18, 'NJN', { mid: true })] },
-  { id: 'towns', name: 'Karl-Anthony Towns', born: 1995, pos: 'C', from: 15, to: 22, peak: 14, first: 12, teams: [st(12, 'MIN'), st(21, 'NYK')] },
-  { id: 'booker', name: 'Devin Booker', born: 1996, pos: 'SG', from: 17, to: 23, peak: 15, first: 12, teams: [st(12, 'PHX')] },
-  { id: 'jbrown', name: 'Jaylen Brown', born: 1996, pos: 'SG', from: 17, to: 23, peak: 14, first: 13, teams: [st(13, 'BOS')] },
-  { id: 'tatum', name: 'Jayson Tatum', born: 1998, pos: 'SF', from: 17, to: 22, peak: 20, first: 14, teams: [st(14, 'BOS')] },
-  { id: 'mitchell', name: 'Donovan Mitchell', born: 1996, pos: 'SG', from: 17, to: 23, peak: 15, first: 14, teams: [st(14, 'UTA'), st(19, 'CLE')] },
-  { id: 'luka', name: 'Luka Dončić', born: 1999, pos: 'PG', from: 17, to: 23, peak: 24, first: 15, teams: [st(15, 'DAL'), st(21, 'LAL', { mid: true })] },
-  { id: 'sga', name: 'Shai Gilgeous-Alexander', born: 1998, pos: 'PG', from: 19, to: 23, peak: 24, first: 15, teams: [st(15, 'LAC'), st(16, 'OKC')] },
-  { id: 'edwards', name: 'Anthony Edwards', born: 2001, pos: 'SG', from: 20, to: 23, peak: 17, first: 17, teams: [st(17, 'MIN')] },
+  { id: 'embiid', name: 'Joel Embiid', born: 1994, pos: 'C', from: 14, to: 21, peak: 21, first: 13, teams: [st(13, 'PHI')], drafted: { idx: 11, slot: 3 } },
+  { id: 'simmons', name: 'Ben Simmons', born: 1996, pos: 'PG', from: 14, to: 17, peak: 12, first: 14, teams: [st(14, 'PHI'), st(18, 'NJN', { mid: true })], drafted: { idx: 13, slot: 1 } },
+  { id: 'towns', name: 'Karl-Anthony Towns', born: 1995, pos: 'C', from: 15, to: 22, peak: 14, first: 12, teams: [st(12, 'MIN'), st(21, 'NYK')], drafted: { idx: 12, slot: 1 } },
+  { id: 'booker', name: 'Devin Booker', born: 1996, pos: 'SG', from: 17, to: 23, peak: 15, first: 12, teams: [st(12, 'PHX')], drafted: { idx: 12, slot: 13 } },
+  { id: 'jbrown', name: 'Jaylen Brown', born: 1996, pos: 'SG', from: 17, to: 23, peak: 14, first: 13, teams: [st(13, 'BOS')], drafted: { idx: 13, slot: 3 } },
+  { id: 'tatum', name: 'Jayson Tatum', born: 1998, pos: 'SF', from: 17, to: 22, peak: 20, first: 14, teams: [st(14, 'BOS')], drafted: { idx: 14, slot: 3 } },
+  { id: 'mitchell', name: 'Donovan Mitchell', born: 1996, pos: 'SG', from: 17, to: 23, peak: 15, first: 14, teams: [st(14, 'UTA'), st(19, 'CLE')], drafted: { idx: 14, slot: 13 } },
+  { id: 'luka', name: 'Luka Dončić', born: 1999, pos: 'PG', from: 17, to: 23, peak: 24, first: 15, teams: [st(15, 'DAL'), st(21, 'LAL', { mid: true })], drafted: { idx: 15, slot: 3 } },
+  { id: 'sga', name: 'Shai Gilgeous-Alexander', born: 1998, pos: 'PG', from: 19, to: 23, peak: 24, first: 15, teams: [st(15, 'LAC'), st(16, 'OKC')], drafted: { idx: 15, slot: 11 } },
+  { id: 'edwards', name: 'Anthony Edwards', born: 2001, pos: 'SG', from: 20, to: 23, peak: 17, first: 17, teams: [st(17, 'MIN')], drafted: { idx: 17, slot: 1 } },
   { id: 'brunson', name: 'Jalen Brunson', born: 1996, pos: 'PG', from: 20, to: 23, peak: 14, first: 15, teams: [st(15, 'DAL'), st(19, 'NYK')] },
-  { id: 'wemby', name: 'Victor Wembanyama', born: 2004, pos: 'C', from: 22, to: 23, peak: 20, first: 20, teams: [st(20, 'SAS')] },
+  { id: 'wemby', name: 'Victor Wembanyama', born: 2004, pos: 'C', from: 22, to: 23, peak: 20, first: 20, teams: [st(20, 'SAS')], drafted: { idx: 20, slot: 1 } },
 ];
 
 /**
