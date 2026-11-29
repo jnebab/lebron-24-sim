@@ -1,0 +1,169 @@
+/*
+ * iPhone / touch layer. Loaded after styles.css (see main.tsx) so it wins ties without touching it.
+ * Tuned for an iPhone 16 Pro: 402x874 CSS px, Dynamic Island, home indicator, Safari or Home Screen.
+ * Desktop pointers are left alone: the aggressive rules sit behind (pointer: coarse) or a narrow-width query.
+ */
+
+/* ---------- Base: text size, tap feedback, page background, safe areas ---------- */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--bg); /* the area under the status bar, the rubber-band and the home indicator matches the page */
+  overscroll-behavior-x: none;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Notch, Dynamic Island and home indicator. These are 0 in portrait Safari (its own bars sit outside the page),
+   non-zero in landscape and in a Home Screen web app. */
+.app {
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+  padding-bottom: max(48px, calc(24px + env(safe-area-inset-bottom)));
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.top {
+  padding-top: calc(12px + env(safe-area-inset-top));
+}
+.top-row { align-items: center; }
+.fine { padding-bottom: env(safe-area-inset-bottom); }
+
+/* Numbers line up */
+table, .num, .kpis dd, .metrics dd, .facts dd, .statline b, .trophies b, .mlist .val b, .roster .val b, .meter .num, .interest-head, .budget-line {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Calm motion for people who ask for it */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Momentum scrolling that does not drag the page along when you reach the end of a nested scroller */
+.card.scroll, .tabs, .seg, table {
+  -webkit-overflow-scrolling: touch;
+}
+.card.scroll, .tabs {
+  overscroll-behavior-x: contain;
+}
+
+/* ---------- Narrow screens: type floors (body copy >= 13px, labels >= 11px) ---------- */
+@media (max-width: 480px) {
+  .meter dt { font-size: 11px; }
+  .status, .fine, .sub, .statline span, .masthead span, .t-label, .t-real, .filters label, .colhead,
+  .kpis dt, .facts dt, .metrics dt, .metrics dd small, .rivals-proj small, .proj .lbl small, .proj .num small,
+  .suitors .lbl small, .cap th small, .hint, thead th, caption, .t-real small, .trophies li.wide .t-real small, .h-real {
+    font-size: 13px;
+  }
+  .from { font-size: 13px; }
+  .t-real small { font-size: 12px; } /* tertiary note inside a trophy tile */
+  .seg.office button { font-size: 13px; padding-left: 2px; padding-right: 2px; }
+  .hinge, .chip, .kicker { font-size: 11px; }
+  .tl b { font-size: 13px; }
+}
+
+/* ---------- Touch devices: 44x44 targets, 16px form text, feedback ---------- */
+@media (pointer: coarse), (max-width: 480px) {
+  /* iOS Safari zooms the page when a focused field is under 16px */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='button']):not([type='submit']),
+  select,
+  textarea,
+  .filters select {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  select, .filters select { padding-top: 9px; padding-bottom: 9px; border-radius: 8px; }
+}
+
+@media (pointer: coarse) {
+  /* Quick taps: no 300ms wait and no double-tap zoom on controls */
+  a, button, summary, select, label, input, [role='tab'], [role='button'] {
+    touch-action: manipulation;
+  }
+  button, .primary, .choice, .row, summary, select {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* Tabs and segmented controls */
+  .tabs button { min-height: 48px; }
+  .seg button { min-height: 44px; }
+  .seg.small button { min-height: 44px; }
+
+  /* Buttons */
+  .primary { min-height: 48px; }
+  button.small { min-height: 44px; min-width: 44px; padding: 10px 14px; }
+  .stepper button { width: 44px; min-width: 44px; }
+  .choice { min-height: 44px; padding-top: 12px; padding-bottom: 12px; }
+  .msg-head { min-height: 48px; }
+  .mlist .row { min-height: 56px; }
+  .mandate-line { min-height: 44px; align-items: center; }
+
+  /* Text-style buttons: the visible link stays small, the hit area grows both ways without moving the layout much */
+  button.link, .link {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 12px 6px;
+    margin: -8px -6px;
+    display: inline-flex;
+    align-items: center;
+  }
+  button.link.back { margin-left: -6px; }
+
+  /* Disclosure rows */
+  summary { padding-top: 12px; padding-bottom: 12px; min-height: 44px; }
+  .hscout { padding-top: 0; padding-bottom: 0; }
+  .howto summary { margin: 0; }
+
+  /* Checkbox / radio rows */
+  .check { min-height: 48px; gap: 12px; }
+  .check input { width: 24px; height: 24px; }
+  label:has(input[type='checkbox']), label:has(input[type='radio']) { min-height: 44px; }
+
+  /* Sliders: a tall hit area, thumb stays the system's 28pt one on iOS; vertical swipes still scroll the page */
+  input[type='range'] {
+    min-height: 44px;
+    height: 44px;
+    margin: 0;
+    touch-action: pan-y;
+  }
+  .slider input { min-height: 44px; }
+  input[type='range']::-webkit-slider-thumb { min-width: 28px; min-height: 28px; }
+
+  /* Visible pressed state; hover does not stick after a tap */
+  button:not(:disabled):active, summary:active, label:has(input):active, select:active {
+    box-shadow: inset 0 0 0 999px rgb(128 128 128 / 0.18);
+  }
+  .primary:not(:disabled):active { filter: brightness(0.9); box-shadow: none; transform: scale(0.99); }
+  .seg button.on:not(:disabled):active { box-shadow: 0 0 0 1px var(--line), inset 0 0 0 999px rgb(128 128 128 / 0.12); }
+  .tabs button:not(:disabled):active { box-shadow: none; opacity: 0.6; }
+  button.link:not(:disabled):active, .link:active { box-shadow: none; opacity: 0.6; }
+  button, .primary, .choice, .row { transition: transform 0.08s ease-out, filter 0.08s ease-out; }
+}
+
+@media (hover: none) {
+  .choice:hover:not(:disabled) { border-color: var(--line); }
+  button.mandate-line:hover { border-color: var(--line); }
+}
+
+/* ---------- Landscape phones (874x402): the Island and rounded corners sit at the sides ---------- */
+@media (orientation: landscape) and (max-height: 500px) {
+  .app { padding-left: max(24px, env(safe-area-inset-left)); padding-right: max(24px, env(safe-area-inset-right)); }
+  .title { padding-top: 16px; }
+}
+
+/* ---------- Home Screen (standalone) mode ---------- */
+@media (display-mode: standalone) {
+  .top { padding-top: calc(16px + env(safe-area-inset-top)); }
+  body { overscroll-behavior-y: none; } /* no pull-to-refresh bounce in the app shell */
+}
