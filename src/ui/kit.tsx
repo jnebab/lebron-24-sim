@@ -9,8 +9,33 @@ import { reducedMotion, usePhone } from './phone';
 
 /** The screen's primary action. On phones it sticks to the bottom (above the tab bar) while its container is on
  *  screen and settles in its own place at the end, so it never hides content and is never doubled. */
-export function StickyAction({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`sticky-action ${className}`}>{children}</div>;
+export function StickyAction({ children, className = '', onPill }: { children: ReactNode; className?: string; onPill?: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pill, setPill] = useState<string | null>(null);
+  // While its primary button is disabled, the phone layout shows a slim status pill with the reason instead
+  // (the button stays in the DOM, visually hidden, so its state and name are unchanged for assistive tech).
+  useLayoutEffect(() => {
+    const b = ref.current?.querySelector<HTMLButtonElement>(':scope > button.primary');
+    const t = b && b.disabled ? (b.querySelector('small')?.textContent || ref.current?.querySelector(':scope > p')?.textContent || b.textContent || '').trim() : null;
+    if (t !== pill) setPill(t);
+  });
+  const tap = () => {
+    if (onPill) return onPill();
+    // Default: bring the reason into view (a problem line in the same card), else the top of the card.
+    const box = ref.current?.closest('.card, section');
+    const target = box?.querySelector<HTMLElement>('.problem') ?? (box as HTMLElement | null);
+    target?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  };
+  return (
+    <div ref={ref} className={`sticky-action ${className}${pill ? ' is-off' : ''}`}>
+      {children}
+      {pill && (
+        <button className="pill" onClick={tap}>
+          <span>{pill}</span>
+        </button>
+      )}
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------

@@ -131,7 +131,16 @@ export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Prop
       {summer && onOpenOffice && <OfficeCards game={game} open={onOpenOffice} />}
       {onOpenOffice && <FloorCards game={game} open={onOpenOffice} />}
 
-      <StickyAction>
+      <StickyAction
+        onPill={() => {
+          const id = game.inbox.find((i) => !i.resolved && !isLocked(game, i.id))?.id;
+          if (!id) return;
+          setPicked(id);
+          const el = items.current.get(id);
+          el?.scrollIntoView({ block: 'start' });
+          el?.querySelector<HTMLElement>('.msg-head')?.focus({ preventScroll: true });
+        }}
+      >
         <button className="primary wide" disabled={!done} onClick={onNext}>
           {summer ? 'Start the season' : 'Play out the season'}
           {!done && <small>{left} {left === 1 ? 'message' : 'messages'} still to answer</small>}

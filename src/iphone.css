@@ -200,7 +200,7 @@ html.phone .top {
   margin: 0 calc(-1 * var(--gr)) 12px calc(-1 * var(--gl));
   padding: env(safe-area-inset-top) var(--gr) 0 var(--gl);
   background: var(--bg);
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  background: color-mix(in srgb, var(--bg) 97%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(16px);
   backdrop-filter: saturate(180%) blur(16px);
   border-bottom: 1px solid var(--line);
@@ -253,7 +253,8 @@ html.phone .top.open .top-more > * { margin: 0; }
 /* "New career" sits last in the expanded panel, away from the thumb's path */
 html.phone .top-row { order: 9; align-items: center; border-top: 1px solid var(--line); padding-top: 8px; }
 html.phone .top-row .restart { margin: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; color: var(--bad); font-weight: 600; }
-html.phone .meter dt { font-size: 12px; }
+/* Expanded: the compact row already shows team, season and the five meters; the panel adds only the rest */
+html.phone .top-more .meters, html.phone .top-more .where > :not(.act) { display: none; }
 
 /* ---- Bottom tab bar ---- */
 html.phone .tabs {
@@ -268,7 +269,7 @@ html.phone .tabs {
   overflow: visible;
   padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
   background: var(--surface);
-  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  background: color-mix(in srgb, var(--surface) 97%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
   border-top: 1px solid var(--line);
@@ -335,14 +336,26 @@ html.phone .seg.office .dot { top: 4px; right: 4px; box-shadow: 0 0 0 2px var(--
 
 /* ---- The primary action sticks above the tab bar while its screen is on show ---- */
 html.phone .sticky-action {
+  --sticky-bg: var(--bg);
   position: sticky;
-  bottom: calc(var(--above-bar) + 8px);
+  bottom: var(--above-bar);
   z-index: 10;
   width: 100%;
+  /* a strip of the page's own background: content fades out beneath the button instead of peeking around it */
+  padding: 18px 0 10px;
+  background: linear-gradient(to bottom, transparent, var(--sticky-bg) 18px);
 }
-html.phone .sticky-action > .primary { box-shadow: 0 4px 16px rgb(0 0 0 / 0.22); }
-html.phone .sticky-action > .primary:disabled { opacity: 1; }
-html.phone .sticky-action > p { background: var(--surface); border-radius: 6px; padding: 2px 8px; }
+html.phone .card .sticky-action { --sticky-bg: var(--surface); width: auto; margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
+html.phone .sticky-action > .primary { box-shadow: 0 4px 14px rgb(0 0 0 / 0.18); }
+/* Disabled: a slim status pill with the reason (tap: go to the reason); the full button returns when enabled */
+html.phone .sticky-action.is-off { padding-top: 14px; padding-bottom: 6px; }
+html.phone .sticky-action.is-off > .primary { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; box-shadow: none; }
+html.phone .sticky-action.is-off > p { display: none; }
+html.phone .sticky-action.actions { grid-template-columns: minmax(0, 1fr); }
+html.phone .sticky-action .pill { min-width: 0; width: fit-content; display: flex; align-items: center; justify-content: center; min-height: 44px; max-width: 100%; margin: 0 auto; padding: 0; background: none; border: 0; box-shadow: none; }
+.pill span { display: block; max-width: 100%; height: 36px; line-height: 34px; padding: 0 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 10px rgb(0 0 0 / 0.14); }
+html.phone .card .sticky-action .pill span { background: var(--bg); }
+html.phone .sticky-action .pill:active { box-shadow: none; opacity: 0.7; }
 
 /* ---- Floating pieces sit above the bar and the action ---- */
 html.phone .toast { bottom: calc(var(--above-bar) + 84px); }

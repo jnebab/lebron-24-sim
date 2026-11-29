@@ -511,6 +511,7 @@ details.card > .fold-body { gap: 10px; padding-top: 10px; }
 
 /* The primary action (sticky only in the phone layout) */
 .sticky-action { min-width: 0; }
+.sticky-action .pill { display: none; }
 main > section > *, main section > section > *, .card > * { min-width: 0; }
 
 /* Toast: always announced, shown when the notice it repeats is off-screen */
