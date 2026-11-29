@@ -5,7 +5,9 @@ import { ACT3_OFFSEASON } from './content/act3';
 import { ACT4_OFFSEASON } from './content/act4';
 import { MID_ACT1, MID_ACT2, MID_ACT3, MID_ACT4, MID_GENERIC } from './content/midseason';
 import { arrivalsFor, hash, landingCast, names, placeStar, relocate, syncCast } from './league';
-import { depthBuyCost, depthSellValue } from './prices';
+import { depthBuyCost, depthSellValue, picksAndCap } from './prices';
+import { openDraft } from './draft';
+import { openFa } from './freeagency';
 import { market, reaction, saleOffers, type SaleOffer } from './trades';
 import { T, city, memo } from './memo';
 import { STAR_BY_ID, starValue, type Star } from './stars';
@@ -20,6 +22,12 @@ export function moveTeam(s: GameState, to: Landing, trust: number, why: string):
   s.trust = clamp(trust);
   s.stints.push({ teamId: to.teamId, fromIdx: s.idx });
   s.forks.push({ idx: s.idx, text: why });
+  // A new franchise: its own picks (none owed from your old team's trades), its own draft room and free-agency board.
+  s.picksOwed = {};
+  if (s.phase === 'offseason') {
+    openFa(s);
+    openDraft(s);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -60,7 +68,7 @@ const roster: EventDef = {
         id: 'desk',
         label: 'Go after a star: work the phones',
         needAssets: entry || undefined,
-        hint: full ? 'Opens the Trade Desk; the roster is full, so think swaps' : `Opens the Trade Desk; the cheapest star costs about ${entry} picks & cap`,
+        hint: full ? 'Opens the Trade Desk; the roster is full, so think swaps' : `Opens the Trade Desk; the cheapest star costs about ${picksAndCap(entry)}`,
         outcome: 'The board in your office fills with names, prices and phone numbers. The Trade Desk is open: nothing happens until you make an offer.',
       },
       {
@@ -236,7 +244,7 @@ const a3Costar: EventDef = {
       {
         id: 'picks',
         label: st ? `Trade ${st.name} for picks` : 'Trade him for picks',
-        hint: `Lose ${v} of cast; ${picks ? teamLabel(picks.trade.teamId, s.idx) + ' pay' : 'about'} ${pickGain} picks & cap`,
+        hint: `Lose ${v} of cast; ${picks ? teamLabel(picks.trade.teamId, s.idx) + ' pay' : 'about'} ${picksAndCap(pickGain)}`,
         run: (d: GameState) => {
           if (!st) return;
           const to = tradeAway(d, st, picks, { assets: pickGain, depth: 0 });
@@ -426,15 +434,26 @@ const welcome: EventDef = {
   ],
 };
 
+/** The destinations his agent lists in a free-agency summer (the memo's options, in order). */
+function landingOptions(s: GameState, year: number, pool: Landing[]): Landing[] {
+  const list = pool.filter((d) => d.teamId !== s.teamId);
+  // From 2014 on, going home is on the table for a player who left.
+  if (year >= 2014 && s.teamId !== s.originTeamId) {
+    list.unshift({ teamId: s.originTeamId, ...HOMECOMING });
+  }
+  return list;
+}
+
+const HINGES: Record<string, [number, Landing[]]> = { fa2010: [2010, FA_2010], fa2014: [2014, FA_2014], fa2018: [2018, FA_2018] };
+
+/** For his own free-agency memos: the destinations on offer (for the read-only scouting view). Empty for any other memo. */
+export function hingeOptions(s: GameState, itemId: string): Landing[] {
+  const h = HINGES[itemId];
+  return h ? landingOptions(s, h[0], h[1]) : [];
+}
+
 function freeAgency(id: string, year: number, pool: Landing[]): EventDef {
-  const options = (s: GameState) => {
-    const list = pool.filter((d) => d.teamId !== s.teamId);
-    // From 2014 on, going home is on the table for a player who left.
-    if (year >= 2014 && s.teamId !== s.originTeamId) {
-      list.unshift({ teamId: s.originTeamId, ...HOMECOMING });
-    }
-    return list;
-  };
+  const options = (s: GameState) => landingOptions(s, year, pool);
   const tier = (s: GameState) => (s.trust >= 65 ? 'loyal' : s.trust >= 35 ? 'open' : 'gone');
   const best = (s: GameState) => options(s).reduce((a, b) => (landingCast(s, b) > landingCast(s, a) ? b : a));
   const withStars = (s: GameState, d: Landing) => {

@@ -11,9 +11,18 @@ import { Recap } from './Recap';
 import { Roster } from './Roster';
 import { Title } from './Title';
 import { TradeDesk } from './TradeDesk';
+import { DraftRoom } from './DraftRoom';
+import { FreeAgency } from './FreeAgency';
 
 const SAVE_KEY = 'twentyfour-seasons.save';
 type Tab = 'desk' | 'roster' | 'ledger' | 'timeline' | 'awards';
+export type OfficeView = 'roster' | 'desk' | 'draft' | 'fa';
+const OFFICE_VIEWS: [OfficeView, string, string][] = [
+  ['roster', 'Roster', 'Roster'],
+  ['desk', 'Trade desk', 'Trades'],
+  ['draft', 'Draft room', 'Draft'],
+  ['fa', 'Free agency', 'Signings'],
+];
 
 function load(): GameState | null {
   try {
@@ -28,7 +37,7 @@ function load(): GameState | null {
 export function App() {
   const [game, setGame] = useState<GameState | null>(load);
   const [tab, setTab] = useState<Tab>('desk');
-  const [rosterView, setRosterView] = useState<'roster' | 'desk'>('roster');
+  const [rosterView, setRosterView] = useState<OfficeView>('roster');
   const [deskFocus, setDeskFocus] = useState<string | null>(null);
 
   useEffect(() => {
@@ -53,6 +62,11 @@ export function App() {
     setTab('roster');
     window.scrollTo({ top: 0 });
   };
+  const openOffice = (view: OfficeView) => {
+    setRosterView(view);
+    setTab('roster');
+    window.scrollTo({ top: 0 });
+  };
   const deskAvailable = game.phase === 'offseason' || game.phase === 'midseason';
   const restart = () => {
     if (game.phase === 'finale' || window.confirm('Abandon this career and start over?')) {
@@ -66,7 +80,7 @@ export function App() {
   const desk = game.phase === 'recap' ? ['Front page', 'Paper'] : game.phase === 'finale' ? ['Retrospective', 'Career'] : ['Inbox', 'Inbox'];
   const tabs: [Tab, string, string][] = [
     ['desk', desk[0], desk[1]],
-    ['roster', 'Roster & trades', 'Roster'],
+    ['roster', 'Front office', 'Office'],
     ['ledger', 'Ledger', 'Ledger'],
     ['timeline', 'Timeline', 'Timeline'],
     ['awards', 'Awards', 'Awards'],
@@ -110,19 +124,18 @@ export function App() {
       <main>
         {tab === 'roster' && (
           <section>
-            <nav className="seg" aria-label="Roster views">
-              <button className={rosterView === 'roster' ? 'on' : ''} aria-current={rosterView === 'roster'} onClick={() => setRosterView('roster')}>
-                Roster
-              </button>
-              <button className={rosterView === 'desk' ? 'on' : ''} aria-current={rosterView === 'desk'} onClick={() => setRosterView('desk')}>
-                Trade desk
-              </button>
+            <nav className="seg office" aria-label="Front office">
+              {OFFICE_VIEWS.map(([id, long, short]) => (
+                <button key={id} className={rosterView === id ? 'on' : ''} aria-current={rosterView === id} onClick={() => setRosterView(id)}>
+                  <span className="long">{long}</span>
+                  <span className="short">{short}</span>
+                </button>
+              ))}
             </nav>
-            {rosterView === 'roster' ? (
-              <Roster game={game} onOpenDesk={deskAvailable ? () => openDesk() : undefined} />
-            ) : (
-              <TradeDesk key={`${game.idx}:${game.phase}:${deskFocus ?? ''}`} game={game} onChange={setGame} focus={deskFocus} />
-            )}
+            {rosterView === 'roster' && <Roster game={game} onOpenDesk={deskAvailable ? () => openDesk() : undefined} />}
+            {rosterView === 'desk' && <TradeDesk key={`${game.idx}:${game.phase}:${deskFocus ?? ''}`} game={game} onChange={setGame} focus={deskFocus} />}
+            {rosterView === 'draft' && <DraftRoom key={`${game.idx}:${game.phase}:${game.teamId}`} game={game} onChange={setGame} />}
+            {rosterView === 'fa' && <FreeAgency key={`${game.idx}:${game.phase}:${game.teamId}`} game={game} onChange={setGame} />}
           </section>
         )}
         {tab === 'ledger' && <Ledger game={game} />}
@@ -143,6 +156,7 @@ export function App() {
                 if (next !== game && (choice === 'desk' || choice === 'pursue')) openDesk(choice === 'pursue' ? next.want ?? null : null);
               }}
               onOpenDesk={deskAvailable ? () => openDesk(game.want ?? null) : undefined}
+              onOpenOffice={openOffice}
               onNext={step}
             />
           ))}

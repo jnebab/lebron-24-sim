@@ -10,11 +10,11 @@
  */
 import { TEAMS, actAt, teamLabel } from './data';
 import { EVENTS } from './events';
-import { MAX_COSTARS, addCostar, contractOf, contractYearsLeft, names, onRoster, placeStar, rivalField, syncCast, whereIs, type Rival } from './league';
+import { MAX_COSTARS, addCostar, contractOf, contractYearsLeft, names, onRoster, placeStar, rivalField, syncCast, whereIs, youthAt, type Rival } from './league';
 import { ageOf, describeStar, hash, newDeal, resignCost, valueAt, type Tier } from './players';
 import { currentRoster, outlook, projectSeason, rosterFitsFor, scoutingCard, type OutlookYear, type Roster, type SeasonProjection } from './scouting';
 import { STARS, STAR_BY_ID, starValue } from './stars';
-import { depthBuyCost, depthSellValue } from './prices';
+import { depthBuyCost, depthSellValue, picksAndCap } from './prices';
 import type { GameState } from './types';
 
 export { depthBuyCost, depthSellValue };
@@ -236,7 +236,7 @@ export const PLAYER_BACK = 0.7;
 /** A team buying one of your stars pays this share of what he is worth to them. */
 export const SALE_SHARE = 0.65;
 
-const PREFS: Record<Mode, { assets: number; depth: number }> = {
+export const PREFS: Record<Mode, { assets: number; depth: number }> = {
   contending: { assets: 0.9, depth: 1.1 },
   middle: { assets: 1, depth: 0.9 },
   rebuilding: { assets: 1.1, depth: 0.7 },
@@ -302,7 +302,7 @@ export function tradeProblems(s: GameState, t: Trade, ctx: Ctx = marketContext(s
     if (!onRoster(s, id)) p.push(`${STAR_BY_ID[id].name} is not on your roster.`);
     else if (win.acquired.includes(id)) p.push(`${STAR_BY_ID[id].name} arrived in this window and cannot be traded again until the next one.`);
   }
-  if (t.assets > s.assets) p.push(`You have ${s.assets} picks & cap, not ${t.assets}.`);
+  if (t.assets > s.assets) p.push(`You have ${picksAndCap(s.assets)}, not ${t.assets}.`);
   if (t.depth > s.depth) p.push(`You have ${s.depth} depth, not ${t.depth}.`);
   if (s.costars.length - t.give.length + t.get.length > MAX_COSTARS) p.push(`The roster holds ${MAX_COSTARS} co-stars: send one back or pick fewer.`);
   if (t.teamId === s.teamId) p.push('That is your own team.');
@@ -342,7 +342,7 @@ export function evaluate(s: GameState, t: Trade, ctx: Ctx = marketContext(s)): E
     const freeDepth = s.depth - Math.max(0, t.depth);
     const needAssets = Math.ceil(gap / pref.assets);
     const needDepth = Math.ceil(gap / pref.depth);
-    if (needAssets <= freeAssets) close = `Add ${needAssets} picks & cap to get it done.`;
+    if (needAssets <= freeAssets) close = `Add ${picksAndCap(needAssets)} to get it done.`;
     else if (needDepth <= freeDepth) close = `Add ${needDepth} depth (role players) to get it done.`;
     else if (freeAssets + freeDepth > 0 && freeAssets * pref.assets + freeDepth * pref.depth >= gap) close = `Add your remaining picks & cap and some depth to get it done.`;
     else close = s.costars.length > t.give.length ? 'Only a co-star going the other way could close this gap.' : 'You do not have enough to close this gap.';
@@ -361,7 +361,7 @@ export interface Reaction {
   patienceWhy: string[];
 }
 
-const PAYROLL: Record<Tier, number> = { max: 3, 'near-max': 2, mid: 1 };
+export const PAYROLL: Record<Tier, number> = { max: 3, 'near-max': 2, mid: 1, min: 0.5 };
 
 function payroll(s: GameState, ids: string[]): number {
   return ids.reduce((a, id) => a + PAYROLL[contractOf(s, id, s.idx).tier], 0);
@@ -455,11 +455,11 @@ function describe(s: GameState, t: Trade): string {
   const team = teamLabel(t.teamId, s.idx);
   const parts: string[] = [];
   if (t.give.length) parts.push(names(t.give.map((id) => STAR_BY_ID[id].name)));
-  if (t.assets > 0) parts.push(`${t.assets} picks & cap`);
+  if (t.assets > 0) parts.push(`${picksAndCap(t.assets)}`);
   if (t.depth > 0) parts.push(`${t.depth} depth`);
   const back: string[] = [];
   if (t.get.length) back.push(names(t.get.map((id) => STAR_BY_ID[id].name)));
-  if (t.assets < 0) back.push(`${-t.assets} picks & cap`);
+  if (t.assets < 0) back.push(`${picksAndCap(-t.assets)}`);
   if (t.depth < 0) back.push(`${-t.depth} depth in role players`);
   return `Traded ${names(parts) || 'nothing'} to ${team} for ${names(back) || 'nothing'}.`;
 }
@@ -500,9 +500,9 @@ export function applyTrade(prev: GameState, t: Trade): DealResult {
   return { state: s, ok: true, message: line };
 }
 
-function projectCast(s: GameState, r: Roster): number {
+export function projectCast(s: GameState, r: Roster): number {
   const fits = rosterFitsAll(r.costars, s.idx);
-  return Math.round(Math.max(0, Math.min(100, r.depth + r.costars.reduce((a, id) => a + valueAt(STAR_BY_ID[id], s.idx) * fits[id], 0))));
+  return Math.round(Math.max(0, Math.min(100, r.depth + (r.youth ?? youthAt(s, s.idx)) + r.costars.reduce((a, id) => a + valueAt(STAR_BY_ID[id], s.idx) * fits[id], 0))));
 }
 
 function rosterFitsAll(ids: string[], idx: number): Record<string, number> {
@@ -589,7 +589,7 @@ export function extend(prev: GameState, id: string): DealResult {
   if (!expiringCostars(prev).includes(id)) return { state: prev, ok: false, message: 'He is not in the final year of his deal.' };
   if (prev.phase !== 'offseason' && prev.phase !== 'midseason') return { state: prev, ok: false, message: 'Extensions are signed in the summer or before the deadline.' };
   const cost = extensionCost(prev, id);
-  if (cost > prev.assets) return { state: prev, ok: false, message: `An extension costs ${cost} picks & cap; you have ${prev.assets}.` };
+  if (cost > prev.assets) return { state: prev, ok: false, message: `An extension costs ${picksAndCap(cost)}; you have ${prev.assets}.` };
   const s = structuredClone(prev);
   const p = describeStar(id);
   s.assets = clamp(s.assets - cost);
@@ -608,17 +608,17 @@ export function depthDeal(prev: GameState, points: number): DealResult {
   const s = structuredClone(prev);
   if (points > 0) {
     const cost = depthBuyCost(points, deadline);
-    if (cost > s.assets) return { state: prev, ok: false, message: `That costs ${cost} picks & cap; you have ${s.assets}.` };
+    if (cost > s.assets) return { state: prev, ok: false, message: `That costs ${picksAndCap(cost)}; you have ${s.assets}.` };
     s.assets = clamp(s.assets - cost);
     s.depth = clamp(s.depth + points);
-    s.news.push(`Added ${points} depth in role players for ${cost} picks & cap.`);
+    s.news.push(`Added ${points} depth in role players for ${picksAndCap(cost)}.`);
   } else if (points < 0) {
     const n = Math.min(-points, s.depth);
     const gain = depthSellValue(n, deadline);
     s.depth = clamp(s.depth - n);
     s.assets = clamp(s.assets + gain);
     if (actAt(s.idx).n >= 2) s.trust = clamp(s.trust - 2);
-    s.news.push(`Moved ${n} depth in role players for ${gain} picks & cap.`);
+    s.news.push(`Moved ${n} depth in role players for ${picksAndCap(gain)}.`);
   } else return { state: prev, ok: false, message: 'Nothing to do.' };
   recordDeal(s, []);
   syncCast(s);

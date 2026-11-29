@@ -8,7 +8,7 @@
  */
 import { SEASONS, TEAMS, seasonLength } from './data';
 import { availabilityPlan, expectedWins82, overall, playoffCutoff, playoffPower, playoffs, teamRating } from './engine';
-import { conferenceRivals, contractOf, contractYearsLeft, onRoster, rosterFits, whereIs } from './league';
+import { conferenceRivals, contractOf, contractYearsLeft, onRoster, rosterFits, whereIs, youthAt } from './league';
 import {
   TIER_LABEL,
   ageOf,
@@ -46,6 +46,8 @@ export interface Roster {
   trust?: number;
   /** Stars leaving his team: star id -> the team they join */
   moves?: Record<string, string>;
+  /** What drafted players in development add (defaults to the ones on the roster, at the season asked about) */
+  youth?: number;
 }
 
 export function currentRoster(s: GameState): Roster {
@@ -65,7 +67,7 @@ export function withRoster(s: GameState, r: Roster): GameState {
   const costars = r.costars.map((id) => s.costars.find((c) => c.id === id) ?? { id, since: s.idx });
   const h: GameState = { ...s, costars, depth: r.depth, starTeams, trust: r.trust ?? s.trust };
   const fits = rosterFits(r.costars, s.idx);
-  h.cast = Math.round(clamp(r.depth + r.costars.reduce((a, id) => a + valueAt(STAR_BY_ID[id], s.idx) * fits[id].mult, 0), 0, 100));
+  h.cast = Math.round(clamp(r.depth + (r.youth ?? youthAt(s, s.idx)) + r.costars.reduce((a, id) => a + valueAt(STAR_BY_ID[id], s.idx) * fits[id].mult, 0), 0, 100));
   return h;
 }
 
@@ -237,7 +239,7 @@ export interface SeasonProjection {
 /** Expected cast for a roster: depth plus each co-star's value, fit and availability. */
 export function expectedCast(s: GameState, r: Roster, idx = s.idx): number {
   const fits = rosterFits(r.costars, idx);
-  return clamp(r.depth + r.costars.reduce((a, id) => a + valueAt(STAR_BY_ID[id], idx) * fits[id].mult * availability(describeStar(id), idx), 0), 0, 100);
+  return clamp(r.depth + (r.youth ?? youthAt(s, idx)) + r.costars.reduce((a, id) => a + valueAt(STAR_BY_ID[id], idx) * fits[id].mult * availability(describeStar(id), idx), 0), 0, 100);
 }
 
 /**

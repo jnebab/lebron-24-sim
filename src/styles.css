@@ -356,3 +356,46 @@ button.small:disabled { opacity: 0.5; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .depth-actions { grid-template-columns: 1fr; }
 }
+
+/* Front office: draft room and free agency */
+.seg.office .short { display: none; }
+@media (max-width: 420px) {
+  .seg.office .long { display: none; }
+  .seg.office .short { display: inline; }
+  .seg.office button { padding: 8px 2px; font-size: 13px; }
+}
+.filters.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dots { letter-spacing: 0.1em; color: var(--gold) !important; }
+.sub { font: 400 12px var(--sans); color: var(--muted); }
+.facts dd .sub { display: block; }
+.draft-order { list-style: none; margin: 0; padding: 0; display: grid; font-size: 14px; }
+.draft-order li { display: grid; grid-template-columns: 2.2em 1fr; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.draft-order li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.draft-order small { color: var(--muted); }
+.draft-order li.you { font-weight: 700; }
+.draft-order li.you b { color: var(--accent); }
+.draft-order .num { text-align: right; color: var(--muted); }
+.cap th small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+.cap tr.total th, .cap tr.total td { font-weight: 700; border-bottom: 0; }
+.capbar { position: relative; height: 10px; background: var(--line); border-radius: 5px; margin: 6px 0 2px; }
+.capbar i { display: block; height: 100%; border-radius: 5px; background: var(--good); }
+.capbar i.exceptions { background: var(--gold); }
+.capbar i.tax { background: var(--bad); }
+.capbar b { position: absolute; top: -3px; width: 2px; height: 16px; background: var(--ink); }
+.can { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.can li small { color: var(--muted); font-size: 13px; }
+.can li.no b { color: var(--muted); }
+.suitors { list-style: none; margin: 0; padding: 0; display: grid; }
+.suitors li { display: grid; grid-template-columns: minmax(0, 1fr) 5em 2.2em; gap: 2px 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.suitors .lbl small { display: block; color: var(--muted); font-size: 12px; }
+.suitors .num { text-align: right; font-size: 14px; font-weight: 700; }
+.offers .get .small + .small { margin-left: 6px; }
+.offers .get { flex-wrap: wrap; }
+.hscout { border: 1px solid var(--gold); border-radius: 8px; padding: 8px 10px; background: var(--bg); }
+.hscout summary { cursor: pointer; font: 700 15px var(--serif); }
+.hviews { display: grid; gap: 12px; margin-top: 8px; }
+.hdest { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.hdest-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.hdest-head .num { font-weight: 700; }
+.minicard { display: grid; gap: 8px; padding: 4px 0 12px; }
+.colhead { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-top: 2px; }
