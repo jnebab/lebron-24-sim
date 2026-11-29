@@ -1,111 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { FA_2010, FA_2014, FA_2018, GHOST, HOMECOMING, SEASONS, actAt } from './data';
+import { FA_2010, GHOST, SEASONS } from './data';
 import { ALL_EVENTS, EVENTS, moveTeam } from './events';
-import { advance, choose, ghostTotals, isLocked, newGame, yourTotals } from './engine';
+import { advance, choose, ghostTotals, newGame, yourTotals } from './engine';
 import { allStarFormat, allStarLine, awardFloor, honourList } from './awards';
-import { arrivalsFor, deriveCast, landingCast, rivalField, whereIs } from './league';
+import { arrivalsFor, deriveCast, rivalField, rosterFits, whereIs } from './league';
 import { STARS, STAR_BY_ID, starValue } from './stars';
-import type { Choice, GameState } from './types';
+import { first, firstDesk, newTrace, play, randomDesk, savvy, savvyDesk, scatter, sensible, sensibleDesk, type DeskPolicy, type Policy, type Trace } from './autoplay';
+import type { GameState } from './types';
 
-type Policy = (s: GameState, itemId: string, choices: Choice[]) => number;
-
-/** What happened along the way, for the balance report. */
-interface Trace {
-  hotseat: boolean;
-  faTrust: number[];
-  gone: boolean;
-  pitches: number;
-  pitchFails: number;
-}
-
-function play(seed: number, mode: 'history' | 'lottery', policy: Policy, trace?: Trace, onSeason?: (s: GameState) => void, onStep?: (s: GameState) => void): GameState {
-  let s = newGame(mode, seed);
-  let guard = 0;
-  while (s.phase !== 'finale') {
-    if (guard++ > 2000) throw new Error('game did not finish');
-    const open = s.inbox.find((i) => !i.resolved && !isLocked(s, i.id));
-    if (open) {
-      const choices = EVENTS[open.id].choices(s).filter((c) => (c.needAssets ?? 0) <= s.assets);
-      const pick = choices[policy(s, open.id, choices)];
-      if (trace) {
-        if (open.id === 'hotseat') trace.hotseat = true;
-        if (open.id.startsWith('fa')) {
-          trace.faTrust.push(s.trust);
-          if (s.trust < 35) trace.gone = true;
-          if (pick.id.startsWith('pitch_')) trace.pitches++;
-        }
-      }
-      const next = choose(s, open.id, pick.id);
-      expect(next).not.toBe(s);
-      if (trace && pick.id.startsWith('pitch_') && next.teamId !== s.teamId) trace.pitchFails++;
-      s = next;
-    } else {
-      const wasMid = s.phase === 'midseason';
-      s = advance(s);
-      if (wasMid) onSeason?.(s);
-      onStep?.(s);
-    }
-  }
-  return s;
-}
-
-const first: Policy = () => 0;
-const scatter: Policy = (s, _id, choices) => Math.abs(s.seed) % choices.length;
-
-/** Picks what a reasonable front office would: protect the relationship, build the cast, mind his body. */
-const sensible: Policy = (s, id, choices) => {
-  const find = (pred: (c: Choice) => boolean) => choices.findIndex(pred);
-  const act = actAt(s.idx).n;
-  const by = (want: string) => find((c) => c.id === want);
-  if (id === 'roster' || id === 'a2_star') {
-    const star = find((c) => c.id.startsWith('star_'));
-    if (star >= 0 && (act > 1 || s.cast < 50)) return star;
-    if (s.cast < 62 && by('vets') >= 0) return by('vets');
-    if (by('counter') >= 0 && s.cast < 62) return by('counter');
-    return Math.max(0, by(act === 1 ? 'draft' : 'hold'), by('plan'));
-  }
-  if (id === 'workload') return by(act === 4 || s.wear >= 55 ? 'managed' : 'standard');
-  if (id.startsWith('fa')) {
-    const stay = by('stay');
-    const moves = choices.map((c, i) => [c, i] as const).filter(([c]) => c.id.startsWith('go_'));
-    const bestMove = moves.sort((a, b) => cast(s, b[0].id) - cast(s, a[0].id))[0];
-    const bestCast = bestMove ? cast(s, bestMove[0].id) : 0;
-    if (stay >= 0) return s.cast + 8 >= bestCast || !bestMove ? stay : bestMove[1];
-    if (by('pitch_roster') >= 0 && s.cast >= 65) return by('pitch_roster');
-    if (bestMove && bestCast > s.cast + 5) return bestMove[1];
-    return Math.max(0, by(s.trust >= 55 ? 'pitch_legacy' : 'pitch_roster'));
-  }
-  if (id === 'son') return Math.max(0, by('second'));
-  if (id === 'farewell') return Math.max(0, by('quiet'));
-  // Plain memos: weigh the listed trade-offs.
-  let best = 0;
-  let bestScore = -Infinity;
-  choices.forEach((c, i) => {
-    const fx = c.effects ?? {};
-    const score =
-      (fx.trust ?? 0) * (s.trust < 50 ? 1.6 : 0.9) +
-      (fx.cast ?? 0) * 1.2 +
-      (fx.patience ?? 0) * (s.patience < 40 ? 1.4 : 0.6) +
-      (fx.assets ?? 0) * 0.25 -
-      (fx.wear ?? 0) * 0.6 +
-      (fx.wins ?? 0) * 2 +
-      (fx.ppg ?? 0) * 0.3 -
-      (fx.rest ?? 0) * 0.3;
-    if (score > bestScore) {
-      bestScore = score;
-      best = i;
-    }
-  });
-  return best;
-};
-
-/** Projected cast behind a free-agency choice id like `go_MIA`. */
-function cast(s: GameState, choiceId: string): number {
-  const teamId = choiceId.slice(3);
-  const pool = s.idx === 7 ? FA_2010 : s.idx === 11 ? FA_2014 : FA_2018;
-  const known = teamId === s.originTeamId ? { teamId, ...HOMECOMING } : pool.find((l) => l.teamId === teamId);
-  return landingCast(s, known ?? { teamId, depth: 34, assets: 30, pitch: '' });
-}
+const SENS = { desk: sensibleDesk };
 
 describe('ghost data', () => {
   it('matches the real career totals', () => {
@@ -141,7 +44,7 @@ describe('season awards', () => {
   it('are always present and consistent', () => {
     let selections = 0;
     for (let seed = 1; seed <= 60; seed++) {
-      const s = play(seed, seed % 2 ? 'history' : 'lottery', seed % 3 ? scatter : sensible);
+      const s = play(seed, seed % 2 ? 'history' : 'lottery', seed % 3 ? scatter : sensible, seed % 3 ? {} : SENS);
       for (const h of s.history) {
         const a = h.awards;
         const g = a.allStar;
@@ -177,8 +80,8 @@ describe('season awards', () => {
   });
 
   it('is deterministic for a seed and leaves the season itself alone', () => {
-    const a = play(11, 'history', sensible);
-    const b = play(11, 'history', sensible);
+    const a = play(11, 'history', sensible, SENS);
+    const b = play(11, 'history', sensible, SENS);
     expect(a.history.map((h) => h.awards)).toEqual(b.history.map((h) => h.awards));
   });
 });
@@ -199,11 +102,13 @@ describe('co-stars', () => {
   it('derives the cast from depth plus co-star values', () => {
     const s = newGame('history', 1);
     expect(s.costars.map((c) => c.id)).toEqual(['zydrunas']);
-    expect(s.cast).toBe(s.depth + starValue(STAR_BY_ID.zydrunas, 0));
+    const fit = (ids: string[]) => rosterFits(ids, 0);
+    expect(s.cast).toBe(Math.round(s.depth + starValue(STAR_BY_ID.zydrunas, 0) * fit(['zydrunas']).zydrunas.mult));
     const t = structuredClone(s);
     t.depth = 10;
     t.costars.push({ id: 'duncan', since: 0 });
-    expect(deriveCast(t)).toBe(10 + starValue(STAR_BY_ID.zydrunas, 0) + starValue(STAR_BY_ID.duncan, 0));
+    const f = fit(['zydrunas', 'duncan']);
+    expect(deriveCast(t)).toBe(Math.round(10 + starValue(STAR_BY_ID.zydrunas, 0) * f.zydrunas.mult + starValue(STAR_BY_ID.duncan, 0) * f.duncan.mult));
   });
 
   it('applies memo cast effects to depth', () => {
@@ -267,9 +172,9 @@ describe('co-stars', () => {
 
   it('never sends the co-star memo when there is no co-star', () => {
     for (let seed = 1; seed <= 40; seed++) {
-      play(seed, 'history', scatter, undefined, undefined, (s) => {
+      play(seed, 'history', scatter, { onStep: (s) => {
         if (s.inbox.some((i) => i.id === 'a3_costar' && !i.resolved)) expect(s.costars.length).toBeGreaterThan(0);
-      });
+      } });
     }
   });
 
@@ -318,7 +223,7 @@ describe('co-stars', () => {
 
   it('never puts a star on his team and a rival at once', () => {
     for (let seed = 1; seed <= 25; seed++) {
-      play(seed, seed % 2 ? 'history' : 'lottery', seed % 3 ? scatter : sensible, undefined, (s) => {
+      play(seed, seed % 2 ? 'history' : 'lottery', seed % 3 ? scatter : savvy, { desk: seed % 3 ? undefined : savvyDesk, onStep: (s) => {
         const prev = s;
         const mine = new Set(prev.costars.map((c) => c.id));
         for (const r of rivalField(prev)) {
@@ -326,7 +231,7 @@ describe('co-stars', () => {
           for (const id of r.stars) expect(mine.has(id)).toBe(false);
         }
         expect(prev.costars.length).toBeLessThanOrEqual(3);
-      });
+      } });
     }
   });
 });
@@ -353,9 +258,9 @@ describe('a full career', () => {
   });
 
   it('is deterministic for a given seed', () => {
-    for (const p of [scatter, sensible]) {
-      const a = play(7, 'lottery', p);
-      const b = play(7, 'lottery', p);
+    for (const [p, desk] of [[scatter, undefined], [sensible, sensibleDesk], [savvy, savvyDesk]] as [Policy, DeskPolicy | undefined][]) {
+      const a = play(7, 'lottery', p, { desk });
+      const b = play(7, 'lottery', p, { desk });
       expect(a.history).toEqual(b.history);
       expect(a.costars).toEqual(b.costars);
       expect(a.seed).toBe(b.seed);
@@ -375,12 +280,18 @@ describe.runIf(env.BALANCE)('balance', () => {
     const pct = (n: number) => `${((n / N) * 100).toFixed(0)}%`;
     const mean = (xs: number[]) => xs.reduce((a, x) => a + x, 0) / Math.max(1, xs.length);
     const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
-    for (const [name, policy] of [['first', first], ['scatter', scatter], ['sensible', sensible]] as const) {
+    const policies: [string, Policy, DeskPolicy | undefined][] = [
+      ['first', first, firstDesk],
+      ['scatter', scatter, randomDesk],
+      ['sensible', sensible, sensibleDesk],
+      ['trade-savvy', savvy, savvyDesk],
+    ];
+    for (const [name, policy, desk] of policies) {
       const traces: Trace[] = [];
       const runs = Array.from({ length: N }, (_, i) => {
-        const tr: Trace = { hotseat: false, faTrust: [], gone: false, pitches: 0, pitchFails: 0 };
+        const tr = newTrace();
         traces.push(tr);
-        return play(i + 1, 'history', policy, tr);
+        return play(i + 1, 'history', policy, { desk, trace: tr });
       });
       const t = runs.map(yourTotals);
       const ringDist = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => t.filter((x) => (n === 8 ? x.rings >= 8 : x.rings === n)).length);
@@ -404,6 +315,7 @@ describe.runIf(env.BALANCE)('balance', () => {
         hotSeat: pct(traces.filter((x) => x.hotseat).length),
         goneTier: pct(traces.filter((x) => x.gone).length),
         pitches: `${traces.reduce((a, x) => a + x.pitchFails, 0)} failed of ${traces.reduce((a, x) => a + x.pitches, 0)}`,
+        trades: mean(traces.map((x) => x.trades)).toFixed(1),
         rookieWins: mean(runs.map((r) => r.history[0].wins)).toFixed(1),
         miami2010Wins: miami.length ? `${mean(miami).toFixed(1)} (n=${miami.length})` : 'n/a',
         wear: mean(runs.map((r) => r.wear)).toFixed(0),

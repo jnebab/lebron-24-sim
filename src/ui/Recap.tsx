@@ -85,6 +85,18 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
         </div>
       )}
 
+      {(r.injuries?.length ?? 0) > 0 && (
+        <div className="card">
+          <h3>Health</h3>
+          <ul className="moves">
+            {r.injuries!.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+          <p className="note">Time a co-star misses comes off what he adds to the cast that season. Low durability and age make it likelier.</p>
+        </div>
+      )}
+
       <div className="card">
         <h3>What the season cost and earned you</h3>
         <Deltas deltas={r.deltas} />

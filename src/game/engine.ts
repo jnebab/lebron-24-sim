@@ -1,11 +1,13 @@
 import { seasonAwards } from './awards';
 import { GHOST, LOTTERY, OVR_CURVE, PPG_CURVE, SEASONS, TEAMS, actAt, ageAt, seasonLength, teamLabel } from './data';
 import { EVENTS, MIDSEASON_HINGE, OFFSEASON_HINGE, actPoolIds, midPoolIds } from './events';
-import { arrivalsFor, conferenceRivals, names, rosterTurnover, syncCast } from './league';
+import { arrivalsFor, conferenceRivals, names, onRoster, placeStar, rosterFits, rosterTurnover, syncCast, type Rival } from './league';
+import { describeStar, seasonInjury } from './players';
 import { STARS } from './stars';
+import { STAR_BY_ID, starValue } from './stars';
 import type { Conf, Delta, Effects, GameState, PlayoffLevel, Rng, SeasonRecord } from './types';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 const clamp = (n: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, n));
 const METERS = ['trust', 'cast', 'assets', 'patience', 'wear'] as const;
@@ -73,6 +75,7 @@ export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
     depth: 0,
     costars: [],
     starTeams: {},
+    movedAt: {},
     news: [],
     assets: 40,
     patience: 80,
@@ -85,6 +88,8 @@ export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
     history: [],
     forks: [],
     stints: [],
+    contracts: {},
+    trades: { key: '', done: 0, acquired: [] },
   };
   let pick = LOTTERY[0];
   if (mode === 'lottery') {
@@ -108,7 +113,7 @@ export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
   if (pick.teamId !== 'CLE') {
     // The team that won the lottery takes him; the player it really drafted in 2003 goes to Cleveland.
     const swapped = STARS.filter((st) => st.draft2003 === pick.teamId);
-    for (const st of swapped) s.starTeams[st.id] = 'CLE';
+    for (const st of swapped) placeStar(s, st.id, 'CLE');
     const extra = swapped.length ? ` ${names(swapped.map((x) => x.name))} went to Cleveland instead.` : '';
     s.forks.push({ idx: 0, text: `2003: the lottery sent him to ${TEAMS[pick.teamId].city} instead of Cleveland.${extra}` });
   }
@@ -205,10 +210,47 @@ export function overall(s: GameState): number {
   return OVR_CURVE[s.idx] - Math.max(0, s.wear - 50) * 0.15;
 }
 
-function teamRating(s: GameState, ovr: number): number {
+/** Team strength on an 82-game wins scale, from his rating, the cast and his trust. */
+export function teamRating(s: Pick<GameState, 'cast' | 'trust'>, ovr: number, cast = s.cast): number {
   // Depth past a contender-level cast has diminishing returns.
-  const depth = Math.min(s.cast, 70) + Math.max(0, s.cast - 70) * 0.5;
+  const depth = Math.min(cast, 70) + Math.max(0, cast - 70) * 0.5;
   return 14 + (ovr - 80) * 1.4 + depth * 0.42 + (s.trust - 50) * 0.1;
+}
+
+/** Games he plans to sit, and his injury risk, for a season (used by the sim and by projections). */
+export function availabilityPlan(s: GameState): { planned: number; risk: number } {
+  const age = ageAt(s.idx);
+  const planned = s.workload === 'heavy' ? 0 : s.workload === 'standard' ? 3 : 10;
+  const risk = (2 + s.wear * 0.13 + Math.max(0, age - 34) * 1.1) * (s.workload === 'managed' ? 0.7 : s.workload === 'heavy' ? 1.2 : 1);
+  return { planned, risk };
+}
+
+/** Wins needed (82-game scale) to make the playoffs in his conference. */
+export function playoffCutoff(s: GameState): number {
+  return TEAMS[s.teamId].conf === 'W' && s.idx < 18 ? 45 : 41;
+}
+
+/** Playoff strength for a regular-season rating. */
+export function playoffPower(s: GameState, rating: number): number {
+  return rating + s.mods.wins * 0.5 + (overall(s) - 85) * 0.25;
+}
+
+/**
+ * Expected regular-season wins on an 82-game scale for a season not yet played:
+ * the season simulator's formula with its dice replaced by their averages.
+ * `cast` defaults to the cast meter (pass a hypothetical one to compare rosters).
+ */
+export function expectedWins82(s: GameState, cast = s.cast): { wins82: number; rating: number } {
+  const len = seasonLength(s.idx);
+  const ovr = overall(s);
+  const { planned, risk } = availabilityPlan(s);
+  // Mean of risk * (0.2 + U * 1.7) * (8% chance of 2.5x).
+  const missed = Math.round((planned + risk * 1.05 * 1.12 + s.mods.rest) * (len / 82));
+  const games = clamp(len - missed, 20, len);
+  const minutes = s.workload === 'heavy' ? 2 : s.workload === 'managed' ? -2.5 : 0;
+  const rating = teamRating(s, ovr, cast);
+  const absence = (len - games) * ((ovr - 74) / 60) * (82 / len);
+  return { wins82: clamp(rating + minutes + s.mods.wins - absence, 12, 70), rating };
 }
 
 const ROUND_NAMES = ['first round', 'second round', 'conference finals', 'Finals'];
@@ -226,7 +268,7 @@ interface Entry {
  * given two teams. Every series is a coin weighted by the strength gap, with a
  * little per-series noise for the rivals (injuries, matchups).
  */
-function runBracket(s: GameState, field: Entry[], firstRound: number, rng: Rng, log: string[]): Entry {
+function runBracket(s: GameState, field: Entry[], firstRound: number, rng: Rng, log: string[], beat: string[]): Entry {
   let alive = field.length === 8 ? [field[0], field[7], field[3], field[4], field[2], field[5], field[1], field[6]] : field;
   let round = firstRound;
   while (alive.length > 1) {
@@ -243,6 +285,7 @@ function runBracket(s: GameState, field: Entry[], firstRound: number, rng: Rng, 
         const opp = a.you ? b : a;
         const name = cap(ROUND_NAMES[round]);
         log.push(winner.you ? `${name}: beat ${teamLabel(opp.teamId, s.idx)} in ${games}.` : `${name}: lost to ${teamLabel(opp.teamId, s.idx)} in ${games}.`);
+        if (winner.you) beat.push(opp.teamId);
       }
       next.push(winner);
     }
@@ -253,20 +296,21 @@ function runBracket(s: GameState, field: Entry[], firstRound: number, rng: Rng, 
 }
 
 /** The whole postseason: both conferences and the Finals. */
-function playoffs(s: GameState, power: number | null, rng: Rng): { level: PlayoffLevel; champion: string; log: string[] } {
+export function playoffs(s: GameState, power: number | null, rng: Rng, rivalsBy?: Record<Conf, Rival[]>): { level: PlayoffLevel; champion: string; log: string[]; beat: string[] } {
   const conf = TEAMS[s.teamId].conf;
   const log: string[] = [];
+  const beat: string[] = [];
   const confChamp = (side: Conf): Entry => {
-    const rivals: Entry[] = conferenceRivals(s, side).map((r) => ({ teamId: r.teamId, strength: r.strength, you: false }));
+    const rivals: Entry[] = (rivalsBy?.[side] ?? conferenceRivals(s, side)).map((r) => ({ teamId: r.teamId, strength: r.strength, you: false }));
     let field = rivals.slice(0, 8);
     if (side === conf && power !== null) {
       field = [...rivals.slice(0, 7), { teamId: s.teamId, strength: power, you: true }].sort((a, b) => b.strength - a.strength);
     }
-    return runBracket(s, field, 0, rng, log);
+    return runBracket(s, field, 0, rng, log, beat);
   };
   const east = confChamp('E');
   const west = confChamp('W');
-  const champ = runBracket(s, [east, west], 3, rng, log);
+  const champ = runBracket(s, [east, west], 3, rng, log, beat);
   let level: PlayoffLevel = 0;
   if (power !== null) {
     const won = log.filter((l) => l.includes(': beat ')).length;
@@ -274,10 +318,31 @@ function playoffs(s: GameState, power: number | null, rng: Rng): { level: Playof
   } else {
     log.push('Missed the playoffs.');
   }
-  return { level, champion: champ.teamId, log };
+  return { level, champion: champ.teamId, log, beat };
+}
+
+/**
+ * Co-stars who miss time this season (deterministic from the seed): the share of
+ * each one's contribution lost, and a line for the recap.
+ */
+export function costarInjuries(s: GameState, seed: number): { loss: number; lines: string[] } {
+  const ids = s.costars.map((c) => c.id);
+  const fits = rosterFits(ids, s.idx);
+  const len = seasonLength(s.idx);
+  let loss = 0;
+  const lines: string[] = [];
+  for (const id of ids) {
+    const frac = seasonInjury(describeStar(id), s.idx, seed);
+    if (!frac) continue;
+    loss += starValue(STAR_BY_ID[id], s.idx) * fits[id].mult * frac;
+    lines.push(`${STAR_BY_ID[id].name} missed about ${Math.round(frac * len)} games through injury.`);
+  }
+  return { loss, lines };
 }
 
 function simulateSeason(s: GameState): void {
+  const injuries = costarInjuries(s, s.seed);
+  const seasonCast = Math.max(0, s.cast - injuries.loss);
   const rng = rngFor(s);
   const before = snapshot(s);
   const len = seasonLength(s.idx);
@@ -286,27 +351,25 @@ function simulateSeason(s: GameState): void {
   const ovr = overall(s);
 
   // Availability
-  const planned = s.workload === 'heavy' ? 0 : s.workload === 'standard' ? 3 : 10;
-  const risk = (2 + s.wear * 0.13 + Math.max(0, age - 34) * 1.1) * (s.workload === 'managed' ? 0.7 : s.workload === 'heavy' ? 1.2 : 1);
+  const { planned, risk } = availabilityPlan(s);
   const injured = risk * (0.2 + rng() * 1.7) * (rng() < 0.08 ? 2.5 : 1);
   const missed = Math.round((planned + injured + s.mods.rest) * (len / 82));
   const games = clamp(len - missed, 20, len);
 
   // Regular season
   const minutes = s.workload === 'heavy' ? 2 : s.workload === 'managed' ? -2.5 : 0;
-  const rating = teamRating(s, ovr);
+  const rating = teamRating(s, ovr, seasonCast);
   const absence = (len - games) * ((ovr - 74) / 60) * (82 / len);
   const wins82 = clamp(rating + minutes + s.mods.wins - absence + (rng() * 8 - 4), 12, 70);
   const wins = Math.round((wins82 / 82) * len);
 
-  const ppg = Math.max(8, Math.round((PPG_CURVE[s.idx] + (58 - s.cast) * 0.06 + (s.workload === 'heavy' ? 1.5 : s.workload === 'managed' ? -1.5 : 0) + s.mods.ppg - Math.max(0, s.wear - 55) * 0.05 + (rng() * 2.4 - 1.2)) * 10) / 10);
+  const ppg = Math.max(8, Math.round((PPG_CURVE[s.idx] + (58 - seasonCast) * 0.06 + (s.workload === 'heavy' ? 1.5 : s.workload === 'managed' ? -1.5 : 0) + s.mods.ppg - Math.max(0, s.wear - 55) * 0.05 + (rng() * 2.4 - 1.2)) * 10) / 10);
   const points = Math.round(ppg * games);
 
   // Playoffs
   const conf = TEAMS[s.teamId].conf;
-  const cutoff = conf === 'W' && s.idx < 18 ? 45 : 41;
-  const power = wins82 >= cutoff ? rating + s.mods.wins * 0.5 + (ovr - 85) * 0.25 : null;
-  const { level, champion, log } = playoffs(s, power, rng);
+  const power = wins82 >= playoffCutoff(s) ? playoffPower(s, rating) : null;
+  const { level, champion, log, beat } = playoffs(s, power, rng);
 
   // Awards
   // Voters tire of handing the same player the trophy.
@@ -317,6 +380,14 @@ function simulateSeason(s: GameState): void {
 
   // Consequences
   consequences(s, level, act);
+  if (s.want) {
+    // He named a star this season (a2_star); not getting him is remembered.
+    if (!onRoster(s, s.want)) {
+      s.trust = clamp(s.trust - 6);
+      s.news.push(`He asked for ${STAR_BY_ID[s.want].name} and the season ended without him.`);
+    }
+    delete s.want;
+  }
   const load = s.workload === 'heavy' ? 5.5 : s.workload === 'standard' ? 3.5 : 1.5;
   s.wear = clamp(s.wear + load * (games / len) + level * 0.3 - 2);
   // Contracts expire and role players age; deep benches are expensive to keep together.
@@ -360,6 +431,8 @@ function simulateSeason(s: GameState): void {
     deltas: diff(before, s),
     champion,
     moves: s.news,
+    beat,
+    injuries: injuries.lines,
   };
   s.news = [];
   s.history.push(record);
