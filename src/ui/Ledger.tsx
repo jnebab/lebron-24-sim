@@ -9,6 +9,8 @@ export function CompareTable({ you, real, caption }: { you: Totals; real: Totals
     ['Championships', you.rings, real.rings],
     ['Finals reached', you.finals, real.finals],
     ['MVP awards', you.mvps, real.mvps],
+    ['All-Star selections', you.allStars, real.allStars],
+    ['All-NBA teams', you.allNba, real.allNba],
     ['Points', you.points, real.points],
     ['Games', you.games, real.games],
     ['Legacy score', you.legacy, real.legacy],
@@ -79,7 +81,7 @@ export function Ledger({ game }: { game: GameState }) {
                     {TEAMS[h.teamId].city} {h.wins}–{h.losses}, {h.ppg.toFixed(1)} ppg
                     <small className={h.playoff === 5 ? 'champ' : ''}>
                       {RESULT[h.playoff]}
-                      {h.mvp ? ' · MVP' : ''}
+                      {h.awards.mvp ? ' · MVP' : ''}
                     </small>
                   </td>
                   <td>

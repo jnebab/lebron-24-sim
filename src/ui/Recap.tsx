@@ -1,3 +1,4 @@
+import { allStarLine, honourList } from '../game/awards';
 import { FIRST_YEAR, GHOST, SEASONS, TEAMS, seasonLabel, teamLabel } from '../game/data';
 import { ghostTotals, yourTotals } from '../game/engine';
 import type { GameState } from '../game/types';
@@ -7,7 +8,7 @@ import { Deltas } from './Meters';
 export function Recap({ game, onNext }: { game: GameState; onNext: () => void }) {
   const r = game.history[game.history.length - 1];
   const real = GHOST[r.idx];
-  const awards = [r.mvp && 'Most Valuable Player', r.fmvp && 'Finals MVP'].filter(Boolean);
+  const honours = honourList(r.awards).filter((x) => !x.startsWith('All-Star'));
   const last = r.idx === SEASONS - 1;
 
   return (
@@ -44,7 +45,21 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
           {r.playoff === 5 && <li className="champ">NBA champions.</li>}
         </ul>
         {r.playoff !== 5 && <p className="title-won">{teamLabel(r.champion, r.idx)} won the title.</p>}
-        {awards.length > 0 && <p className="awards">Honours: {awards.join(', ')}</p>}
+        <div className="honours">
+          <h3>Honours</h3>
+          {honours.length > 0 ? (
+            <ul>
+              {honours.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="none">No major honours this season.</p>
+          )}
+          <p className="asg">
+            <span>All-Star Game</span> {allStarLine(r.awards.allStar)}
+          </p>
+        </div>
       </article>
 
       <div className="card">
