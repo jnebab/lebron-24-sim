@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { picksAndCap } from '../game/prices';
 import { FIRST_YEAR, seasonLabel, teamLabel } from '../game/data';
 import {
   CAP_LINE,
@@ -459,7 +460,7 @@ function OfferBuilder({ game, offer, setOffer, back, apply }: { game: GameState;
           <tbody>
             <tr>
               <th scope="row">Cost</th>
-              <td>{c.cost} picks & cap</td>
+              <td>{picksAndCap(c.cost)}</td>
             </tr>
             <tr>
               <th scope="row">Title odds</th>

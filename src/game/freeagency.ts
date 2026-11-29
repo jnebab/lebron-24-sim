@@ -21,7 +21,7 @@ import { officeClosed, prospectNow, prospectResignCost, resolveProspect } from '
 import { rngFor } from './engine';
 import { MAX_COSTARS, addCostar, arrivalsFor, contractOf, contractYearsLeft, onRoster, prospectActive, resolveOwnFreeAgent, syncCast, walkTo, whereIs } from './league';
 import { ageOf, dealLength, describeStar, hash, newDeal, resignCost, salaryTier, type Deal, type PlayerDesc, type StarProfile } from './players';
-import { depthBuyCost } from './prices';
+import { depthBuyCost, picksAndCap } from './prices';
 import { currentRoster, projectSeason, type SeasonProjection } from './scouting';
 import { STARS, STAR_BY_ID, starTrend, starValue, type Pos } from './stars';
 import { MARKET_MIN, PAYROLL, extend, expiringCostars, extensionCost, marketContext, teamMode } from './trades';
@@ -267,7 +267,7 @@ export function signingChance(s: GameState, offer: Offer): Chance {
   if (offer.tier === 'min' && fa.age < 33) problems.push('Only a veteran chasing a ring would take the minimum.');
   if (offer.years < 1 || offer.years > fa.maxYears) problems.push(`He will sign for 1 to ${fa.maxYears} years.`);
   const cost = SIGN_COST[offer.tier] + Math.max(0, offer.years - 3);
-  if (cost > s.assets) problems.push(`This deal costs ${cost} picks & cap; you have ${s.assets}.`);
+  if (cost > s.assets) problems.push(`This deal costs ${picksAndCap(cost)}; you have ${s.assets}.`);
 
   const now = cachedProjection(s, s.costars.map((c) => c.id), s.depth);
   const withHim = s.costars.length < MAX_COSTARS ? cachedProjection(s, [...s.costars.map((c) => c.id), offer.id], s.depth) : now;
@@ -355,7 +355,7 @@ export function submitBid(prev: GameState, offer: Offer): FaResult {
     s.contracts[offer.id] = { start: s.idx, end: s.idx + offer.years - 1, tier: offer.tier };
     addCostar(s, st, '');
     s.news.pop();
-    line = `Signed ${st.name} in free agency: ${offer.tier === 'near-max' ? 'near-max' : offer.tier === 'mid' ? 'mid-level' : offer.tier === 'min' ? 'minimum' : 'max'}, ${offer.years} ${offer.years === 1 ? 'year' : 'years'}, for ${c.cost} picks & cap.`;
+    line = `Signed ${st.name} in free agency: ${offer.tier === 'near-max' ? 'near-max' : offer.tier === 'mid' ? 'mid-level' : offer.tier === 'min' ? 'minimum' : 'max'}, ${offer.years} ${offer.years === 1 ? 'year' : 'years'}, for ${picksAndCap(c.cost)}.`;
   } else {
     line = `${st.name} turned down your offer (${Math.round(c.chance * 100)}% chance) and signed with ${teamLabel(fa.dest, s.idx)}.`;
   }
@@ -416,7 +416,7 @@ export function roleProblems(s: GameState, p: RolePlayer): string[] {
     if (r?.mle) out.push('The mid-level exception is used for this summer.');
     else if (sheet.payroll >= TAX_LINE) out.push('Over the tax: minimum deals only.');
   } else if ((r?.signed.filter((id) => rolePlayers(s).find((x) => x.id === id)?.kind === 'min').length ?? 0) >= MAX_MINIMUMS) out.push(`${MAX_MINIMUMS} minimum deals is the limit for a summer.`);
-  if (p.ask > s.assets) out.push(`He costs ${p.ask} picks & cap; you have ${s.assets}.`);
+  if (p.ask > s.assets) out.push(`He costs ${picksAndCap(p.ask)}; you have ${s.assets}.`);
   return out;
 }
 
@@ -432,7 +432,7 @@ export function signRolePlayer(prev: GameState, id: string): FaResult {
   if (over) s.patience = clamp(s.patience - 1);
   s.fa!.signed.push(id);
   if (p.kind === 'mle') s.fa!.mle = true;
-  const line = `Signed ${/^[aeiou]/i.test(p.archetype) ? 'an' : 'a'} ${p.archetype.toLowerCase()} (${p.age}) ${p.kind === 'mle' ? 'with the mid-level exception' : 'to a minimum deal'}: +${p.value} depth for ${p.ask} picks & cap.`;
+  const line = `Signed ${/^[aeiou]/i.test(p.archetype) ? 'an' : 'a'} ${p.archetype.toLowerCase()} (${p.age}) ${p.kind === 'mle' ? 'with the mid-level exception' : 'to a minimum deal'}: +${p.value} depth for ${picksAndCap(p.ask)}.`;
   s.news.push(line);
   syncCast(s);
   return { state: s, ok: true, message: line };
@@ -479,7 +479,7 @@ export function decideOwn(prev: GameState, id: string, keep: boolean): FaResult 
   if (!st.open) return fail(prev, st.reason ?? 'The board is closed.');
   const own = ownFreeAgents(prev).find((x) => x.id === id);
   if (!own) return fail(prev, 'He is not waiting on a decision.');
-  if (keep && own.cost > prev.assets) return fail(prev, `Re-signing him costs ${own.cost} picks & cap; you have ${prev.assets}.`);
+  if (keep && own.cost > prev.assets) return fail(prev, `Re-signing him costs ${picksAndCap(own.cost)}; you have ${prev.assets}.`);
   const s = structuredClone(prev);
   if (own.kind === 'costar') resolveOwnFreeAgent(s, id, keep);
   else resolveProspect(s, id, keep);

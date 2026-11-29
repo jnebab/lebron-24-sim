@@ -398,3 +398,4 @@ button.small:disabled { opacity: 0.5; }
 .hdest-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .hdest-head .num { font-weight: 700; }
 .minicard { display: grid; gap: 8px; padding: 4px 0 12px; }
+.colhead { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-top: 2px; }

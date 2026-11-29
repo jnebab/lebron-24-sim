@@ -15,6 +15,7 @@
  * Pure and deterministic: nothing here touches the save's rng. Transitions return a
  * new state (structuredClone); the helpers that take a draft state say so.
  */
+import { picksAndCap } from './prices';
 import { FIRST_YEAR, SEASONS, TEAMS, actAt, teamLabel } from './data';
 import { EVENTS } from './events';
 import { ARRIVAL_MIN, MAX_COSTARS, addCostar, onRoster, placeStar, prospectDesc, rivalField, syncCast, walkTo } from './league';
@@ -323,7 +324,7 @@ export function draftStatus(s: GameState): DraftStatus {
 
 function nameOf(s: GameState, id: string): string {
   const e = entryById(s, id);
-  return e ? (e.star ? e.title : `the ${e.desc.profile.archetype.toLowerCase()} (${e.short})`) : id;
+  return e ? (e.star ? e.title : `the ${lowerFirst(e.desc.profile.archetype)} (${e.short})`) : id;
 }
 
 /** Build this summer's draft room (mutates the draft state). Called at the start of every offseason and when he changes teams. */
@@ -582,12 +583,12 @@ export function scout(prev: GameState, id: string): DraftResult {
   const have = st.room.scouted[id] ?? 0;
   if (have >= MAX_REPORTS) return fail(prev, 'Your scouts have already seen everything there is to see.');
   const cost = reportCost(prev);
-  if (cost > prev.assets) return fail(prev, `An extra report costs ${cost} picks & cap; you have ${prev.assets}.`);
+  if (cost > prev.assets) return fail(prev, `An extra report costs ${picksAndCap(cost)}; you have ${prev.assets}.`);
   const s = structuredClone(prev);
   s.assets = clamp(s.assets - cost);
   s.draft!.scouted[id] = have + 1;
   s.draft!.reports += 1;
-  return { state: s, ok: true, message: `${have === 0 ? 'Report' : 'Second report'} on ${nameOf(s, id)} filed${cost ? ` for ${cost} picks & cap` : ''}.` };
+  return { state: s, ok: true, message: `${have === 0 ? 'Report' : 'Second report'} on ${nameOf(s, id)} filed${cost ? ` for ${picksAndCap(cost)}` : ''}.` };
 }
 
 export interface PickEval {
@@ -620,7 +621,7 @@ export function tradeUpEval(s: GameState, target: number, assets: number, future
   else if (!slot) problems.push('You do not have a pick in this draft.');
   else if (target >= slot) problems.push('Pick an earlier slot than yours.');
   if (room && room.moves >= MAX_PICK_MOVES) problems.push(`You have made ${MAX_PICK_MOVES} pick trades this summer.`);
-  if (assets > s.assets) problems.push(`You have ${s.assets} picks & cap, not ${assets}.`);
+  if (assets > s.assets) problems.push(`You have ${picksAndCap(s.assets)}, not ${assets}.`);
   if (future && !canTradeFuture(s)) problems.push('Next year\'s first is not yours to trade.');
   const owners = draftOwners(s);
   const teamId = owners[Math.max(0, target - 1)] ?? s.teamId;
@@ -639,8 +640,8 @@ export function tradeUpEval(s: GameState, target: number, assets: number, future
   if (!accepted && problems.length === 0) {
     const gap = ask - offered;
     const need = Math.ceil(gap / pref.assets);
-    if (assets + need <= s.assets) close = `Add ${need} picks & cap to get it done.`;
-    else if (!future && canTradeFuture(s) && Math.ceil(Math.max(0, gap - fut.value * pref.assets) / pref.assets) + assets <= s.assets) close = `Add next year's first${gap - fut.value * pref.assets > 0 ? ` and ${Math.ceil((gap - fut.value * pref.assets) / pref.assets)} picks & cap` : ''} to get it done.`;
+    if (assets + need <= s.assets) close = `Add ${picksAndCap(need)} to get it done.`;
+    else if (!future && canTradeFuture(s) && Math.ceil(Math.max(0, gap - fut.value * pref.assets) / pref.assets) + assets <= s.assets) close = `Add next year's first${gap - fut.value * pref.assets > 0 ? ` and ${picksAndCap(Math.ceil((gap - fut.value * pref.assets) / pref.assets))}` : ''} to get it done.`;
     else close = 'You do not have enough to move that far up.';
   }
   return { teamId, valid: problems.length === 0, problems, ask, offered, accepted, reasons, close };
@@ -663,7 +664,7 @@ export function tradeUp(prev: GameState, target: number, assets: number, future:
   swapPick(s, from, target, ev.teamId);
   s.assets = clamp(s.assets - assets);
   if (future) s.picksOwed[String(s.idx + 1)] = ev.teamId;
-  const paid = [assets ? `${assets} picks & cap` : '', future ? 'next year\'s first' : ''].filter(Boolean).join(' and ');
+  const paid = [assets ? `${picksAndCap(assets)}` : '', future ? 'next year\'s first' : ''].filter(Boolean).join(' and ');
   const line = `Traded up from No. ${from} to No. ${target} with ${teamLabel(ev.teamId, s.idx)}, sending ${paid || 'nothing'}.`;
   s.news.push(line);
   return { state: s, ok: true, message: line };
@@ -698,7 +699,7 @@ export function tradeDown(prev: GameState, to: number): DraftResult {
   const from = s.draft!.slot!;
   swapPick(s, from, to, offer.teamId);
   s.assets = clamp(s.assets + offer.assets);
-  const line = `Traded down from No. ${from} to No. ${to} with ${teamLabel(offer.teamId, s.idx)} for ${offer.assets} picks & cap.`;
+  const line = `Traded down from No. ${from} to No. ${to} with ${teamLabel(offer.teamId, s.idx)} for ${picksAndCap(offer.assets)}.`;
   s.news.push(line);
   return { state: s, ok: true, message: line };
 }
@@ -747,7 +748,7 @@ export function sellPick(prev: GameState, kind: 'assets' | 'depth'): DraftResult
   let line: string;
   if (kind === 'assets') {
     s.assets = clamp(s.assets + sale.amount);
-    line = `Sold the No. ${slot} pick to ${teamLabel(sale.teamId, s.idx)} for ${sale.amount} picks & cap.`;
+    line = `Sold the No. ${slot} pick to ${teamLabel(sale.teamId, s.idx)} for ${picksAndCap(sale.amount)}.`;
   } else {
     s.depth = clamp(s.depth + sale.amount);
     line = `Traded the No. ${slot} pick to ${teamLabel(sale.teamId, s.idx)} for ${sale.amount} depth in rotation veterans.`;
@@ -823,7 +824,7 @@ function takeInPlace(s: GameState, e: BoardEntry, auto: boolean): string {
   s.trust = clamp(s.trust + r.trust);
   s.patience = clamp(s.patience + r.patience);
   const deal = { start: s.idx, end: s.idx + 3, tier: 'mid' as const, rookie: true };
-  const who = e.star ? e.title : `${e.title.replace(/^A /, 'a ').replace(/^An /, 'an ')} (${e.desc.profile.archetype.toLowerCase()})`;
+  const who = e.star ? e.title : `${e.title.replace(/^A /, 'a ').replace(/^An /, 'an ')} (${lowerFirst(e.desc.profile.archetype)})`;
   let line = `${auto ? 'The scouting director' : 'You'} drafted ${who} with the No. ${slot} pick.`;
   room.took = e.id;
   if (e.star && s.costars.length < MAX_COSTARS && starValue(STAR_BY_ID[e.star], s.idx) >= ARRIVAL_MIN) {
@@ -833,7 +834,7 @@ function takeInPlace(s: GameState, e: BoardEntry, auto: boolean): string {
     line += ' He joins the rotation as a co-star from day one.';
   } else {
     const d = e.desc;
-    s.prospects.push({ id: e.id, star: e.star, name: e.star ? e.title : `${d.profile.archetype} from ${e.school.replace(/^the /, '')}`, pos: d.pos, born: d.born ?? FIRST_YEAR + s.idx - e.age, from: d.from, to: d.to, peak: d.peak, first: d.first, last: d.last, profile: { ...d.profile }, drafted: s.idx, slot, deal });
+    s.prospects.push({ id: e.id, star: e.star, name: e.star ? e.title : `${d.profile.archetype} from ${e.school === 'high school' ? 'high school' : e.school}`, pos: d.pos, born: d.born ?? FIRST_YEAR + s.idx - e.age, from: d.from, to: d.to, peak: d.peak, first: d.first, last: d.last, profile: { ...d.profile }, drafted: s.idx, slot, deal });
     if (e.star) {
       s.contracts[e.star] = deal;
       placeStar(s, e.star, s.teamId);
@@ -843,6 +844,14 @@ function takeInPlace(s: GameState, e: BoardEntry, auto: boolean): string {
   finishDraft(s);
   syncCast(s);
   return line;
+}
+
+const lowerFirst = (t: string) => t[0].toLowerCase() + t.slice(1);
+const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
+
+/** How a drafted player is named mid-sentence: a real star by name, anyone else as "the defensive stopper from the Pac-12". */
+export function mention(p: Prospect): string {
+  return p.star ? p.name : `the ${lowerFirst(p.name)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -870,7 +879,7 @@ export function developProspects(s: GameState): void {
   for (const p of s.prospects ?? []) {
     const { value } = prospectNow(p, s.idx);
     if (p.last !== undefined && s.idx > p.last) {
-      s.news.push(`${p.name} retired.`);
+      s.news.push(`${cap(mention(p))} retired.`);
       if (p.star) placeStar(s, p.star, 'gone');
       continue;
     }
@@ -902,13 +911,13 @@ export function resolveProspect(s: GameState, id: string, keep: boolean): boolea
     p.deal = { start: s.idx, end: d.end, tier: d.tier };
     if (p.star) {
       s.contracts[p.star] = p.deal;
-      s.news.push(`Re-signed ${p.name}, drafted in ${FIRST_YEAR + p.drafted}, for ${cost} picks & cap.`);
+      s.news.push(`Re-signed ${mention(p)}, drafted in ${FIRST_YEAR + p.drafted}, for ${picksAndCap(cost)}.`);
     } else {
       // A generated player on his second deal is a full rotation player now: he joins the role players.
       const add = Math.round(prospectNow(p, s.idx).value * GRADUATE_SHARE);
       s.depth = clamp(s.depth + add);
       s.prospects = s.prospects.filter((x) => x.id !== id);
-      s.news.push(`Re-signed ${p.name}, drafted in ${FIRST_YEAR + p.drafted}, for ${cost} picks & cap: he joins the rotation for good (+${add} depth).`);
+      s.news.push(`Re-signed ${mention(p)}, drafted in ${FIRST_YEAR + p.drafted}, for ${picksAndCap(cost)}: he joins the rotation for good (+${add} depth).`);
     }
     syncCast(s);
     return true;
@@ -917,8 +926,8 @@ export function resolveProspect(s: GameState, id: string, keep: boolean): boolea
   if (p.star) {
     const to = walkTo(s, p.star);
     placeStar(s, p.star, to);
-    s.news.push(`${p.name} left in restricted free agency and signed with ${teamLabel(to, s.idx)}.`);
-  } else s.news.push(`${p.name} left when his rookie deal ran out.`);
+    s.news.push(`${cap(mention(p))} left in restricted free agency and signed with ${teamLabel(to, s.idx)}.`);
+  } else s.news.push(`${cap(mention(p))} left when his rookie deal ran out.`);
   syncCast(s);
   return false;
 }

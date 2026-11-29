@@ -1,3 +1,4 @@
+import { picksAndCap } from '../game/prices';
 import { useState } from 'react';
 import { FIRST_YEAR, actAt, seasonLabel } from '../game/data';
 import { inboxDone, isLocked } from '../game/engine';
@@ -67,7 +68,7 @@ export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Prop
                       return (
                         <button key={c.id} className="choice" disabled={short} onClick={() => onChoose(item.id, c.id)}>
                           {c.label}
-                          <small>{short ? `Needs ${c.needAssets} picks & cap (you have ${game.assets})` : c.hint}</small>
+                          <small>{short ? `Needs ${picksAndCap(c.needAssets ?? 0)} (you have ${game.assets})` : c.hint}</small>
                         </button>
                       );
                     })}

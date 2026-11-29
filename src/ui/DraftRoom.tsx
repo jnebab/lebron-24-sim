@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { picksAndCap } from '../game/prices';
 import { FIRST_YEAR, SEASONS, seasonLabel, teamLabel } from '../game/data';
 import {
   FREE_REPORTS,
@@ -76,7 +77,7 @@ export function DraftRoom({ game, onChange }: Props) {
         {st.open && room && (
           <p className="note">
             Scouting: {Math.max(0, FREE_REPORTS - room.reports)} of {FREE_REPORTS} free reports left this summer
-            {room.reports >= FREE_REPORTS ? `; more cost ${REPORT_COST} picks & cap each` : `, then ${REPORT_COST} picks & cap each`}. Pick trades: {MAX_PICK_MOVES - room.moves} of {MAX_PICK_MOVES} left.
+            {room.reports >= FREE_REPORTS ? `; more cost ${picksAndCap(REPORT_COST)} each` : `, then ${picksAndCap(REPORT_COST)} each`}. Pick trades: {MAX_PICK_MOVES - room.moves} of {MAX_PICK_MOVES} left.
           </p>
         )}
         {flash && (
@@ -109,10 +110,11 @@ function Home({ game, open, up, apply }: { game: GameState; open: (id: string) =
   const avail = useMemo(() => new Set(room.slot ? availableAt(game, room.slot).map((e) => e.id) : []), [game, room.slot]);
   const [show, setShow] = useState<'available' | 'all'>(room.slot && !room.done ? 'available' : 'all');
   const [sort, setSort] = useState<Sort>('rank');
+  const [all12, setAll] = useState(false);
   const list = all
     .filter((v) => show === 'all' || avail.has(v.entry.id))
     .sort((a, b) =>
-      sort === 'rank' ? a.entry.rank - b.entry.rank : sort === 'likely' ? b.rookie.value4 - a.rookie.value4 : sort === 'ceiling' ? b.peak.ceiling - a.peak.ceiling : sort === 'ready' ? b.years[0].likely - a.years[0].likely : b.fit.mult - a.fit.mult,
+      sort === 'rank' ? a.entry.rank - b.entry.rank : sort === 'likely' ? b.peak.likely - a.peak.likely : sort === 'ceiling' ? b.peak.ceiling - a.peak.ceiling : sort === 'ready' ? b.years[0].likely - a.years[0].likely : b.fit.mult - a.fit.mult,
     );
   const order = room.done ? draftOrder(game) : [];
 
@@ -154,25 +156,39 @@ function Home({ game, open, up, apply }: { game: GameState; open: (id: string) =
             <span>Sort by</span>
             <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
               <option value="rank">Consensus</option>
-              <option value="likely">Likely value</option>
+              <option value="likely">Likely peak</option>
               <option value="ceiling">Ceiling</option>
               <option value="ready">Ready now</option>
               <option value="fit">Fit</option>
             </select>
           </label>
         </div>
-        <p className="note">Likely value over his four-year rookie deal, with the scouts' floor-to-ceiling range for his peak. Dots are scouting reports. Model estimates, not real statistics.</p>
+        <p className="note">
+          {list.length} {list.length === 1 ? 'prospect' : 'prospects'}. Dots are scouting reports. Model estimates, not real statistics.
+        </p>
+        <p className="colhead">
+          <span>Prospect</span>
+          <span>Likely peak · range</span>
+        </p>
         <ul className="mlist">
-          {list.map((v) => (
+          {(all12 ? list : list.slice(0, BOARD_PREVIEW)).map((v) => (
             <li key={v.entry.id}>
               <BoardRow v={v} game={game} available={avail.has(v.entry.id)} onClick={() => open(v.entry.id)} />
             </li>
           ))}
         </ul>
+        {list.length > BOARD_PREVIEW && (
+          <button className="primary alt wide" onClick={() => setAll(!all12)}>
+            {all12 ? `Show the first ${BOARD_PREVIEW}` : `Show all ${list.length}`}
+          </button>
+        )}
       </div>
     </>
   );
 }
+
+/** Rows shown before "Show all". */
+const BOARD_PREVIEW = 12;
 
 function BoardRow({ v, game, available, onClick }: { v: ProspectView; game: GameState; available: boolean; onClick: () => void }) {
   const e = v.entry;
@@ -191,9 +207,9 @@ function BoardRow({ v, game, available, onClick }: { v: ProspectView; game: Game
         </small>
       </span>
       <span className="val">
-        <b>{v.rookie.value4.toFixed(0)}</b>
+        <b>{v.peak.likely.toFixed(0)}</b>
         <small>
-          peak {v.peak.floor.toFixed(0)}–{v.peak.ceiling.toFixed(0)}
+          {v.peak.floor.toFixed(0)}–{v.peak.ceiling.toFixed(0)}
         </small>
         <small className="dots" aria-label={`${v.level} of ${MAX_REPORTS} reports`}>
           {Array.from({ length: MAX_REPORTS }, (_, k) => (k < v.level ? '●' : '○')).join('')}
@@ -248,7 +264,7 @@ function Decisions({ game, up, apply }: { game: GameState; up: () => void; apply
               <small>{teamLabel(o.teamId, game.idx)} move up into your slot and pay the difference.</small>
             </span>
             <span className="get">
-              <span>+{o.assets} picks & cap</span>
+              <span>+{picksAndCap(o.assets)}</span>
               <button className="small" disabled={!st.open || !movesLeft} onClick={() => apply(tradeDown(game, o.to))}>
                 Trade down
               </button>
@@ -398,14 +414,14 @@ function ProspectCard({ game, id, back, apply }: { game: GameState; id: string; 
         </dl>
         <p className="note">
           Rookie scale: four cheap years (half a payroll unit), then restricted free agency, where you can match any offer.{' '}
-          {mySlot && v.projected < mySlot ? `He is projected to go before you: moving up to ${ordinal(v.projected)} would take about ${toReach} picks & cap.` : mySlot && available ? 'He should be there at your pick.' : ''}
+          {mySlot && v.projected < mySlot ? `He is projected to go before you: moving up to ${ordinal(v.projected)} would take about ${picksAndCap(toReach)}.` : mySlot && available ? 'He should be there at your pick.' : ''}
         </p>
       </section>
 
       <div className="actions">
         <button className="primary alt wide" disabled={!st.open || v.level >= MAX_REPORTS || cost > game.assets} onClick={() => apply(scout(game, id))}>
           {v.level >= MAX_REPORTS ? 'Fully scouted' : `Commission a ${v.level ? 'second ' : ''}report`}
-          <small>{v.level >= MAX_REPORTS ? 'Nothing more to learn before the draft' : cost ? `${cost} picks & cap` : 'Free (staff time)'}</small>
+          <small>{v.level >= MAX_REPORTS ? 'Nothing more to learn before the draft' : cost ? `${picksAndCap(cost)}` : 'Free (staff time)'}</small>
         </button>
         <button className="primary wide" disabled={!st.open || !available} onClick={() => apply(draftPlayer(game, id))}>
           Draft him{mySlot ? ` at ${ordinal(mySlot)}` : ''}
@@ -438,7 +454,7 @@ function TradeUp({ game, back, apply }: { game: GameState; back: () => void; app
     const at = availableAt(game, target);
     return at
       .map((e) => prospectView(game, e))
-      .sort((a, b) => b.rookie.value4 - a.rookie.value4)
+      .sort((a, b) => b.peak.likely - a.peak.likely)
       .slice(0, 3);
   }, [game, target]);
   const fill = Math.min(1.5, ev.ask ? ev.offered / ev.ask : 0) / 1.5;
@@ -463,7 +479,7 @@ function TradeUp({ game, back, apply }: { game: GameState; back: () => void; app
           </span>
           <input type="range" min={1} max={Math.max(1, slot - 1)} value={target} onChange={(e) => setTarget(Number(e.target.value))} />
         </label>
-        <p className="note">Best available there, by likely value: {there.map((v) => (v.entry.star ? v.entry.title : v.entry.desc.profile.archetype) + ` (${v.rookie.value4.toFixed(0)})`).join(', ') || 'nobody'}.</p>
+        <p className="note">Best available there, by likely peak: {there.map((v) => (v.entry.star ? v.entry.title : v.entry.desc.profile.archetype) + ` (${v.peak.likely.toFixed(0)})`).join(', ') || 'nobody'}.</p>
       </fieldset>
       <fieldset>
         <legend>You send</legend>
@@ -576,7 +592,7 @@ function HowToRead() {
         <dt>Consensus and projected pick</dt>
         <dd>Consensus is where the league ranks him. The projected pick is where he should go if nobody trades: real stars go at their real slot, everyone else about where the consensus has them.</dd>
         <dt>Floor, likely, ceiling</dt>
-        <dd>The scouts' range for what he will add to the cast: his true value is always inside it. Likely value over the four-year rookie deal is the number on the board.</dd>
+        <dd>The scouts' range for what he will add to the cast: his true value is always inside it. The number on the board is his likely peak, with the floor-to-ceiling range under it.</dd>
         <dt>Scouting reports</dt>
         <dd>Each report leans the scouts' reading more on the truth and shrinks its noise, so ranges narrow. The first covers his medical file; the second reveals his ceiling band. Reports never change who he really is: busts and steals are decided before the draft.</dd>
         <dt>Bust risk and steal chance</dt>

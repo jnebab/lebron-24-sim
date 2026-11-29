@@ -3,6 +3,7 @@
  * GameState (helpers that change state take a draft and mutate it in place, the
  * same way event `run` handlers do).
  */
+import { picksAndCap } from './prices';
 import { TEAMS, teamLabel, type Landing } from './data';
 import { dealAt, describeStar, fitFor, hash, newDeal, resignCost, type Deal, type Fit, type PlayerDesc } from './players';
 import { STARS, STAR_BY_ID, realTeam, starValue, supportBonus, type Star } from './stars';
@@ -228,7 +229,7 @@ export function resolveOwnFreeAgent(s: GameState, id: string, keep: boolean): bo
     s.assets = clamp(s.assets - cost);
     s.contracts ??= {};
     s.contracts[id] = newDeal(p, s.idx);
-    s.news.push(`${st.name}'s contract ran out; he re-signed in July for ${cost} picks & cap.`);
+    s.news.push(`${st.name}'s contract ran out; he re-signed in July for ${picksAndCap(cost)}.`);
     return true;
   }
   const to = walkTo(s, id);

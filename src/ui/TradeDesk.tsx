@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { picksAndCap } from '../game/prices';
 import { TEAMS, seasonLabel, teamLabel } from '../game/data';
 import { MAX_COSTARS } from '../game/league';
 import { TIER_LABEL } from '../game/players';
@@ -213,7 +214,7 @@ function Overview({ game, go, onChange }: { game: GameState; go: (v: View) => vo
                 </button>
                 {isExp && (
                   <div className="row-actions">
-                    <small>Final year: he can leave next summer. Extend now for {cost} picks & cap, or re-sign him in July at full price (if you have the room).</small>
+                    <small>Final year: he can leave next summer. Extend now for {picksAndCap(cost)}, or re-sign him in July at full price (if you have the room).</small>
                     <button
                       className="small"
                       disabled={cost > game.assets}
@@ -314,7 +315,7 @@ function Market({ game, open }: { game: GameState; open: (id: string) => void })
         </label>
       </div>
       <p className="note">
-        {list.length} {list.length === 1 ? 'player' : 'players'}. Value is what he adds to your cast after fit; price is in picks & cap. You have {game.assets} picks & cap and {game.depth} depth.
+        {list.length} {list.length === 1 ? 'player' : 'players'}. Value is what he adds to your cast after fit; price is in picks & cap. You have {picksAndCap(game.assets)} and {game.depth} depth.
       </p>
       <ul className="mlist">
         {list.map((l) => (
@@ -590,7 +591,7 @@ function Offer({ game, trade, setTrade, review, cancel }: { game: GameState; tra
       <div className="actions">
         {canAdd && (
           <button className="primary alt wide" onClick={() => setTrade({ ...trade, assets: trade.assets + addAssets })}>
-            Add {addAssets} picks & cap
+            Add {picksAndCap(addAssets)}
           </button>
         )}
         <button className="primary wide" disabled={!ev.valid || !ev.accepted} onClick={() => review(trade)}>
@@ -631,7 +632,7 @@ function Sell({ game, id, pick, review }: { game: GameState; id: string; pick: (
         <ul className="offers">
           {offers.map((o) => {
             const t = o.trade;
-            const back = [...t.get.map((x) => `${name(x)} (+${starValue(STAR_BY_ID[x], game.idx)})`), t.assets < 0 ? `${-t.assets} picks & cap` : '', t.depth < 0 ? `${-t.depth} depth` : ''].filter(Boolean).join(' and ');
+            const back = [...t.get.map((x) => `${name(x)} (+${starValue(STAR_BY_ID[x], game.idx)})`), t.assets < 0 ? `${picksAndCap(-t.assets)}` : '', t.depth < 0 ? `${-t.depth} depth` : ''].filter(Boolean).join(' and ');
             return (
               <li key={t.teamId}>
                 <span className="who">
@@ -751,8 +752,8 @@ const winsLabel = (wins: number, wins82: number) => (wins82 >= WINS_CAP ? `${win
 const sign = (d: number) => (Math.abs(d) < 0.005 ? null : d > 0);
 
 function describeTrade(game: GameState, t: Trade): string {
-  const out = [...t.give.map(name), t.assets > 0 ? `${t.assets} picks & cap` : '', t.depth > 0 ? `${t.depth} depth` : ''].filter(Boolean);
-  const inn = [...t.get.map(name), t.assets < 0 ? `${-t.assets} picks & cap` : '', t.depth < 0 ? `${-t.depth} depth` : ''].filter(Boolean);
+  const out = [...t.give.map(name), t.assets > 0 ? `${picksAndCap(t.assets)}` : '', t.depth > 0 ? `${t.depth} depth` : ''].filter(Boolean);
+  const inn = [...t.get.map(name), t.assets < 0 ? `${picksAndCap(-t.assets)}` : '', t.depth < 0 ? `${-t.depth} depth` : ''].filter(Boolean);
   return `You send ${out.join(', ') || 'nothing'} to ${teamLabel(t.teamId, game.idx)} and get ${inn.join(', ') || 'cap space'}.`;
 }
 

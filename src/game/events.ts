@@ -5,7 +5,7 @@ import { ACT3_OFFSEASON } from './content/act3';
 import { ACT4_OFFSEASON } from './content/act4';
 import { MID_ACT1, MID_ACT2, MID_ACT3, MID_ACT4, MID_GENERIC } from './content/midseason';
 import { arrivalsFor, hash, landingCast, names, placeStar, relocate, syncCast } from './league';
-import { depthBuyCost, depthSellValue } from './prices';
+import { depthBuyCost, depthSellValue, picksAndCap } from './prices';
 import { openDraft } from './draft';
 import { openFa } from './freeagency';
 import { market, reaction, saleOffers, type SaleOffer } from './trades';
@@ -68,7 +68,7 @@ const roster: EventDef = {
         id: 'desk',
         label: 'Go after a star: work the phones',
         needAssets: entry || undefined,
-        hint: full ? 'Opens the Trade Desk; the roster is full, so think swaps' : `Opens the Trade Desk; the cheapest star costs about ${entry} picks & cap`,
+        hint: full ? 'Opens the Trade Desk; the roster is full, so think swaps' : `Opens the Trade Desk; the cheapest star costs about ${picksAndCap(entry)}`,
         outcome: 'The board in your office fills with names, prices and phone numbers. The Trade Desk is open: nothing happens until you make an offer.',
       },
       {
@@ -244,7 +244,7 @@ const a3Costar: EventDef = {
       {
         id: 'picks',
         label: st ? `Trade ${st.name} for picks` : 'Trade him for picks',
-        hint: `Lose ${v} of cast; ${picks ? teamLabel(picks.trade.teamId, s.idx) + ' pay' : 'about'} ${pickGain} picks & cap`,
+        hint: `Lose ${v} of cast; ${picks ? teamLabel(picks.trade.teamId, s.idx) + ' pay' : 'about'} ${picksAndCap(pickGain)}`,
         run: (d: GameState) => {
           if (!st) return;
           const to = tradeAway(d, st, picks, { assets: pickGain, depth: 0 });
