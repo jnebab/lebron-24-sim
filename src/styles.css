@@ -115,7 +115,6 @@ main > section { display: grid; gap: 16px; }
 .statline span { font-size: 12px; color: var(--muted); }
 .rounds { margin: 0; padding-left: 18px; }
 .champ { color: var(--gold); font-weight: 700; }
-.awards { font-weight: 600; }
 .stints { font-size: 14px; color: var(--muted); }
 
 /* Tables */
@@ -175,3 +174,52 @@ tbody th { font-weight: 500; }
   .statline { grid-template-columns: repeat(2, 1fr); }
   .tabs button { font-size: 13px; padding: 8px 2px; min-width: 0; overflow-wrap: anywhere; }
 }
+
+/* Tabs: five fit at 360px; the short labels take over on narrow screens, and the bar scrolls on its own if it ever has to */
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button { white-space: nowrap; }
+.tabs .short { display: none; }
+
+/* Honours on the front page */
+.honours { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+.honours h3 { font: 700 16px var(--serif); }
+.honours ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-weight: 600; }
+.honours .none { color: var(--muted); font-size: 14px; }
+.honours .asg { font-size: 14px; }
+.honours .asg span, .h-real span { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); font-weight: 700; margin-right: 4px; }
+
+/* Trophy case */
+.trophies { margin: 0; display: grid; gap: 8px; }
+.trophies figcaption { color: var(--muted); font-size: 13px; }
+.trophies ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.trophies li { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: grid; align-content: start; gap: 0; background: var(--bg); min-width: 0; }
+.t-label { font-size: 12px; color: var(--muted); line-height: 1.25; min-height: 2.5em; }
+.trophies b { font: 700 26px/1.1 var(--serif); font-variant-numeric: tabular-nums; }
+.trophies b.ahead { color: var(--good); }
+.trophies b.behind { color: var(--bad); }
+.t-real { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.t-real small { display: block; font-size: 11px; line-height: 1.3; overflow-wrap: anywhere; }
+.honours-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.honours-list li { display: grid; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.honours-list li:last-child { border-bottom: 0; }
+.h-season { font-size: 14px; color: var(--muted); }
+.h-season b { color: var(--ink); font-family: var(--serif); font-size: 16px; margin-right: 4px; }
+.h-mine { font-weight: 600; }
+.h-mine.none { font-weight: 400; color: var(--muted); }
+.h-asg { font-size: 14px; }
+.h-real { font-size: 13px; color: var(--muted); }
+
+@media (max-width: 420px) {
+  .tabs button { overflow-wrap: normal; padding: 8px 4px; }
+  .tabs .long { display: none; }
+  .tabs .short { display: inline; }
+  .trophies ul { gap: 6px; }
+  .trophies b { font-size: 22px; }
+}
+.trophies li.wide { grid-template-columns: auto 1fr; column-gap: 12px; align-items: end; }
+.trophies li.wide .t-label { grid-column: 1 / -1; min-height: 0; }
+.trophies li.wide .t-real { padding-bottom: 2px; }
+.trophies li.wide.full { grid-column: 1 / -1; }
+.trophies li.wide.two { grid-column: span 2; }
+.trophies li.wide .t-real small { font-size: 12px; }

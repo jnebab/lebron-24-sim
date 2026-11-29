@@ -162,6 +162,20 @@ export interface GhostSeason {
   note: string;
   mvp?: boolean;
   fmvp?: boolean;
+  awards: GhostAwards;
+}
+
+/** The real career's other honours for a season. */
+export interface GhostAwards {
+  /** 'dnp': selected but did not play */
+  allStar?: 'played' | 'dnp';
+  /** Note on the All-Star selection, when there is something to say */
+  allStarNote?: string;
+  asgMvp?: boolean;
+  allNba?: 1 | 2 | 3;
+  allDefense?: 1 | 2;
+  scoringTitle?: boolean;
+  roy?: boolean;
 }
 
 /**
@@ -169,29 +183,29 @@ export interface GhostSeason {
  * Season 24 (2026-27) is still being played, so it has no line.
  */
 export const GHOST: (GhostSeason | null)[] = [
-  { team: 'Cleveland', w: 35, l: 47, g: 79, ppg: 20.9, pts: 1654, playoff: 0, note: 'Rookie of the Year; missed the playoffs' },
-  { team: 'Cleveland', w: 42, l: 40, g: 80, ppg: 27.2, pts: 2175, playoff: 0, note: 'Missed the playoffs' },
-  { team: 'Cleveland', w: 50, l: 32, g: 79, ppg: 31.4, pts: 2478, playoff: 2, note: 'Lost in the second round to Detroit' },
-  { team: 'Cleveland', w: 50, l: 32, g: 78, ppg: 27.3, pts: 2132, playoff: 4, note: 'Swept in the Finals by San Antonio' },
-  { team: 'Cleveland', w: 45, l: 37, g: 75, ppg: 30.0, pts: 2250, playoff: 2, note: 'Lost in seven to Boston' },
-  { team: 'Cleveland', w: 66, l: 16, g: 81, ppg: 28.4, pts: 2304, playoff: 3, note: 'MVP; lost the conference finals to Orlando', mvp: true },
-  { team: 'Cleveland', w: 61, l: 21, g: 76, ppg: 29.7, pts: 2258, playoff: 2, note: 'MVP; lost to Boston, then left', mvp: true },
-  { team: 'Miami', w: 58, l: 24, g: 79, ppg: 26.7, pts: 2111, playoff: 4, note: 'Lost the Finals to Dallas' },
-  { team: 'Miami', w: 46, l: 20, g: 62, ppg: 27.1, pts: 1683, playoff: 5, note: 'MVP; first championship', mvp: true, fmvp: true },
-  { team: 'Miami', w: 66, l: 16, g: 76, ppg: 26.8, pts: 2036, playoff: 5, note: 'MVP; back-to-back champion', mvp: true, fmvp: true },
-  { team: 'Miami', w: 54, l: 28, g: 77, ppg: 27.1, pts: 2089, playoff: 4, note: 'Lost the Finals to San Antonio' },
-  { team: 'Cleveland', w: 53, l: 29, g: 69, ppg: 25.3, pts: 1743, playoff: 4, note: 'Came home; lost the Finals to Golden State' },
-  { team: 'Cleveland', w: 57, l: 25, g: 76, ppg: 25.3, pts: 1920, playoff: 5, note: 'Champion from 3–1 down against a 73-win team', fmvp: true },
-  { team: 'Cleveland', w: 51, l: 31, g: 74, ppg: 26.4, pts: 1954, playoff: 4, note: 'Lost the Finals to Golden State' },
-  { team: 'Cleveland', w: 50, l: 32, g: 82, ppg: 27.5, pts: 2251, playoff: 4, note: 'Played all 82; swept in the Finals' },
-  { team: 'LA Lakers', w: 37, l: 45, g: 55, ppg: 27.4, pts: 1505, playoff: 0, note: 'Groin injury; missed the playoffs' },
-  { team: 'LA Lakers', w: 52, l: 19, g: 67, ppg: 25.3, pts: 1698, playoff: 5, note: 'Champion in the bubble', fmvp: true },
-  { team: 'LA Lakers', w: 42, l: 30, g: 45, ppg: 25.0, pts: 1126, playoff: 1, note: 'Ankle injury; lost in the first round' },
-  { team: 'LA Lakers', w: 33, l: 49, g: 56, ppg: 30.3, pts: 1695, playoff: 0, note: '30 a night at 37; missed the playoffs' },
-  { team: 'LA Lakers', w: 43, l: 39, g: 55, ppg: 28.9, pts: 1590, playoff: 3, note: 'Broke the scoring record; lost the conference finals' },
-  { team: 'LA Lakers', w: 47, l: 35, g: 71, ppg: 25.7, pts: 1822, playoff: 1, note: 'Passed 40,000 points; lost in the first round' },
-  { team: 'LA Lakers', w: 50, l: 32, g: 70, ppg: 24.4, pts: 1710, playoff: 1, note: 'Played alongside his son; lost in the first round' },
-  { team: 'LA Lakers', w: 53, l: 29, g: 60, ppg: 20.9, pts: 1254, playoff: 2, note: 'Lost in the second round to Oklahoma City' },
+  { team: 'Cleveland', w: 35, l: 47, g: 79, ppg: 20.9, pts: 1654, playoff: 0, note: 'Rookie of the Year; missed the playoffs', awards: { roy: true } },
+  { team: 'Cleveland', w: 42, l: 40, g: 80, ppg: 27.2, pts: 2175, playoff: 0, note: 'Missed the playoffs', awards: { allStar: 'played', allNba: 2 } },
+  { team: 'Cleveland', w: 50, l: 32, g: 79, ppg: 31.4, pts: 2478, playoff: 2, note: 'Lost in the second round to Detroit', awards: { allStar: 'played', asgMvp: true, allNba: 1 } },
+  { team: 'Cleveland', w: 50, l: 32, g: 78, ppg: 27.3, pts: 2132, playoff: 4, note: 'Swept in the Finals by San Antonio', awards: { allStar: 'played', allNba: 2 } },
+  { team: 'Cleveland', w: 45, l: 37, g: 75, ppg: 30.0, pts: 2250, playoff: 2, note: 'Lost in seven to Boston', awards: { allStar: 'played', asgMvp: true, allNba: 1, scoringTitle: true } },
+  { team: 'Cleveland', w: 66, l: 16, g: 81, ppg: 28.4, pts: 2304, playoff: 3, note: 'MVP; lost the conference finals to Orlando', mvp: true, awards: { allStar: 'played', allNba: 1, allDefense: 1 } },
+  { team: 'Cleveland', w: 61, l: 21, g: 76, ppg: 29.7, pts: 2258, playoff: 2, note: 'MVP; lost to Boston, then left', mvp: true, awards: { allStar: 'played', allNba: 1, allDefense: 1 } },
+  { team: 'Miami', w: 58, l: 24, g: 79, ppg: 26.7, pts: 2111, playoff: 4, note: 'Lost the Finals to Dallas', awards: { allStar: 'played', allNba: 1, allDefense: 1 } },
+  { team: 'Miami', w: 46, l: 20, g: 62, ppg: 27.1, pts: 1683, playoff: 5, note: 'MVP; first championship', mvp: true, fmvp: true, awards: { allStar: 'played', allNba: 1, allDefense: 1 } },
+  { team: 'Miami', w: 66, l: 16, g: 76, ppg: 26.8, pts: 2036, playoff: 5, note: 'MVP; back-to-back champion', mvp: true, fmvp: true, awards: { allStar: 'played', allNba: 1, allDefense: 1 } },
+  { team: 'Miami', w: 54, l: 28, g: 77, ppg: 27.1, pts: 2089, playoff: 4, note: 'Lost the Finals to San Antonio', awards: { allStar: 'played', allNba: 1, allDefense: 2 } },
+  { team: 'Cleveland', w: 53, l: 29, g: 69, ppg: 25.3, pts: 1743, playoff: 4, note: 'Came home; lost the Finals to Golden State', awards: { allStar: 'played', allNba: 1 } },
+  { team: 'Cleveland', w: 57, l: 25, g: 76, ppg: 25.3, pts: 1920, playoff: 5, note: 'Champion from 3–1 down against a 73-win team', fmvp: true, awards: { allStar: 'played', allNba: 1 } },
+  { team: 'Cleveland', w: 51, l: 31, g: 74, ppg: 26.4, pts: 1954, playoff: 4, note: 'Lost the Finals to Golden State', awards: { allStar: 'played', allNba: 1 } },
+  { team: 'Cleveland', w: 50, l: 32, g: 82, ppg: 27.5, pts: 2251, playoff: 4, note: 'Played all 82; swept in the Finals', awards: { allStar: 'played', asgMvp: true, allNba: 1 } },
+  { team: 'LA Lakers', w: 37, l: 45, g: 55, ppg: 27.4, pts: 1505, playoff: 0, note: 'Groin injury; missed the playoffs', awards: { allStar: 'played', allNba: 3 } },
+  { team: 'LA Lakers', w: 52, l: 19, g: 67, ppg: 25.3, pts: 1698, playoff: 5, note: 'Champion in the bubble', fmvp: true, awards: { allStar: 'played', allNba: 1 } },
+  { team: 'LA Lakers', w: 42, l: 30, g: 45, ppg: 25.0, pts: 1126, playoff: 1, note: 'Ankle injury; lost in the first round', awards: { allStar: 'played', allNba: 2 } },
+  { team: 'LA Lakers', w: 33, l: 49, g: 56, ppg: 30.3, pts: 1695, playoff: 0, note: '30 a night at 37; missed the playoffs', awards: { allStar: 'played', allNba: 3 } },
+  { team: 'LA Lakers', w: 43, l: 39, g: 55, ppg: 28.9, pts: 1590, playoff: 3, note: 'Broke the scoring record; lost the conference finals', awards: { allStar: 'played', allNba: 3 } },
+  { team: 'LA Lakers', w: 47, l: 35, g: 71, ppg: 25.7, pts: 1822, playoff: 1, note: 'Passed 40,000 points; lost in the first round', awards: { allStar: 'played', allNba: 3 } },
+  { team: 'LA Lakers', w: 50, l: 32, g: 70, ppg: 24.4, pts: 1710, playoff: 1, note: 'Played alongside his son; lost in the first round', awards: { allStar: 'dnp', allStarNote: 'selected, then missed the game injured', allNba: 2 } },
+  { team: 'LA Lakers', w: 53, l: 29, g: 60, ppg: 20.9, pts: 1254, playoff: 2, note: 'Lost in the second round to Oklahoma City', awards: { allStar: 'played', allStarNote: 'a reserve, in the USA-against-the-World format' } },
   null,
 ];
 

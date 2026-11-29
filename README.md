@@ -13,6 +13,7 @@ This is an unofficial fan project. It is not affiliated with the NBA, its teams 
 - **Hinge seasons** are where the timeline can leave the real one: the 2003 lottery, free agency in 2010, 2014 and 2018, the 2011 lockout, the 2020 bubble, his son's draft, and the 24th season.
 - **You follow him.** If he changes teams, his new team hires you. With low trust he chooses the destination without you.
 - **The ledger** compares your version of the career with the real one after every season.
+- **Awards** follow from the season you built: All-Star selections and the game itself (East against West, then captains' teams from 2017–18), All-NBA and All-Defensive teams, Rookie of the Year, scoring titles, MVP and Finals MVP. MVP and All-NBA need enough games (65 from 2023–24). The **Awards** tab is the trophy case, set against the real career's honours.
 
 ## Run it
 
@@ -39,6 +40,7 @@ Live: https://jnebab.github.io/lebron-24-sim/
 - `src/game/memo.ts`: the plain-memo helper
 - `src/game/content/`: the memo pools: offseason memos one file per act, plus the midseason pool
 - `src/game/engine.ts`: game state transitions, the season simulator, and the ledger maths
-- `src/ui/`: React screens (inbox, roster, ledger, timeline, recap, finale)
+- `src/game/awards.ts`: season honours (All-Star Game, All-NBA, All-Defensive, Rookie of the Year, scoring title)
+- `src/ui/`: React screens (inbox, roster, ledger, timeline, awards, recap, finale)
 
 The game saves to `localStorage` after every action.

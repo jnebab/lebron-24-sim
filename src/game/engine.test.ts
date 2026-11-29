@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FA_2010, FA_2014, FA_2018, GHOST, HOMECOMING, SEASONS, actAt } from './data';
 import { ALL_EVENTS, EVENTS, moveTeam } from './events';
 import { advance, choose, ghostTotals, isLocked, newGame, yourTotals } from './engine';
+import { allStarFormat, allStarLine, awardFloor, honourList } from './awards';
 import { arrivalsFor, deriveCast, landingCast, rivalField, whereIs } from './league';
 import { STARS, STAR_BY_ID, starValue } from './stars';
 import type { Choice, GameState } from './types';
@@ -112,6 +113,73 @@ describe('ghost data', () => {
     expect(ghostTotals(SEASONS).rings).toBe(4);
     expect(ghostTotals(SEASONS).mvps).toBe(4);
     expect(GHOST).toHaveLength(SEASONS);
+  });
+});
+
+describe('real career awards', () => {
+  it('matches the real honours', () => {
+    // Through 2024-25 (22 seasons): 21 straight All-Star selections.
+    expect(ghostTotals(22).allStars).toBe(21);
+    const t = ghostTotals(SEASONS);
+    // 2025-26: selected as a reserve and played.
+    expect(t.allStars).toBe(22);
+    expect(t.asgMvps).toBe(3);
+    expect([t.allNba1, t.allNba2, t.allNba3]).toEqual([13, 4, 4]);
+    expect(t.allNba).toBe(21);
+    expect([t.allDefense1, t.allDefense2]).toEqual([5, 1]);
+    expect(t.scoringTitles).toBe(1);
+    expect(t.mvps).toBe(4);
+    expect(t.fmvps).toBe(4);
+    expect(t.roy).toBe(1);
+    expect(GHOST[21]?.awards.allStar).toBe('dnp');
+    expect(GHOST[0]?.awards.allStar).toBeUndefined();
+    expect(GHOST[22]?.awards.allNba).toBeUndefined();
+  });
+});
+
+describe('season awards', () => {
+  it('are always present and consistent', () => {
+    let selections = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const s = play(seed, seed % 2 ? 'history' : 'lottery', seed % 3 ? scatter : sensible);
+      for (const h of s.history) {
+        const a = h.awards;
+        const g = a.allStar;
+        expect(a).toBeTruthy();
+        expect(g.format).toBe(h.idx >= 14 && h.idx <= 19 ? 'draft' : 'conf');
+        if (g.selected && (a.mvp || a.allNba === 1)) expect(g.starter).toBe(true);
+        if (h.idx !== 0) expect(a.roy).toBe(false);
+        if (a.fmvp) expect(h.playoff).toBe(5);
+        if (a.mvp || a.allNba || a.scoringTitle) expect(h.games).toBeGreaterThanOrEqual(awardFloor(h.idx));
+        if (h.idx >= 20 && (a.mvp || a.allNba)) expect(h.games).toBeGreaterThanOrEqual(65);
+        if (a.mvp) expect(a.allNba).toBe(1);
+        if (!g.selected) expect(g.starter || g.played || g.mvp || g.captain).toBe(false);
+        if (!g.played) expect(g.points).toBe(0);
+        if (g.played) expect(g.points).toBeGreaterThan(0);
+        if (g.mvp) expect(g.played && g.won).toBe(true);
+        if (g.captain) expect(g.starter && g.format === 'draft').toBe(true);
+        expect(g.score[0]).toBeGreaterThan(g.score[1]);
+        expect(allStarLine(g).length).toBeGreaterThan(10);
+        expect(honourList(a).includes('All-Star') || honourList(a).includes('All-Star Game MVP')).toBe(g.selected);
+        if (g.selected) selections++;
+      }
+    }
+    expect(selections).toBeGreaterThan(60 * 15);
+  });
+
+  it('uses the captains\' draft only from 2017-18 to 2022-23', () => {
+    expect([13, 14, 19, 20, 23].map(allStarFormat)).toEqual(['conf', 'draft', 'draft', 'conf', 'conf']);
+  });
+
+  it('respects the games floor', () => {
+    expect(awardFloor(8)).toBeLessThan(awardFloor(0));
+    expect(awardFloor(20)).toBe(65);
+  });
+
+  it('is deterministic for a seed and leaves the season itself alone', () => {
+    const a = play(11, 'history', sensible);
+    const b = play(11, 'history', sensible);
+    expect(a.history.map((h) => h.awards)).toEqual(b.history.map((h) => h.awards));
   });
 });
 
@@ -339,6 +407,12 @@ describe.runIf(env.BALANCE)('balance', () => {
         rookieWins: mean(runs.map((r) => r.history[0].wins)).toFixed(1),
         miami2010Wins: miami.length ? `${mean(miami).toFixed(1)} (n=${miami.length})` : 'n/a',
         wear: mean(runs.map((r) => r.wear)).toFixed(0),
+        allStars: mean(t.map((x) => x.allStars)).toFixed(1),
+        asgMvps: mean(t.map((x) => x.asgMvps)).toFixed(1),
+        allNba: `${mean(t.map((x) => x.allNba)).toFixed(1)} (1st ${mean(t.map((x) => x.allNba1)).toFixed(1)}, 2nd ${mean(t.map((x) => x.allNba2)).toFixed(1)}, 3rd ${mean(t.map((x) => x.allNba3)).toFixed(1)})`,
+        allDefense: mean(t.map((x) => x.allDefense)).toFixed(1),
+        scoringTitles: mean(t.map((x) => x.scoringTitles)).toFixed(1),
+        roy: pct(t.filter((x) => x.roy).length),
         otherChamps: Object.entries(champs).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${v}`).join(', '),
       });
     }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { SEASONS, seasonLabel, teamName } from '../game/data';
 import { ghostTotals, verdict, yourTotals } from '../game/engine';
 import type { GameState } from '../game/types';
+import { AwardsGrid } from './Awards';
 import { CompareTable, Timeline } from './Ledger';
 
 export function Finale({ game, onRestart }: { game: GameState; onRestart: () => void }) {
@@ -17,7 +18,9 @@ export function Finale({ game, onRestart }: { game: GameState; onRestart: () => 
   const summary = [
     `24 Seasons: "${v.title}"`,
     `${you.rings} championships, ${you.finals} Finals, ${you.mvps} MVPs, ${you.points.toLocaleString()} points`,
+    `${you.allStars} All-Star selections (${you.asgMvps} All-Star MVPs), ${you.allNba} All-NBA (${you.allNba1} first team), ${you.allDefense} All-Defensive, ${you.fmvps} Finals MVPs, ${you.scoringTitles} scoring titles${you.roy ? ', Rookie of the Year' : ''}`,
     `Real career: ${real.rings} championships, ${real.finals} Finals, ${real.mvps} MVPs, ${real.points.toLocaleString()} points (23 seasons)`,
+    `Real honours: ${real.allStars} All-Star selections (${real.asgMvps} All-Star MVPs), ${real.allNba} All-NBA (${real.allNba1} first team), ${real.allDefense} All-Defensive, ${real.fmvps} Finals MVPs, ${real.scoringTitles} scoring title, Rookie of the Year`,
     stints.join(' → '),
     ...game.forks.map((f) => `• ${f.text}`),
   ].join('\n');
@@ -44,6 +47,11 @@ export function Finale({ game, onRestart }: { game: GameState; onRestart: () => 
 
       <div className="card">
         <CompareTable you={you} real={real} caption="Your 24 seasons against the real career (23 seasons completed)" />
+      </div>
+
+      <div className="card">
+        <h3>The trophy case</h3>
+        <AwardsGrid you={you} real={real} caption="Career honours: yours over 24 seasons, the real career over 23" />
       </div>
 
       <Timeline game={game} />

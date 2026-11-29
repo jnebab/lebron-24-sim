@@ -1,10 +1,11 @@
+import { seasonAwards } from './awards';
 import { GHOST, LOTTERY, OVR_CURVE, PPG_CURVE, SEASONS, TEAMS, actAt, ageAt, seasonLength, teamLabel } from './data';
 import { EVENTS, MIDSEASON_HINGE, OFFSEASON_HINGE, actPoolIds, midPoolIds } from './events';
 import { arrivalsFor, conferenceRivals, names, rosterTurnover, syncCast } from './league';
 import { STARS } from './stars';
 import type { Conf, Delta, Effects, GameState, PlayoffLevel, Rng, SeasonRecord } from './types';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 const clamp = (n: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, n));
 const METERS = ['trust', 'cast', 'assets', 'patience', 'wear'] as const;
@@ -309,7 +310,7 @@ function simulateSeason(s: GameState): void {
 
   // Awards
   // Voters tire of handing the same player the trophy.
-  const fatigue = 0.85 ** s.history.filter((h) => h.mvp).length;
+  const fatigue = 0.85 ** s.history.filter((h) => h.awards.mvp).length;
   const mvpChance = games / len < 0.78 ? 0 : clamp((ovr - 94.5) * 0.1 + (wins82 - 56) * 0.03, 0, 0.7) * fatigue;
   const mvp = rng() < mvpChance;
   const fmvp = level === 5 && rng() < 0.93;
@@ -327,6 +328,23 @@ function simulateSeason(s: GameState): void {
   syncCast(s);
   for (const k of METERS) s[k] = Math.round(s[k]);
 
+  const news = headline(s, level, wins, len, mvp, rng);
+  // Honours come last and from their own stream, so no existing outcome moves.
+  const awards = seasonAwards({
+    seed: s.seed,
+    idx: s.idx,
+    age,
+    conf,
+    games,
+    ppg,
+    wins82,
+    ovr,
+    wear: before.wear,
+    workload: s.workload,
+    mvp,
+    fmvp,
+  });
+
   const record: SeasonRecord = {
     idx: s.idx,
     teamId: s.teamId,
@@ -337,9 +355,8 @@ function simulateSeason(s: GameState): void {
     points,
     playoff: level,
     playoffLog: log,
-    mvp,
-    fmvp,
-    headline: headline(s, level, wins, len, mvp, rng),
+    awards,
+    headline: news,
     deltas: diff(before, s),
     champion,
     moves: s.news,
@@ -400,14 +417,49 @@ export interface Totals {
   mvps: number;
   fmvps: number;
   wins: number;
+  allStars: number;
+  asgMvps: number;
+  /** All-NBA selections, and by team */
+  allNba: number;
+  allNba1: number;
+  allNba2: number;
+  allNba3: number;
+  allDefense: number;
+  allDefense1: number;
+  allDefense2: number;
+  scoringTitles: number;
+  roy: number;
   legacy: number;
 }
 
+/**
+ * Titles and MVPs carry a legacy; the other honours add a little on top
+ * (All-NBA first > second > third, then the scoring title and Rookie of the Year,
+ * the All-Star Game MVP, and a fraction for each All-Star and All-Defensive nod).
+ */
 function legacyScore(t: Omit<Totals, 'legacy'>): number {
-  return Math.round(t.points / 1000 + t.rings * 12 + t.mvps * 6 + t.fmvps * 4 + (t.finals - t.rings) * 3 + t.playoffs * 0.5);
+  const honours = t.allNba1 * 1 + t.allNba2 * 0.6 + t.allNba3 * 0.3 + t.allStars * 0.3 + t.allDefense * 0.3 + t.asgMvps * 0.5 + t.scoringTitles + t.roy;
+  return Math.round(t.points / 1000 + t.rings * 12 + t.mvps * 6 + t.fmvps * 4 + (t.finals - t.rings) * 3 + t.playoffs * 0.5 + honours);
 }
 
-function total(rows: { g: number; pts: number; playoff: PlayoffLevel; mvp?: boolean; fmvp?: boolean; w: number }[]): Totals {
+/** One season, as the ledger counts it (yours or the real one). */
+interface Row {
+  g: number;
+  pts: number;
+  playoff: PlayoffLevel;
+  w: number;
+  mvp?: boolean;
+  fmvp?: boolean;
+  allStar?: boolean;
+  asgMvp?: boolean;
+  allNba?: number;
+  allDefense?: number;
+  scoringTitle?: boolean;
+  roy?: boolean;
+}
+
+function total(rows: Row[]): Totals {
+  const count = (f: (r: Row) => boolean | undefined) => rows.filter(f).length;
   const t = {
     seasons: rows.length,
     games: rows.reduce((a, r) => a + r.g, 0),
@@ -418,17 +470,48 @@ function total(rows: { g: number; pts: number; playoff: PlayoffLevel; mvp?: bool
     mvps: rows.filter((r) => r.mvp).length,
     fmvps: rows.filter((r) => r.fmvp).length,
     wins: rows.reduce((a, r) => a + r.w, 0),
+    allStars: count((r) => r.allStar),
+    asgMvps: count((r) => r.asgMvp),
+    allNba: count((r) => !!r.allNba),
+    allNba1: count((r) => r.allNba === 1),
+    allNba2: count((r) => r.allNba === 2),
+    allNba3: count((r) => r.allNba === 3),
+    allDefense: count((r) => !!r.allDefense),
+    allDefense1: count((r) => r.allDefense === 1),
+    allDefense2: count((r) => r.allDefense === 2),
+    scoringTitles: count((r) => r.scoringTitle),
+    roy: count((r) => r.roy),
   };
   return { ...t, legacy: legacyScore(t) };
 }
 
 export function yourTotals(s: GameState): Totals {
-  return total(s.history.map((h) => ({ g: h.games, pts: h.points, playoff: h.playoff, mvp: h.mvp, fmvp: h.fmvp, w: h.wins })));
+  return total(
+    s.history.map((h) => {
+      const a = h.awards;
+      return {
+        g: h.games,
+        pts: h.points,
+        playoff: h.playoff,
+        w: h.wins,
+        mvp: a.mvp,
+        fmvp: a.fmvp,
+        allStar: a.allStar.selected,
+        asgMvp: a.allStar.mvp,
+        allNba: a.allNba,
+        allDefense: a.allDefense,
+        scoringTitle: a.scoringTitle,
+        roy: a.roy,
+      };
+    }),
+  );
 }
 
 /** The real career through the same number of seasons (the 24th has no line yet). */
 export function ghostTotals(seasons: number): Totals {
-  const rows = GHOST.slice(0, seasons).filter((g) => g !== null);
+  const rows = GHOST.slice(0, seasons)
+    .filter((g) => g !== null)
+    .map((g) => ({ ...g, allStar: !!g.awards.allStar, asgMvp: g.awards.asgMvp, allNba: g.awards.allNba, allDefense: g.awards.allDefense, scoringTitle: g.awards.scoringTitle, roy: g.awards.roy }));
   return total(rows);
 }
 

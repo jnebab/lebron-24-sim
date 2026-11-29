@@ -31,14 +31,54 @@ export interface SeasonRecord {
   points: number;
   playoff: PlayoffLevel;
   playoffLog: string[];
-  mvp: boolean;
-  fmvp: boolean;
+  /** Every honour of the season, MVP and Finals MVP included */
+  awards: Awards;
   headline: string;
   deltas: Delta[];
   /** Team id of this season's champion (his own team when he won it) */
   champion: string;
   /** Co-star arrivals and departures during the year */
   moves: string[];
+}
+
+/** 0 none, 1 first team, 2 second team, 3 third team */
+export type AllNba = 0 | 1 | 2 | 3;
+/** 0 none, 1 first team, 2 second team */
+export type AllDefense = 0 | 1 | 2;
+
+/** His All-Star Game. Every one of the 24 seasons had a game. */
+export interface AllStarGame {
+  /** 'conf' is East against West (through 2016-17); 'draft' is two captains picking teams (from 2017-18). */
+  format: 'conf' | 'draft';
+  selected: boolean;
+  starter: boolean;
+  /** Draft era only: he was a captain, so his side is Team LeBron */
+  captain: boolean;
+  /** Selected but sat out injured when false */
+  played: boolean;
+  /** His side ('East', 'Team LeBron', ...). When he was not selected: his conference, or '' in the draft era. */
+  side: string;
+  /** The other side */
+  opponent: string;
+  /** Whether his side won (false when he had no side) */
+  won: boolean;
+  /** Final score, winner first */
+  score: [number, number];
+  /** His points (0 when he did not play) */
+  points: number;
+  /** All-Star Game MVP */
+  mvp: boolean;
+}
+
+export interface Awards {
+  mvp: boolean;
+  fmvp: boolean;
+  /** Rookie of the Year (season 0 only) */
+  roy: boolean;
+  scoringTitle: boolean;
+  allNba: AllNba;
+  allDefense: AllDefense;
+  allStar: AllStarGame;
 }
 
 /** A named star on his team. */

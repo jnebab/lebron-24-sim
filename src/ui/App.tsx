@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { SEASONS, actAt, seasonLabel, teamName } from '../game/data';
 import { SAVE_VERSION, advance, choose, newGame } from '../game/engine';
 import type { GameState } from '../game/types';
+import { Awards } from './Awards';
 import { Finale } from './Finale';
 import { Inbox } from './Inbox';
 import { Ledger, Timeline } from './Ledger';
@@ -11,7 +12,7 @@ import { Roster } from './Roster';
 import { Title } from './Title';
 
 const SAVE_KEY = 'twentyfour-seasons.save';
-type Tab = 'desk' | 'roster' | 'ledger' | 'timeline';
+type Tab = 'desk' | 'roster' | 'ledger' | 'timeline' | 'awards';
 
 function load(): GameState | null {
   try {
@@ -50,11 +51,14 @@ export function App() {
   };
 
   const act = actAt(game.idx);
-  const tabs: [Tab, string][] = [
-    ['desk', game.phase === 'recap' ? 'Front page' : game.phase === 'finale' ? 'Retrospective' : 'Inbox'],
-    ['roster', 'Roster'],
-    ['ledger', 'Ledger'],
-    ['timeline', 'Timeline'],
+  // [id, label, short label for narrow screens]
+  const desk = game.phase === 'recap' ? ['Front page', 'Paper'] : game.phase === 'finale' ? ['Retrospective', 'Career'] : ['Inbox', 'Inbox'];
+  const tabs: [Tab, string, string][] = [
+    ['desk', desk[0], desk[1]],
+    ['roster', 'Roster', 'Roster'],
+    ['ledger', 'Ledger', 'Ledger'],
+    ['timeline', 'Timeline', 'Timeline'],
+    ['awards', 'Awards', 'Awards'],
   ];
 
   return (
@@ -77,9 +81,16 @@ export function App() {
         </div>
         {game.phase !== 'finale' && <Meters game={game} />}
         <nav className="tabs" aria-label="Views">
-          {tabs.map(([id, label]) => (
+          {tabs.map(([id, label, short]) => (
             <button key={id} className={tab === id ? 'on' : ''} aria-current={tab === id} onClick={() => setTab(id)}>
-              {label}
+              {label === short ? (
+                label
+              ) : (
+                <>
+                  <span className="long">{label}</span>
+                  <span className="short">{short}</span>
+                </>
+              )}
             </button>
           ))}
         </nav>
@@ -89,6 +100,7 @@ export function App() {
         {tab === 'roster' && <Roster game={game} />}
         {tab === 'ledger' && <Ledger game={game} />}
         {tab === 'timeline' && <Timeline game={game} />}
+        {tab === 'awards' && <Awards game={game} />}
         {tab === 'desk' &&
           (game.phase === 'recap' ? (
             <Recap game={game} onNext={step} />
