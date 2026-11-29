@@ -65,9 +65,17 @@ export function contractOf(s: Pick<GameState, 'contracts'>, id: string, idx: num
   return dealAt(describeStar(id), idx, s.contracts?.[id]);
 }
 
+/** Seasons he is signed for from `idx` on (1 = his final year), counting an extension already agreed. */
+export function contractYearsLeft(s: Pick<GameState, 'contracts'>, id: string, idx: number): number {
+  const deal = contractOf(s, id, idx);
+  const next = s.contracts?.[id];
+  if (next && next.start === deal.end + 1) return next.end - idx + 1;
+  return deal.end - idx + 1;
+}
+
 /** Stars (anywhere in the league) whose deals end with season `idx`: free agents in the summer after it. */
 export function expiringAfter(s: GameState, idx: number): PlayerDesc[] {
-  return STARS.filter((st) => whereIs(s, st, idx) !== null && contractOf(s, st.id, idx).end === idx).map((st) => describeStar(st.id));
+  return STARS.filter((st) => whereIs(s, st, idx) !== null && contractYearsLeft(s, st.id, idx) === 1).map((st) => describeStar(st.id));
 }
 
 export function syncCast(s: GameState): void {
@@ -157,7 +165,7 @@ export function rosterTurnover(s: GameState): void {
  * without them he signs elsewhere. Returns true when he leaves.
  */
 function freeAgency(s: GameState, st: Star): boolean {
-  if (contractOf(s, st.id, s.idx - 1).end !== s.idx - 1) return false;
+  if (contractYearsLeft(s, st.id, s.idx - 1) !== 1) return false;
   const p = describeStar(st.id);
   s.contracts ??= {};
   s.contracts[st.id] = newDeal(p, s.idx);

@@ -8,7 +8,7 @@
  */
 import { SEASONS, TEAMS, seasonLength } from './data';
 import { availabilityPlan, expectedWins82, overall, playoffCutoff, playoffPower, playoffs, teamRating } from './engine';
-import { conferenceRivals, contractOf, onRoster, rosterFits, whereIs } from './league';
+import { conferenceRivals, contractOf, contractYearsLeft, onRoster, rosterFits, whereIs } from './league';
 import {
   TIER_LABEL,
   ageOf,
@@ -18,12 +18,10 @@ import {
   gradeNow,
   hash,
   injuryRisk,
-  isExpiring,
   lebronProfile,
   metrics,
   projection,
   valueAt,
-  yearsLeft,
   type Deal,
   type Fit,
   type Metrics,
@@ -145,8 +143,8 @@ export function scoutingCard(s: GameState, id: string, idx = s.idx): ScoutingCar
     onYourTeam: onRoster(s, id),
     seasonsWithTeam: seasonsWithTeam(s, id, teamId, idx),
     deal,
-    yearsLeft: yearsLeft(deal, idx),
-    expiring: isExpiring(deal, idx),
+    yearsLeft: contractYearsLeft(s, id, idx),
+    expiring: contractYearsLeft(s, id, idx) === 1,
     tierLabel: `${TIER_LABEL[deal.tier]}${deal.rookie ? ' (rookie scale)' : ''}`,
   };
 }
@@ -301,7 +299,7 @@ export function outlook(s: GameState, r: Roster = currentRoster(s), years = 3): 
     const alive = r.costars.filter((id) => valueAt(STAR_BY_ID[id], at) > 0);
     const cast = expectedCast(h, { costars: alive, depth }, at);
     const future: GameState = { ...h, idx: at, mods: { ppg: 0, wins: 0, rest: 0 } };
-    out.push({ idx: at, cast: Math.round(cast), wins82: r1(expectedWins82(future, cast).wins82), expiring: alive.filter((id) => contractOf(s, id, s.idx).end < at) });
+    out.push({ idx: at, cast: Math.round(cast), wins82: r1(expectedWins82(future, cast).wins82), expiring: alive.filter((id) => s.idx + contractYearsLeft(s, id, s.idx) - 1 < at) });
   }
   return out;
 }

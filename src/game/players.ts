@@ -119,6 +119,8 @@ export function dealAt(p: PlayerDesc, idx: number, after?: Deal): Deal {
   if (after && idx >= after.start && idx <= after.end) return after;
   let deal = after && idx > after.end ? signed(p, after.end + 1, false) : signed(p, p.first, p.first > 0 || ageOf(p, p.first) <= 21);
   while (deal.end < idx) deal = signed(p, deal.end + 1, false);
+  // A deal this timeline wrote later cuts the model deal short (an extension starts the season after).
+  if (after && idx < after.start && deal.end >= after.start) deal = { ...deal, end: after.start - 1 };
   return deal;
 }
 
@@ -141,8 +143,8 @@ export function newDeal(p: PlayerDesc, start: number, years?: number): Deal {
 /** What it costs, in picks & cap, to re-sign him for the seasons from `idx`. */
 export function resignCost(p: PlayerDesc, idx: number, early: boolean): number {
   const v = valueAt(p, idx);
-  const base = { max: 4, 'near-max': 2, mid: 1 }[salaryTier(v)];
-  return Math.round(early ? base * 0.6 : base);
+  const base = { max: 5, 'near-max': 3, mid: 2 }[salaryTier(v)];
+  return Math.round(early ? base * 0.75 : base);
 }
 
 // ---------------------------------------------------------------------------

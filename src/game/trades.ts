@@ -10,8 +10,8 @@
  */
 import { TEAMS, actAt, teamLabel } from './data';
 import { EVENTS } from './events';
-import { MAX_COSTARS, addCostar, contractOf, names, onRoster, placeStar, rivalField, syncCast, whereIs, type Rival } from './league';
-import { ageOf, describeStar, hash, newDeal, resignCost, valueAt, yearsLeft, type Tier } from './players';
+import { MAX_COSTARS, addCostar, contractOf, contractYearsLeft, names, onRoster, placeStar, rivalField, syncCast, whereIs, type Rival } from './league';
+import { ageOf, describeStar, hash, newDeal, resignCost, valueAt, type Tier } from './players';
 import { currentRoster, outlook, projectSeason, rosterFitsFor, scoutingCard, type OutlookYear, type Roster, type SeasonProjection } from './scouting';
 import { STARS, STAR_BY_ID, starValue } from './stars';
 import { depthBuyCost, depthSellValue } from './prices';
@@ -115,8 +115,7 @@ export function tradeValue(s: GameState, id: string): number {
   const st = STAR_BY_ID[id];
   const v = starValue(st, s.idx);
   const next = starValue(st, s.idx + 1);
-  const deal = contractOf(s, id, s.idx);
-  const left = yearsLeft(deal, s.idx);
+  const left = contractYearsLeft(s, id, s.idx);
   const contract = left === 1 ? 0.85 : left >= 3 && v >= 12 ? 1.05 : 1;
   return Math.round((v * 1.05 + next * 0.5 + 4) * contract);
 }
@@ -133,8 +132,7 @@ export function marketStatus(s: GameState, id: string, ctx: Ctx = marketContext(
   if (!team || !TEAMS[team]) return { status: 'untouchable', reason: 'Not under contract with a team.' };
   const v = starValue(st, s.idx);
   const age = ageOf(st, s.idx);
-  const deal = contractOf(s, id, s.idx);
-  const expiring = deal.end === s.idx;
+  const expiring = contractYearsLeft(s, id, s.idx) === 1;
   const mode = teamMode(s, team, ctx);
   const teamStars = STARS.filter((x) => !onRoster(s, x.id) && whereIs(s, x) === team).sort((a, b) => starValue(b, s.idx) - starValue(a, s.idx));
   const cornerstone = teamStars[0]?.id === id;
@@ -200,7 +198,7 @@ export function market(s: GameState): Listing[] {
       adjusted: Math.round(v * fit.mult * 10) / 10,
       age: ageOf(st, s.idx),
       pos: st.pos,
-      yearsLeft: yearsLeft(deal, s.idx),
+      yearsLeft: contractYearsLeft(s, st.id, s.idx),
       tier: deal.tier,
       mode: teamMode(s, team, ctx),
     });
@@ -229,9 +227,9 @@ export interface Trade {
 /** Role players coming back are worth this much depth per point of value they replace. */
 export const DEPTH_BACK = 0.6;
 /** A player sent in a deal counts for this share of his value to them (they take on the risk). */
-export const PLAYER_BACK = 0.8;
+export const PLAYER_BACK = 0.7;
 /** A team buying one of your stars pays this share of what he is worth to them. */
-export const SALE_SHARE = 0.75;
+export const SALE_SHARE = 0.65;
 
 const PREFS: Record<Mode, { assets: number; depth: number }> = {
   contending: { assets: 0.9, depth: 1.1 },
@@ -260,7 +258,7 @@ export function valueTo(s: GameState, id: string, teamId: string, ctx: Ctx = mar
     if (age >= 33) mult *= 0.85;
   }
   const deal = contractOf(s, id, s.idx);
-  if (needsRelief && deal.tier === 'max' && yearsLeft(deal, s.idx) >= 2) {
+  if (needsRelief && deal.tier === 'max' && contractYearsLeft(s, id, s.idx) >= 2) {
     mult *= 0.8;
     notes.push(`They need cap relief: ${st.name}'s max deal counts against the offer.`);
   }
@@ -526,7 +524,7 @@ export function saleOffers(s: GameState, id: string, n = 4): SaleOffer[] {
   const neutral = tradeValue(s, id);
   const teams = Object.keys(TEAMS)
     .filter((t) => t !== s.teamId)
-    .map((t) => ({ t, v: Math.min(valueTo(s, id, t, ctx).value, neutral * 1.1), r: hash('sale', s.idx, id, t) }))
+    .map((t) => ({ t, v: Math.min(valueTo(s, id, t, ctx, teamMode(s, t, ctx) === 'rebuilding').value, neutral * 1.1), r: hash('sale', s.idx, id, t) }))
     .sort((a, b) => b.v - a.v || a.r - b.r);
   // Prefer a spread of team types, best bids first.
   const picked: typeof teams = [];
@@ -536,7 +534,7 @@ export function saleOffers(s: GameState, id: string, n = 4): SaleOffer[] {
     if (picked.filter((p) => teamMode(s, p.t, ctx) === mode).length >= 2) continue;
     picked.push(x);
   }
-  return picked.map(({ t, v }) => {
+  const offers: SaleOffer[] = picked.map(({ t, v }): SaleOffer => {
     const mode = teamMode(s, t, ctx);
     const pay = v * SALE_SHARE;
     const label = teamLabel(t, s.idx);
@@ -556,6 +554,16 @@ export function saleOffers(s: GameState, id: string, n = 4): SaleOffer[] {
     }
     return { trade: { teamId: t, get: [], give: [id], assets: -Math.floor(pay), depth: 0 }, kind: 'assets', mode, pitch: mode === 'rebuilding' ? `${label} are rebuilding and will pay in picks.` : `${label} will pay in picks and cap room.` };
   });
+  // Every offer they make is one they would accept: trim anything coming back until it is.
+  return offers.filter((o) => {
+    const t = o.trade;
+    for (let guard = 0; guard < 60 && !evaluate(s, t, ctx).accepted; guard++) {
+      if (t.assets < 0) t.assets += 1;
+      else if (t.depth < 0) t.depth += 1;
+      else return false;
+    }
+    return evaluate(s, t, ctx).accepted;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -564,7 +572,7 @@ export function saleOffers(s: GameState, id: string, n = 4): SaleOffer[] {
 
 /** Co-stars in the final year of their deals: extend now or face free agency next summer. */
 export function expiringCostars(s: GameState): string[] {
-  return s.costars.map((c) => c.id).filter((id) => contractOf(s, id, s.idx).end === s.idx);
+  return s.costars.map((c) => c.id).filter((id) => contractYearsLeft(s, id, s.idx) === 1);
 }
 
 export function extensionCost(s: GameState, id: string): number {
