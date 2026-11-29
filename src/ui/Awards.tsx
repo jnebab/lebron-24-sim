@@ -5,20 +5,17 @@ import type { GameState } from '../game/types';
 
 /** The trophy case: career honours, yours against the real career. */
 export function AwardsGrid({ you, real, caption }: { you: Totals; real: Totals; caption: string }) {
-  const tiles: { label: string; a: number; b: number; split?: [string, string] }[] = [
+  const nba = (t: Totals) => `${t.allNba1} first, ${t.allNba2} second, ${t.allNba3} third`;
+  const def = (t: Totals) => `${t.allDefense1} first, ${t.allDefense2} second`;
+  const tiles: { label: string; a: number; b: number; split?: [string, string]; wide?: 'full' | 'two' }[] = [
     { label: 'Championships', a: you.rings, b: real.rings },
     { label: 'Finals MVP', a: you.fmvps, b: real.fmvps },
     { label: 'MVP', a: you.mvps, b: real.mvps },
     { label: 'All-Star', a: you.allStars, b: real.allStars },
     { label: 'All-Star MVP', a: you.asgMvps, b: real.asgMvps },
-    {
-      label: 'All-NBA',
-      a: you.allNba,
-      b: real.allNba,
-      split: [`${you.allNba1}/${you.allNba2}/${you.allNba3}`, `${real.allNba1}/${real.allNba2}/${real.allNba3}`],
-    },
-    { label: 'All\u2011Defensive', a: you.allDefense, b: real.allDefense, split: [`${you.allDefense1}/${you.allDefense2}`, `${real.allDefense1}/${real.allDefense2}`] },
     { label: 'Scoring titles', a: you.scoringTitles, b: real.scoringTitles },
+    { label: 'All-NBA', a: you.allNba, b: real.allNba, split: [nba(you), nba(real)], wide: 'full' },
+    { label: 'All\u2011Defensive', a: you.allDefense, b: real.allDefense, split: [def(you), def(real)], wide: 'two' },
     { label: 'Rookie of the Year', a: you.roy, b: real.roy },
   ];
   return (
@@ -26,20 +23,17 @@ export function AwardsGrid({ you, real, caption }: { you: Totals; real: Totals; 
       <figcaption>{caption}</figcaption>
       <ul>
         {tiles.map((t) => (
-          <li key={t.label}>
+          <li key={t.label} className={t.wide ? `wide ${t.wide}` : undefined}>
             <span className="t-label">{t.label}</span>
             <b className={t.a > t.b ? 'ahead' : t.a < t.b ? 'behind' : ''}>{t.a}</b>
-            <span className="t-real">
-              Real {t.b}
-              {t.split && (
-                <>
-                  <small>{t.split[0].split('/').length === 3 ? '1st/2nd/3rd' : '1st/2nd'}</small>
-                  <small>
-                    {t.split[0]} v {t.split[1]}
-                  </small>
-                </>
-              )}
-            </span>
+            {t.split ? (
+              <span className="t-real">
+                <small>Yours: {t.split[0]}</small>
+                <small>Real: {t.split[1]}</small>
+              </span>
+            ) : (
+              <span className="t-real">Real {t.b}</span>
+            )}
           </li>
         ))}
       </ul>

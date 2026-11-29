@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FA_2010, FA_2014, FA_2018, GHOST, HOMECOMING, SEASONS, actAt } from './data';
 import { ALL_EVENTS, EVENTS, moveTeam } from './events';
 import { advance, choose, ghostTotals, isLocked, newGame, yourTotals } from './engine';
-import { DRAFT_ERA, allStarLine, awardFloor, honourList } from './awards';
+import { allStarFormat, allStarLine, awardFloor, honourList } from './awards';
 import { arrivalsFor, deriveCast, landingCast, rivalField, whereIs } from './league';
 import { STARS, STAR_BY_ID, starValue } from './stars';
 import type { Choice, GameState } from './types';
@@ -146,7 +146,8 @@ describe('season awards', () => {
         const a = h.awards;
         const g = a.allStar;
         expect(a).toBeTruthy();
-        expect(g.format).toBe(h.idx >= DRAFT_ERA ? 'draft' : 'conf');
+        expect(g.format).toBe(h.idx >= 14 && h.idx <= 19 ? 'draft' : 'conf');
+        if (g.selected && (a.mvp || a.allNba === 1)) expect(g.starter).toBe(true);
         if (h.idx !== 0) expect(a.roy).toBe(false);
         if (a.fmvp) expect(h.playoff).toBe(5);
         if (a.mvp || a.allNba || a.scoringTitle) expect(h.games).toBeGreaterThanOrEqual(awardFloor(h.idx));
@@ -164,6 +165,10 @@ describe('season awards', () => {
       }
     }
     expect(selections).toBeGreaterThan(60 * 15);
+  });
+
+  it('uses the captains\' draft only from 2017-18 to 2022-23', () => {
+    expect([13, 14, 19, 20, 23].map(allStarFormat)).toEqual(['conf', 'draft', 'draft', 'conf', 'conf']);
   });
 
   it('respects the games floor', () => {

@@ -217,3 +217,9 @@ tbody th { font-weight: 500; }
   .trophies ul { gap: 6px; }
   .trophies b { font-size: 22px; }
 }
+.trophies li.wide { grid-template-columns: auto 1fr; column-gap: 12px; align-items: end; }
+.trophies li.wide .t-label { grid-column: 1 / -1; min-height: 0; }
+.trophies li.wide .t-real { padding-bottom: 2px; }
+.trophies li.wide.full { grid-column: 1 / -1; }
+.trophies li.wide.two { grid-column: span 2; }
+.trophies li.wide .t-real small { font-size: 12px; }

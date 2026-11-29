@@ -10,8 +10,12 @@
 import { GHOST, seasonLength } from './data';
 import type { AllDefense, AllNba, AllStarGame, Awards, Conf, Rng, Workload } from './types';
 
-/** The first season of the captains' draft (2017-18). */
-export const DRAFT_ERA = 14;
+/** The captains' draft ran from 2017-18 through 2022-23; East against West before and after. */
+export const DRAFT_ERA = { from: 14, to: 19 };
+
+export function allStarFormat(idx: number): 'conf' | 'draft' {
+  return idx >= DRAFT_ERA.from && idx <= DRAFT_ERA.to ? 'draft' : 'conf';
+}
 /** The first season of the 65-game rule for MVP and All-NBA (2023-24). */
 export const GAMES_RULE_ERA = 20;
 
@@ -85,22 +89,27 @@ export function seasonAwards(x: AwardInput): Awards {
   // Scoring title: beat the season's best other scorer, over enough games.
   const scoringTitle = eligible && x.ppg > SCORING_BAR[x.idx] + (rng() * 2 - 1);
 
-  const allStar = allStarGame(x, rng, share);
+  // Starter calibre: an MVP, an All-NBA First or Second Team level season (games aside).
+  const starterCalibre = mvp || allNba === 1 || allNba === 2 || value >= 12;
+  const starterOdds = starterCalibre ? 1 : value >= 9 ? 0.35 : 0.1;
+  const allStar = allStarGame(x, rng, share, starterOdds);
   return { mvp, fmvp: x.fmvp, roy, scoringTitle, allNba, allDefense, allStar };
 }
 
-function allStarGame(x: AwardInput, rng: Rng, share: number): AllStarGame {
-  const format = x.idx >= DRAFT_ERA ? 'draft' : 'conf';
+function allStarGame(x: AwardInput, rng: Rng, share: number, starterOdds: number): AllStarGame {
+  const format = allStarFormat(x.idx);
   // Fans vote for the most famous player in the sport; coaches pick reserves on merit.
   const fame = Math.min(0.35, x.idx * 0.05);
   const pick = clamp(0.35 + (x.ovr - 86) * 0.12 + fame, 0, 0.99) * (share < 0.5 ? 0.4 : 1);
   const selected = rng() < pick;
-  const starter = selected && rng() < clamp(0.25 + (x.ovr - 87) * 0.12 + fame, 0, 0.97);
+  // He starts in any season he plays at an All-NBA First or Second Team level; reserve
+  // years are the rookie-ish ones, the down years and the decline.
+  const starter = selected && rng() < starterOdds;
   // Selected, then hurt over the break: likelier the more games he missed.
   const played = selected && rng() >= clamp((1 - share) * 0.45, 0, 0.5);
   const captain = format === 'draft' && starter && rng() < 0.8;
 
-  const base = x.idx < 10 ? 136 : x.idx < DRAFT_ERA ? 150 : 166;
+  const base = x.idx < 10 ? 136 : x.idx < DRAFT_ERA.from ? 150 : 166;
   const high = Math.round(base + rng() * 24 - 8);
   const low = high - 1 - Math.floor(rng() * 18);
   const won = rng() < 0.5;
