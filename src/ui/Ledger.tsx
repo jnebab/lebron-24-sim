@@ -62,7 +62,54 @@ export function Ledger({ game }: { game: GameState }) {
             : `Past the old all-time scoring record of ${SCORING_RECORD.toLocaleString()} by ${(-toRecord).toLocaleString()} points.`}
         </p>
       </div>
-      <div className="card scroll">
+      <div className="card seasons-cards">
+        <h3>Season by season</h3>
+        <ol className="season-cards">
+          {game.history.map((h) => {
+            const g = GHOST[h.idx];
+            const v = resultFor(game, h.idx);
+            return (
+              <li key={h.idx}>
+                <p className="sc-head">
+                  <b>{seasonLabel(h.idx)}</b>
+                  <span className={h.playoff === 5 ? 'champ' : ''}>
+                    {RESULT[h.playoff]}
+                    {h.awards.mvp ? ' · MVP' : ''}
+                  </span>
+                </p>
+                <dl>
+                  <div>
+                    <dt>Yours</dt>
+                    <dd>
+                      {TEAMS[h.teamId].city} <span className="num">{h.wins}–{h.losses}</span>
+                      <small className="num">{h.ppg.toFixed(1)} ppg</small>
+                      {v && <small className={v.met ? 'up' : 'down'}>{v.met ? '✓ mandate met' : '✗ mandate missed'}</small>}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Real</dt>
+                    <dd>
+                      {g ? (
+                        <>
+                          {g.team} <span className="num">{g.w}–{g.l}</span>
+                          <small className="num">{g.ppg.toFixed(1)} ppg</small>
+                          <small className={g.playoff === 5 ? 'champ' : ''}>
+                            {RESULT[g.playoff]}
+                            {g.mvp ? ' · MVP' : ''}
+                          </small>
+                        </>
+                      ) : (
+                        'In progress'
+                      )}
+                    </dd>
+                  </div>
+                </dl>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      <div className="card scroll seasons-table">
         <h3>Season by season</h3>
         <table className="seasons">
           <thead>

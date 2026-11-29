@@ -2,6 +2,7 @@ import { SYSTEMS, candidates, hotSeat, staffStatus } from '../game/coach';
 import { floorCast, minutesPlan, presetOf } from '../game/rotation';
 import type { GameState } from '../game/types';
 import { Reports, ReportsHowTo } from './SeasonReports';
+import { Fold } from './kit';
 
 /**
  * Inbox cards for the floor: the head coach and the rotation (summer and deadline),
@@ -21,8 +22,9 @@ export function FloorCards({ game, open }: { game: GameState; open: (view: 'coac
     <>
       {mid && game.reports.length > 0 && (
         <div className="card season-card">
-          <span className="kicker">The season so far</span>
-          <Reports reports={game.reports} idx={game.idx} />
+          <Fold id="season.sofar" open title={<span className="kicker">The season so far</span>} summary={`${game.reports.length} ${game.reports.length === 1 ? 'report' : 'reports'} · ${game.reports[game.reports.length - 1].wins}–${game.reports[game.reports.length - 1].losses}`}>
+            <Reports reports={game.reports} idx={game.idx} />
+          </Fold>
           <div className="depth-actions">
             <button className="small" onClick={() => open('roster')}>
               Adjust the rotation

@@ -22,6 +22,7 @@ export function Meters({ game }: { game: GameState }) {
             <dt title={METER_LABEL[k]}>{SHORT[k]}</dt>
             <dd>
               <span className="num">{v}</span>
+              {bad && <span className="warn-mark" aria-label={k === 'wear' ? ' (high)' : ' (low)'}>!</span>}
               <span className="bar" aria-hidden="true">
                 <i style={{ width: `${v}%` }} />
               </span>
@@ -30,6 +31,31 @@ export function Meters({ game }: { game: GameState }) {
         );
       })}
     </dl>
+  );
+}
+
+/** The five meters as one tight row for the compact phone header (inside its button: phrasing content only). */
+export function MetersCompact({ game }: { game: GameState }) {
+  const keys: Delta['key'][] = ['trust', 'cast', 'assets', 'patience', 'wear'];
+  return (
+    <span className="mini-meters">
+      {keys.map((k) => {
+        const v = game[k];
+        const bad = k === 'wear' ? v >= 65 : v <= 25;
+        return (
+          <span key={k} className={bad ? 'mm bad' : 'mm'}>
+            <span className="mm-l">{SHORT[k]}</span>
+            <span className="mm-v num">
+              {v}
+              {bad && <span className="warn-mark" aria-label={k === 'wear' ? ' (high)' : ' (low)'}>!</span>}
+            </span>
+            <span className="mm-bar" aria-hidden="true">
+              <i style={{ width: `${v}%` }} />
+            </span>
+          </span>
+        );
+      })}
+    </span>
   );
 }
 

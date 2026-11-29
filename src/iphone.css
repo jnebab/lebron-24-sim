@@ -167,3 +167,212 @@ table, .num, .kpis dd, .metrics dd, .facts dd, .statline b, .trophies b, .mlist 
   .top { padding-top: calc(16px + env(safe-area-inset-top)); }
   body { overscroll-behavior-y: none; } /* no pull-to-refresh bounce in the app shell */
 }
+
+/* Selects in the rotation card were 40px tall */
+@media (pointer: coarse) {
+  .pick select { min-height: 44px; }
+}
+
+/* =====================================================================================================
+ * Phase 2: the phone layout. html.phone is set by src/ui/phone.ts: width <= 600, a touch screen held
+ * upright, or a touch screen in landscape with little height. Desktop never gets these rules.
+ * ===================================================================================================== */
+html.phone {
+  --tabbar-h: 56px;
+  --gl: max(16px, env(safe-area-inset-left));
+  --gr: max(16px, env(safe-area-inset-right));
+  --above-bar: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  scroll-padding-top: 84px; /* scrollIntoView lands under the sticky header */
+  scroll-padding-bottom: calc(var(--above-bar) + 80px);
+}
+html.phone .app {
+  padding-left: var(--gl);
+  padding-right: var(--gr);
+  padding-bottom: calc(var(--above-bar) + 24px); /* nothing hides behind the tab bar */
+}
+html.phone summary { min-height: 44px; }
+
+/* ---- Compact sticky header under the Dynamic Island ---- */
+html.phone .top {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  margin: 0 calc(-1 * var(--gr)) 12px calc(-1 * var(--gl));
+  padding: env(safe-area-inset-top) var(--gr) 0 var(--gl);
+  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+  backdrop-filter: saturate(180%) blur(16px);
+  border-bottom: 1px solid var(--line);
+}
+@media (display-mode: standalone) {
+  html.phone .top { padding-top: env(safe-area-inset-top); }
+}
+html.phone .top-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px;
+  column-gap: 10px;
+  row-gap: 4px;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 0;
+  margin: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  color: var(--ink);
+  box-shadow: none;
+}
+html.phone .top-bar:active { box-shadow: none; opacity: 0.7; }
+.tb-where { grid-column: 1; font-size: 13px; line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-where b { color: var(--ink); font-family: var(--serif); font-size: 14px; }
+.tb-more { grid-column: 2; grid-row: 1 / span 2; display: grid; place-items: center; color: var(--muted); transition: transform 0.2s ease; }
+.top.open .tb-more { transform: rotate(180deg); }
+.mini-meters { grid-column: 1; grid-row: 2; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.mm { display: grid; grid-template-columns: minmax(0, auto) auto; justify-content: space-between; align-items: baseline; column-gap: 3px; min-width: 0; line-height: 1.2; }
+.mm-l { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mm-v { font-size: 13px; font-weight: 700; text-align: right; white-space: nowrap; }
+.mm-bar { grid-column: 1 / -1; display: block; height: 3px; margin-top: 2px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.mm-bar i { display: block; height: 100%; background: var(--ink); }
+.mm.bad .mm-v { color: var(--bad); }
+.mm.bad .mm-bar i { background: var(--bad); }
+html.phone .top-more { display: none; }
+html.phone .top.open .top-more {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 12px;
+  max-height: calc(100vh - 200px);
+  max-height: calc(100dvh - 200px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+html.phone .top.open .top-more > * { margin: 0; }
+/* "New career" sits last in the expanded panel, away from the thumb's path */
+html.phone .top-row { order: 9; align-items: center; border-top: 1px solid var(--line); padding-top: 8px; }
+html.phone .top-row .restart { margin: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; color: var(--bad); font-weight: 600; }
+html.phone .meter dt { font-size: 12px; }
+
+/* ---- Bottom tab bar ---- */
+html.phone .tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  gap: 0;
+  margin: 0;
+  overflow: visible;
+  padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
+  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+}
+html.phone .tabs button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--tabbar-h);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 2px 4px;
+  border: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+html.phone .tabs button.on { color: var(--accent); }
+/* the active tab is marked by more than its colour */
+html.phone .tabs button.on::before { content: ''; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); }
+html.phone .tabs button.on .icon { stroke-width: 2.2; }
+html.phone .tabs .icon { display: block; width: 24px; height: 24px; flex: none; }
+html.phone .tabs .long { display: none; }
+html.phone .tabs .short { display: inline; }
+html.phone .tabs .badge { position: absolute; top: 4px; left: calc(50% + 5px); margin: 0; box-shadow: 0 0 0 2px var(--surface); }
+
+/* ---- Front office: one scrolling row of chips ---- */
+html.phone body { overflow-x: clip; } /* belt and braces: nothing may scroll the page sideways */
+html.phone main > section { min-width: 0; }
+html.phone .seg.office {
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  margin: 0 calc(-1 * var(--gr)) 0 calc(-1 * var(--gl));
+  padding: 2px var(--gr) 4px var(--gl);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+html.phone .seg.office::-webkit-scrollbar { display: none; }
+html.phone .seg.office button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  overflow: visible;
+}
+html.phone .seg.office button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); box-shadow: none; }
+html.phone .seg.office .long { display: inline; }
+html.phone .seg.office .short { display: none; }
+html.phone .seg.office .dot { top: 4px; right: 4px; box-shadow: 0 0 0 2px var(--bg); }
+
+/* ---- The primary action sticks above the tab bar while its screen is on show ---- */
+html.phone .sticky-action {
+  position: sticky;
+  bottom: calc(var(--above-bar) + 8px);
+  z-index: 10;
+  width: 100%;
+}
+html.phone .sticky-action > .primary { box-shadow: 0 4px 16px rgb(0 0 0 / 0.22); }
+html.phone .sticky-action > .primary:disabled { opacity: 1; }
+html.phone .sticky-action > p { background: var(--surface); border-radius: 6px; padding: 2px 8px; }
+
+/* ---- Floating pieces sit above the bar and the action ---- */
+html.phone .toast { bottom: calc(var(--above-bar) + 84px); }
+html.phone .to-top { bottom: calc(var(--above-bar) + 140px); right: var(--gr); }
+
+/* ---- Long pages: disclosure rows ---- */
+html.phone .fold > summary { min-height: 44px; align-content: center; padding-top: 10px; padding-bottom: 10px; }
+html.phone .fold.sec { padding-top: 0; }
+
+/* ---- Dense rows at 402px ---- */
+html.phone .seasons-cards { display: grid; }
+html.phone .seasons-table { display: none; }
+html.phone .filters:not(.two) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html.phone .filters:not(.two) label:last-child { grid-column: 1 / -1; }
+html.phone .ba td, html.phone .ba thead th { white-space: nowrap; }
+html.phone .ba tbody th { white-space: normal; }
+html.phone .compare td { white-space: nowrap; }
+html.phone .kpis dd { font-size: 20px; }
+
+/* ---- Landscape phones: a slimmer bar, labels beside the icons ---- */
+@media (orientation: landscape) and (max-height: 520px) {
+  html.phone { --tabbar-h: 46px; --gl: max(24px, env(safe-area-inset-left)); --gr: max(24px, env(safe-area-inset-right)); scroll-padding-top: 64px; }
+  html.phone .tabs button { flex-direction: row; gap: 6px; font-size: 13px; padding: 4px 6px; }
+  html.phone .tabs .icon { width: 22px; height: 22px; }
+  html.phone .tabs .badge { position: static; }
+  html.phone .tabs button.on::before { left: 20%; right: 20%; }
+  html.phone .top-bar { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr) 22px; }
+  html.phone .mini-meters { grid-column: 2; grid-row: 1; }
+  html.phone .tb-more { grid-column: 3; grid-row: 1; }
+  html.phone .toast { bottom: calc(var(--above-bar) + 72px); }
+  html.phone .to-top { bottom: calc(var(--above-bar) + 72px); }
+  html.phone .top.open .top-more { max-height: calc(100dvh - 120px); }
+}
