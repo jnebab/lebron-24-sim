@@ -9,6 +9,7 @@ import { depthBuyCost, depthSellValue, picksAndCap } from './prices';
 import { openDraft } from './draft';
 import { openFa } from './freeagency';
 import { market, reaction, saleOffers, type SaleOffer } from './trades';
+import { mandateEvent } from './owner';
 import { T, city, memo } from './memo';
 import { STAR_BY_ID, starValue, type Star } from './stars';
 import type { Choice, EventDef, GameState, Rng } from './types';
@@ -688,6 +689,7 @@ export const ALL_EVENTS: EventDef[] = [
   workload,
   welcome,
   hotseat,
+  mandateEvent,
   lockout,
   bubble,
   son,

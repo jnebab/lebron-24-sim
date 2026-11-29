@@ -1,6 +1,7 @@
 import { allStarLine, honourList } from '../game/awards';
 import { FIRST_YEAR, GHOST, SEASONS, TEAMS, seasonLabel, teamLabel } from '../game/data';
 import { ghostTotals, yourTotals } from '../game/engine';
+import { TARGET_LABEL, budgetLabel, ownerProfile, resultFor, resultLine } from '../game/owner';
 import type { GameState } from '../game/types';
 import { CompareTable } from './Ledger';
 import { Deltas } from './Meters';
@@ -10,6 +11,7 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
   const real = GHOST[r.idx];
   const honours = honourList(r.awards).filter((x) => !x.startsWith('All-Star'));
   const last = r.idx === SEASONS - 1;
+  const verdict = resultFor(game, r.idx);
 
   return (
     <section>
@@ -82,6 +84,21 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
               <li key={m}>{m}</li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {verdict && (
+        <div className="card verdict">
+          <h3>The owner's verdict</h3>
+          <p className={verdict.met ? 'up' : 'down'}>
+            <b>{resultLine(verdict)}.</b>
+          </p>
+          <p className="note">
+            He asked for: {TARGET_LABEL[verdict.effective].toLowerCase()}
+            {verdict.effective !== verdict.target ? ' (one round more: the cast ended the season at 65 or better)' : ''}, on a budget {budgetLabel(verdict.budget).toLowerCase()}
+            {verdict.kind === 'stretch' ? ', a stretch promise you made' : verdict.kind === 'retool' ? ', a retool year' : verdict.kind === 'plan' ? ', year one of a two-year plan' : ''}. {ownerProfile(verdict.teamId).label} owner: {verdict.patience >= 0 ? '+' : '−'}
+            {Math.abs(verdict.patience)} patience on the result{verdict.overrun ? `, after −${verdict.overrun} for going over the budget during the year` : ''}.
+          </p>
         </div>
       )}
 

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { FIRST_YEAR, actAt, seasonLabel } from '../game/data';
 import { inboxDone, isLocked } from '../game/engine';
 import { EVENTS } from '../game/events';
-import { MAX_TRADES, windowStatus } from '../game/trades';
+import { MAX_TRADES, deskOffers, offerState, windowStatus } from '../game/trades';
 import { draftStatus } from '../game/draft';
 import { MAX_BIDS, faStatus, freeAgents, ownFreeAgents } from '../game/freeagency';
 import { HingeScout } from './HingeScout';
@@ -16,8 +16,8 @@ interface Props {
   onNext: () => void;
   /** Open the trade desk (offered in the summer and at the deadline) */
   onOpenDesk?: () => void;
-  /** Open the draft room or the free-agency board (summer) */
-  onOpenOffice?: (view: 'draft' | 'fa') => void;
+  /** Open the draft room, the free-agency board or the owner's mandate (summer) */
+  onOpenOffice?: (view: 'draft' | 'fa' | 'owner') => void;
 }
 
 export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Props) {
@@ -62,6 +62,11 @@ export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Prop
                 <div className="msg-body">
                   <p className="text">{ev.body(game)}</p>
                   <HingeScout game={game} itemId={item.id} />
+                  {item.id === 'mandate' && onOpenOffice && (
+                    <button className="link negotiate" onClick={() => onOpenOffice('owner')}>
+                      Negotiate on the Owner screen: every lever, its price and his answer
+                    </button>
+                  )}
                   <div className="choices">
                     {ev.choices(game).map((c) => {
                       const short = (c.needAssets ?? 0) > game.assets;
@@ -88,6 +93,8 @@ export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Prop
         })}
       </ul>
 
+      {onOpenDesk && <OffersCard game={game} open={onOpenDesk} />}
+
       {onOpenDesk && (
         <button className="card desk-link" onClick={onOpenDesk}>
           <span className="kicker">{summer ? 'Summer trade window' : 'Trade deadline'}</span>
@@ -107,6 +114,22 @@ export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Prop
         {!done && <small>{left} {left === 1 ? 'message' : 'messages'} still to answer</small>}
       </button>
     </section>
+  );
+}
+
+/** "Offers on your desk": other teams' proposals this window, answered on the Trade Desk. */
+function OffersCard({ game, open }: { game: GameState; open: () => void }) {
+  const offers = deskOffers(game);
+  const live = offers.filter((o) => ['open', 'waiting'].includes(offerState(game, o).state));
+  if (!offers.length) return null;
+  return (
+    <button className="card desk-link offers-card" onClick={open}>
+      <span className="kicker">Offers on your desk</span>
+      <b>
+        {live.length ? `${live.length} ${live.length === 1 ? 'team has' : 'teams have'} made you an offer` : 'No offers waiting'}
+      </b>
+      <small>{live.length ? live.map((o) => o.pitch).join(' ') : 'You have answered every offer this window.'} Accept, counter or decline on the Trade Desk.</small>
+    </button>
   );
 }
 
