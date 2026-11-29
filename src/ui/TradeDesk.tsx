@@ -1,0 +1,790 @@
+import { useMemo, useState } from 'react';
+import { TEAMS, seasonLabel, teamLabel } from '../game/data';
+import { MAX_COSTARS } from '../game/league';
+import { TIER_LABEL } from '../game/players';
+import { currentRoster, projectSeason, scoutingCard, teamNeeds, type ScoutingCard } from '../game/scouting';
+import { STAR_BY_ID, starValue } from '../game/stars';
+import {
+  MAX_TRADES,
+  MODE_LABEL,
+  STATUS_LABEL,
+  applyTrade,
+  depthBuyCost,
+  depthDeal,
+  depthSellValue,
+  evaluate,
+  expiringCostars,
+  extend,
+  extensionCost,
+  market,
+  previewTrade,
+  saleOffers,
+  windowStatus,
+  type Listing,
+  type Status,
+  type Trade,
+} from '../game/trades';
+import type { GameState } from '../game/types';
+
+type View = { kind: 'home' } | { kind: 'market' } | { kind: 'card'; id: string; from: 'home' | 'market' } | { kind: 'offer'; trade: Trade } | { kind: 'sell'; id: string } | { kind: 'confirm'; trade: Trade; back: View };
+
+interface Props {
+  game: GameState;
+  onChange: (next: GameState) => void;
+  /** Open this player's card first (e.g. the star he asked for) */
+  focus?: string | null;
+}
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+const signed = (n: number, digits = 0) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(digits)}`;
+const name = (id: string) => STAR_BY_ID[id].name;
+
+export function TradeDesk({ game, onChange, focus }: Props) {
+  const [view, setView] = useState<View>(focus ? { kind: 'card', id: focus, from: 'home' } : { kind: 'home' });
+  const [flash, setFlash] = useState<string | null>(null);
+  const go = (v: View) => {
+    setView(v);
+    window.scrollTo({ top: 0 });
+  };
+  const done = (next: GameState, message: string) => {
+    onChange(next);
+    setFlash(message);
+    go({ kind: 'home' });
+  };
+  const win = windowStatus(game);
+
+  return (
+    <section className="desk">
+      <div className="card desk-head">
+        <div className="desk-title">
+          <h2>Trade desk</h2>
+          <span className={`chip ${win.open ? 'ok' : 'off'}`}>{win.open ? `${win.name === 'summer' ? 'Summer' : 'Deadline'} window: ${win.left} of ${MAX_TRADES} deals left` : 'Closed'}</span>
+        </div>
+        {!win.open && <p className="note">{win.reason}</p>}
+        <nav className="seg" aria-label="Trade desk">
+          <button className={view.kind === 'home' ? 'on' : ''} onClick={() => go({ kind: 'home' })}>
+            Overview
+          </button>
+          <button className={view.kind === 'market' || (view.kind === 'card' && view.from === 'market') ? 'on' : ''} onClick={() => go({ kind: 'market' })}>
+            Market
+          </button>
+          <button className={view.kind === 'sell' ? 'on' : ''} disabled={!game.costars.length} onClick={() => go({ kind: 'sell', id: game.costars[0]?.id })}>
+            Sell
+          </button>
+        </nav>
+        {flash && (
+          <p className="flash" role="status">
+            {flash}
+          </p>
+        )}
+      </div>
+
+      {view.kind === 'home' && <Overview game={game} go={go} onChange={(s, m) => (s === game ? setFlash(m) : done(s, m))} />}
+      {view.kind === 'market' && <Market game={game} open={(id) => go({ kind: 'card', id, from: 'market' })} />}
+      {view.kind === 'card' && (
+        <Card
+          game={game}
+          id={view.id}
+          back={() => go({ kind: view.from })}
+          offer={(teamId) => {
+            const price = market(game).find((l) => l.id === view.id)?.price ?? 0;
+            go({ kind: 'offer', trade: { teamId, get: [view.id], give: [], assets: Math.min(price, game.assets), depth: 0 } });
+          }}
+          sell={() => go({ kind: 'sell', id: view.id })}
+        />
+      )}
+      {view.kind === 'offer' && <Offer game={game} trade={view.trade} setTrade={(t) => setView({ kind: 'offer', trade: t })} review={(t) => go({ kind: 'confirm', trade: t, back: { kind: 'offer', trade: t } })} cancel={() => go({ kind: 'market' })} />}
+      {view.kind === 'sell' && <Sell game={game} id={view.id} pick={(id) => setView({ kind: 'sell', id })} review={(t) => go({ kind: 'confirm', trade: t, back: { kind: 'sell', id: view.id } })} />}
+      {view.kind === 'confirm' && (
+        <Confirm
+          game={game}
+          trade={view.trade}
+          back={() => go(view.back)}
+          confirm={() => {
+            const r = applyTrade(game, view.trade);
+            if (r.ok) done(r.state, r.message);
+            else setFlash(r.message);
+          }}
+        />
+      )}
+      <HowToRead />
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Overview: needs, projection, rivals, your roster and role players
+// ---------------------------------------------------------------------------
+
+function Overview({ game, go, onChange }: { game: GameState; go: (v: View) => void; onChange: (s: GameState, message: string) => void }) {
+  const proj = useMemo(() => projectSeason(game, currentRoster(game), 300), [game]);
+  const needs = teamNeeds(game);
+  const win = windowStatus(game);
+  const deadline = win.name === 'deadline';
+  const expiring = expiringCostars(game);
+  const [step, setStep] = useState(4);
+  const buy = depthBuyCost(step, deadline);
+  const sell = depthSellValue(Math.min(step, game.depth), deadline);
+  const want = game.want && !game.costars.some((c) => c.id === game.want) ? game.want : null;
+
+  return (
+    <>
+      {want && (
+        <button className="card want" onClick={() => go({ kind: 'card', id: want, from: 'home' })}>
+          <span className="kicker">He asked for</span>
+          <b>{name(want)}</b>
+          <small>Land him before the season ends and he will remember it. Tap for his card.</small>
+        </button>
+      )}
+
+      <div className="card">
+        <h3>The coming season</h3>
+        <p className="note model">Model estimates for this timeline, not real statistics.</p>
+        <dl className="kpis">
+          <div>
+            <dt>Projected wins</dt>
+            <dd>{proj.wins}</dd>
+          </div>
+          <div>
+            <dt>Playoffs</dt>
+            <dd>{pct(proj.playoffOdds)}</dd>
+          </div>
+          <div>
+            <dt>Finals</dt>
+            <dd>{pct(proj.finalsOdds)}</dd>
+          </div>
+          <div>
+            <dt>Title</dt>
+            <dd>{pct(proj.titleOdds)}</dd>
+          </div>
+        </dl>
+        <h4>What the roster lacks</h4>
+        <ul className="needs">
+          {needs.map((n) => (
+            <li key={n.key} className={n.lacking ? 'lack' : ''}>
+              <span className="lbl">{n.label}</span>
+              <Bar value={n.score} max={10} bad={n.lacking} />
+              <span className="num">{n.score.toFixed(1)}</span>
+              <small>{n.note}</small>
+            </li>
+          ))}
+        </ul>
+        <h4>Top rivals</h4>
+        <ul className="rivals-proj">
+          {proj.rivals.map((r) => (
+            <li key={r.teamId}>
+              <span>
+                <b>{teamLabel(r.teamId, game.idx)}</b> <small>{r.conf === 'E' ? 'East' : 'West'}</small>
+                <small className="stars">{r.stars.map(name).join(', ') || 'No stars; depth and coaching'}</small>
+              </span>
+              <span className="num">
+                {r.wins} W<small>{pct(r.titleOdds)} title</small>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="card">
+        <h3>
+          Your roster <span className="count">{game.costars.length} of {MAX_COSTARS} co-stars</span>
+        </h3>
+        <ul className="mlist">
+          {game.costars.map((c) => {
+            const card = scoutingCard(game, c.id);
+            const isExp = expiring.includes(c.id);
+            const cost = extensionCost(game, c.id);
+            return (
+              <li key={c.id}>
+                <button className="row" onClick={() => go({ kind: 'card', id: c.id, from: 'home' })}>
+                  <span className="who">
+                    <b>{card.p.name}</b>
+                    <small>
+                      {card.p.pos} · {card.age} · {card.yearsLeft} {card.yearsLeft === 1 ? 'year' : 'years'} left · {TIER_LABEL[card.deal.tier]}
+                      {acquiredNote(game, c.id)}
+                    </small>
+                  </span>
+                  <span className="val">
+                    <b>+{card.adjusted.toFixed(1)}</b>
+                    <small>
+                      {card.metrics.value} × fit {card.fit.mult.toFixed(2)}
+                    </small>
+                  </span>
+                </button>
+                {isExp && (
+                  <div className="row-actions">
+                    <small>Final year: he can leave next summer. Extend now for {cost} picks & cap, or re-sign him in July at full price (if you have the room).</small>
+                    <button
+                      className="small"
+                      disabled={cost > game.assets}
+                      onClick={() => {
+                        const r = extend(game, c.id);
+                        onChange(r.state, r.message);
+                      }}
+                    >
+                      Extend ({cost})
+                    </button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="depth">
+          <div className="depth-head">
+            <span>
+              <b>Role players</b> <small>Depth {game.depth}</small>
+            </span>
+            <label className="stepper">
+              <span className="sr">Points of depth</span>
+              <button className="small" aria-label="Fewer" onClick={() => setStep(Math.max(2, step - 2))}>
+                −
+              </button>
+              <span className="num">{step}</span>
+              <button className="small" aria-label="More" onClick={() => setStep(Math.min(20, step + 2))}>
+                +
+              </button>
+            </label>
+          </div>
+          <div className="depth-actions">
+            <button className="small" disabled={!win.open || buy > game.assets} onClick={() => { const r = depthDeal(game, step); onChange(r.state, r.message); }}>
+              Buy {step} for {buy} picks
+            </button>
+            <button className="small" disabled={!win.open || game.depth === 0} onClick={() => { const r = depthDeal(game, -step); onChange(r.state, r.message); }}>
+              Sell {Math.min(step, game.depth)} for {sell} picks
+            </button>
+          </div>
+          <small className="note">Role-player deals count as one of the window's deals. {deadline ? 'Deadline prices are higher.' : 'Summer prices.'}</small>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function acquiredNote(game: GameState, id: string): string {
+  return windowStatus(game).acquired.includes(id) ? ' · new: no re-trade this window' : '';
+}
+
+// ---------------------------------------------------------------------------
+// Market list
+// ---------------------------------------------------------------------------
+
+type Sort = 'impact' | 'fit' | 'price' | 'age';
+
+function Market({ game, open }: { game: GameState; open: (id: string) => void }) {
+  const all = useMemo(() => market(game), [game]);
+  const [pos, setPos] = useState('all');
+  const [status, setStatus] = useState<'all' | 'available' | Status>('available');
+  const [sort, setSort] = useState<Sort>('impact');
+  const list = all
+    .filter((l) => pos === 'all' || l.pos === pos)
+    .filter((l) => (status === 'all' ? true : status === 'available' ? l.status !== 'untouchable' : l.status === status))
+    .sort((a, b) => (sort === 'impact' ? b.adjusted - a.adjusted : sort === 'fit' ? b.fit - a.fit || b.adjusted - a.adjusted : sort === 'price' ? a.price - b.price : a.age - b.age));
+
+  return (
+    <div className="card">
+      <div className="filters">
+        <label>
+          <span>Position</span>
+          <select value={pos} onChange={(e) => setPos(e.target.value)}>
+            <option value="all">All</option>
+            {['PG', 'SG', 'SF', 'PF', 'C'].map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Status</span>
+          <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
+            <option value="available">Available</option>
+            <option value="block">On the block</option>
+            <option value="listening">Listening</option>
+            <option value="untouchable">Untouchable</option>
+            <option value="all">Everyone</option>
+          </select>
+        </label>
+        <label>
+          <span>Sort by</span>
+          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+            <option value="impact">Impact</option>
+            <option value="fit">Fit</option>
+            <option value="price">Price</option>
+            <option value="age">Age</option>
+          </select>
+        </label>
+      </div>
+      <p className="note">
+        {list.length} {list.length === 1 ? 'player' : 'players'}. Value is what he adds to your cast after fit; price is in picks & cap. You have {game.assets} picks & cap and {game.depth} depth.
+      </p>
+      <ul className="mlist">
+        {list.map((l) => (
+          <li key={l.id}>
+            <MarketRow l={l} idx={game.idx} onClick={() => open(l.id)} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function MarketRow({ l, idx, onClick }: { l: Listing; idx: number; onClick: () => void }) {
+  return (
+    <button className="row" onClick={onClick}>
+      <span className="who">
+        <b>{name(l.id)}</b>
+        <small>
+          {l.pos} · {l.age} · {teamLabel(l.teamId, idx)} · {l.yearsLeft === 1 ? 'expiring' : `${l.yearsLeft} yrs`}
+        </small>
+        <StatusChip status={l.status} />
+      </span>
+      <span className="val">
+        <b>+{l.adjusted.toFixed(1)}</b>
+        <small>fit {l.fit.toFixed(2)}</small>
+        <small className="price">{l.status === 'untouchable' ? '—' : `${l.price} picks`}</small>
+      </span>
+    </button>
+  );
+}
+
+function StatusChip({ status }: { status: Status }) {
+  return <em className={`chip st-${status}`}>{STATUS_LABEL[status]}</em>;
+}
+
+// ---------------------------------------------------------------------------
+// Scouting card
+// ---------------------------------------------------------------------------
+
+function Card({ game, id, back, offer, sell }: { game: GameState; id: string; back: () => void; offer: (teamId: string) => void; sell: () => void }) {
+  const c: ScoutingCard = useMemo(() => scoutingCard(game, id), [game, id]);
+  const listing = market(game).find((l) => l.id === id);
+  const win = windowStatus(game);
+  const m = c.metrics;
+  const maxProj = Math.max(1, ...c.projection.map((y) => y.high));
+  return (
+    <article className="card scard">
+      <button className="link back" onClick={back}>
+        ← Back
+      </button>
+      <header>
+        <p className="kicker">{c.p.profile.archetype}</p>
+        <h3>{c.p.name}</h3>
+        <p className="note">
+          {c.p.pos} · age {c.age} · {c.teamId && TEAMS[c.teamId] ? `${teamLabel(c.teamId, game.idx)}, ${c.seasonsWithTeam} ${c.seasonsWithTeam === 1 ? 'season' : 'seasons'}` : 'Out of the league'} · {c.trend}
+        </p>
+        {listing && (
+          <p className="status-line">
+            <StatusChip status={listing.status} /> <span>{listing.reason}</span>
+          </p>
+        )}
+      </header>
+
+      <section>
+        <h4>Contract</h4>
+        <dl className="facts">
+          <div>
+            <dt>Years left</dt>
+            <dd>{c.yearsLeft}</dd>
+          </div>
+          <div>
+            <dt>Salary tier</dt>
+            <dd>{c.tierLabel}</dd>
+          </div>
+          <div>
+            <dt>Signed through</dt>
+            <dd>{seasonLabel(game.idx + c.yearsLeft - 1)}</dd>
+          </div>
+          {listing && listing.status !== 'untouchable' && (
+            <div>
+              <dt>Asking price</dt>
+              <dd>{listing.price} picks</dd>
+            </div>
+          )}
+        </dl>
+        {c.expiring && c.deal.rookie && <p className="note">Last year of his rookie deal: restricted free agency follows, so his team can match any offer and prices him as a long-term piece. On your roster, he re-signs or extends like anyone else.</p>}
+        {c.expiring && !c.deal.rookie && <p className="note">Final year of his deal: cheaper to get, but he can leave next summer unless you extend him (cheaper now) or re-sign him in July.</p>}
+      </section>
+
+      <section>
+        <h4>Advanced metrics</h4>
+        <p className="note model">Model estimates for this timeline, not real statistics.</p>
+        <dl className="metrics">
+          <Metric label="Impact per 100" value={signed(m.impact.total, 1)} sub={`Off ${signed(m.impact.off, 1)} · Def ${signed(m.impact.def, 1)}`} />
+          <Metric label="Wins added" value={m.winsAdded.toFixed(1)} sub="Before fit, per 82 games" />
+          <Metric label="Usage" value={`${m.usage.toFixed(1)}%`} sub="Possessions he finishes" />
+          <Metric label="Efficiency" value={`${m.efficiency.toFixed(1)}%`} sub="True-shooting style" />
+          <Metric label="Expected games" value={`${m.games}`} sub={`of ${m.length}`} />
+          <Metric label="Injury risk" value={m.riskGrade} sub={`${pct(m.risk)} chance of a long absence`} />
+        </dl>
+        <ul className="grades">
+          {(Object.entries(c.grades) as [string, number][]).map(([k, v]) => (
+            <li key={k}>
+              <span className="lbl">{k[0].toUpperCase() + k.slice(1)}</span>
+              <Bar value={v} max={10} />
+              <span className="num">{v.toFixed(1)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h4>Projection</h4>
+        <ul className="proj">
+          {c.projection.map((y) => (
+            <li key={y.idx}>
+              <span className="lbl">
+                {seasonLabel(y.idx)} <small>age {y.age}</small>
+              </span>
+              <span className="range" aria-hidden="true">
+                <i style={{ left: `${(y.low / maxProj) * 100}%`, width: `${((y.high - y.low) / maxProj) * 100}%` }} />
+                <b style={{ left: `${(y.mid / maxProj) * 100}%` }} />
+              </span>
+              <span className="num">
+                {y.mid.toFixed(1)}
+                <small>
+                  {y.low.toFixed(0)}–{y.high.toFixed(0)}
+                </small>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h4>Fit beside LeBron{c.onYourTeam ? '' : ' and your co-stars'}</h4>
+        <ul className="fit">
+          {c.fit.parts.map((p) => (
+            <li key={p.key}>
+              <span className="lbl">{p.label}</span>
+              <span className={`num ${p.delta > 0 ? 'up' : p.delta < 0 ? 'down' : ''}`}>{signed(p.delta * 100)}%</span>
+              <small>{p.note}</small>
+            </li>
+          ))}
+        </ul>
+        <p className="fit-total">
+          Value {m.value} × fit {c.fit.mult.toFixed(2)} = <b>+{c.adjusted.toFixed(1)}</b> to the cast
+          {!c.onYourTeam && game.costars.length >= MAX_COSTARS ? ' (your roster is full: one co-star would have to go back)' : ''}
+        </p>
+      </section>
+
+      <div className="actions">
+        {c.onYourTeam ? (
+          <button className="primary wide" disabled={!win.open} onClick={sell}>
+            Shop him to other teams
+          </button>
+        ) : listing && listing.status !== 'untouchable' ? (
+          <button className="primary wide" disabled={!win.open} onClick={() => offer(listing.teamId)}>
+            Make an offer
+          </button>
+        ) : (
+          <p className="note">{listing ? 'His team will not discuss him.' : 'Not available.'}</p>
+        )}
+        {!win.open && <p className="note">{win.reason}</p>}
+      </div>
+    </article>
+  );
+}
+
+function Metric({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        {value}
+        <small>{sub}</small>
+      </dd>
+    </div>
+  );
+}
+
+function Bar({ value, max, bad }: { value: number; max: number; bad?: boolean }) {
+  return (
+    <span className={`ibar${bad ? ' bad' : ''}`} aria-hidden="true">
+      <i style={{ width: `${Math.max(0, Math.min(100, (value / max) * 100))}%` }} />
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Offer builder
+// ---------------------------------------------------------------------------
+
+function Offer({ game, trade, setTrade, review, cancel }: { game: GameState; trade: Trade; setTrade: (t: Trade) => void; review: (t: Trade) => void; cancel: () => void }) {
+  const ev = evaluate(game, trade);
+  const all = useMemo(() => market(game), [game]);
+  const mates = all.filter((l) => l.teamId === trade.teamId && l.status !== 'untouchable');
+  const acquired = windowStatus(game).acquired;
+  const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const fill = Math.min(1.5, ev.interest) / 1.5;
+  const gap = ev.ask - ev.offered;
+  const addAssets = Math.ceil(gap / ev.perAsset);
+  const canAdd = !ev.accepted && trade.assets + addAssets <= game.assets;
+
+  return (
+    <div className="card offer">
+      <h3>Offer to {teamLabel(trade.teamId, game.idx)}</h3>
+      <fieldset>
+        <legend>You get</legend>
+        {mates.map((l) => (
+          <label key={l.id} className="check">
+            <input type="checkbox" checked={trade.get.includes(l.id)} onChange={() => setTrade({ ...trade, get: toggle(trade.get, l.id) })} />
+            <span>
+              {name(l.id)} <small>+{l.adjusted.toFixed(1)} · asks {l.price}</small>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <fieldset>
+        <legend>You send</legend>
+        <label className="slider">
+          <span>
+            Picks & cap <b className="num">{trade.assets}</b>
+            <small>of {game.assets}</small>
+          </span>
+          <input type="range" min={0} max={game.assets} value={trade.assets} onChange={(e) => setTrade({ ...trade, assets: Number(e.target.value) })} />
+        </label>
+        <label className="slider">
+          <span>
+            Depth <b className="num">{trade.depth}</b>
+            <small>of {game.depth}</small>
+          </span>
+          <input type="range" min={0} max={game.depth} value={trade.depth} onChange={(e) => setTrade({ ...trade, depth: Number(e.target.value) })} />
+        </label>
+        {game.costars.map((c) => {
+          const frozen = acquired.includes(c.id);
+          return (
+            <label key={c.id} className="check">
+              <input type="checkbox" disabled={frozen} checked={trade.give.includes(c.id)} onChange={() => setTrade({ ...trade, give: toggle(trade.give, c.id) })} />
+              <span>
+                {name(c.id)} <small>{frozen ? 'arrived this window' : `+${starValue(STAR_BY_ID[c.id], game.idx)} to your cast`}</small>
+              </span>
+            </label>
+          );
+        })}
+      </fieldset>
+
+      <div className="interest">
+        <div className="interest-head">
+          <span>Their interest</span>
+          <b className={ev.accepted ? 'yes' : 'no'}>{ev.accepted ? 'They would accept' : 'They would say no'}</b>
+        </div>
+        <span className="imeter" aria-hidden="true">
+          <i className={ev.accepted ? 'yes' : ''} style={{ width: `${fill * 100}%` }} />
+          <b style={{ left: `${(1 / 1.5) * 100}%` }} />
+        </span>
+        <p className="note">
+          Your package is worth {ev.offered} to them; they want {ev.ask}.
+        </p>
+        <ul className="reasons">
+          {ev.reasons.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
+        {!ev.accepted && ev.close && <p className="close">{ev.close}</p>}
+        {ev.problems.map((p) => (
+          <p key={p} className="problem">
+            {p}
+          </p>
+        ))}
+      </div>
+
+      <div className="actions">
+        {canAdd && (
+          <button className="primary alt wide" onClick={() => setTrade({ ...trade, assets: trade.assets + addAssets })}>
+            Add {addAssets} picks & cap
+          </button>
+        )}
+        <button className="primary wide" disabled={!ev.valid || !ev.accepted} onClick={() => review(trade)}>
+          Review the deal
+          {(!ev.valid || !ev.accepted) && <small>{!ev.valid ? ev.problems[0] : 'They would say no as it stands'}</small>}
+        </button>
+        <button className="link" onClick={cancel}>
+          Back to the market
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Selling a co-star
+// ---------------------------------------------------------------------------
+
+function Sell({ game, id, pick, review }: { game: GameState; id: string; pick: (id: string) => void; review: (t: Trade) => void }) {
+  const offers = useMemo(() => (id ? saleOffers(game, id) : []), [game, id]);
+  const win = windowStatus(game);
+  const frozen = win.acquired.includes(id);
+  return (
+    <div className="card">
+      <h3>Shop a co-star</h3>
+      <div className="seg small" role="tablist">
+        {game.costars.map((c) => (
+          <button key={c.id} className={c.id === id ? 'on' : ''} onClick={() => pick(c.id)}>
+            {name(c.id)}
+          </button>
+        ))}
+      </div>
+      {frozen ? (
+        <p className="note">He arrived in this window and cannot be traded again until the next one.</p>
+      ) : offers.length === 0 ? (
+        <p className="note">Nobody is bidding right now.</p>
+      ) : (
+        <ul className="offers">
+          {offers.map((o) => {
+            const t = o.trade;
+            const back = [...t.get.map((x) => `${name(x)} (+${starValue(STAR_BY_ID[x], game.idx)})`), t.assets < 0 ? `${-t.assets} picks & cap` : '', t.depth < 0 ? `${-t.depth} depth` : ''].filter(Boolean).join(' and ');
+            return (
+              <li key={t.teamId}>
+                <span className="who">
+                  <b>{teamLabel(t.teamId, game.idx)}</b>
+                  <small>{MODE_LABEL[o.mode]}</small>
+                  <small>{o.pitch}</small>
+                </span>
+                <span className="get">
+                  <span>You get {back || 'cap space'}</span>
+                  <button className="small" disabled={!win.open} onClick={() => review(t)}>
+                    Review
+                  </button>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="note">Teams pay less than full value for a player they have to fit into their own plans; a co-star you sell joins their roster and plays against you.</p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Before and after
+// ---------------------------------------------------------------------------
+
+function Confirm({ game, trade, back, confirm }: { game: GameState; trade: Trade; back: () => void; confirm: () => void }) {
+  const p = useMemo(() => previewTrade(game, trade, 300), [game, trade]);
+  const ev = evaluate(game, trade);
+  const { before: b, after: a, reaction: r } = p;
+  const ids = [...new Set([...b.roster.costars, ...a.roster.costars])];
+  const row = (label: string, x: string, y: string, better?: boolean | null) => (
+    <tr>
+      <th scope="row">{label}</th>
+      <td>{x}</td>
+      <td className={better === true ? 'ahead' : better === false ? 'behind' : ''}>{y}</td>
+    </tr>
+  );
+  return (
+    <div className="card confirm">
+      <h3>Before and after</h3>
+      <p className="note">{describeTrade(game, trade)}</p>
+      <p className="note model">Model estimates for this timeline, not real statistics.</p>
+      <table className="ba">
+        <thead>
+          <tr>
+            <th />
+            <th scope="col">Now</th>
+            <th scope="col">After</th>
+          </tr>
+        </thead>
+        <tbody>
+          {row('Supporting cast', `${b.cast}`, `${a.cast}`, a.cast === b.cast ? null : a.cast > b.cast)}
+          {row('Projected wins', `${b.season.wins}`, `${a.season.wins}`, a.season.wins === b.season.wins ? null : a.season.wins > b.season.wins)}
+          {row('Playoff odds', pct(b.season.playoffOdds), pct(a.season.playoffOdds), sign(a.season.playoffOdds - b.season.playoffOdds))}
+          {row('Title odds', pct(b.season.titleOdds), pct(a.season.titleOdds), sign(a.season.titleOdds - b.season.titleOdds))}
+          {row('Picks & cap', `${game.assets}`, `${Math.max(0, Math.min(100, game.assets - trade.assets))}`)}
+          {row('Depth', `${game.depth}`, `${a.roster.depth}`)}
+        </tbody>
+      </table>
+      <h4>Fit</h4>
+      <table className="ba">
+        <tbody>
+          {ids.map((id) => row(name(id), b.fits[id] !== undefined ? `×${b.fits[id].toFixed(2)}` : '—', a.fits[id] !== undefined ? `×${a.fits[id].toFixed(2)}` : '—'))}
+        </tbody>
+      </table>
+      <h4>Three-year outlook</h4>
+      <table className="ba">
+        <thead>
+          <tr>
+            <th />
+            <th scope="col">Now</th>
+            <th scope="col">After</th>
+          </tr>
+        </thead>
+        <tbody>
+          {b.outlook.map((y, i) => {
+            const z = a.outlook[i];
+            return row(seasonLabel(y.idx), `${y.cast} cast · ${Math.round(y.wins82)} W`, `${z.cast} cast · ${Math.round(z.wins82)} W`, z.cast === y.cast ? null : z.cast > y.cast);
+          })}
+        </tbody>
+      </table>
+      <h4>Reactions</h4>
+      <div className="reacts">
+        <div>
+          <p>
+            <b>LeBron</b> <span className={r.trust > 0 ? 'up' : r.trust < 0 ? 'down' : ''}>{signed(r.trust)} trust</span>
+          </p>
+          <ul>{r.trustWhy.length ? r.trustWhy.map((x) => <li key={x}>{x}</li>) : <li>He has no strong feelings about it.</li>}</ul>
+        </div>
+        <div>
+          <p>
+            <b>The owner</b> <span className={r.patience > 0 ? 'up' : r.patience < 0 ? 'down' : ''}>{signed(r.patience)} patience</span>
+          </p>
+          <ul>{r.patienceWhy.length ? r.patienceWhy.map((x) => <li key={x}>{x}</li>) : <li>The payroll barely moves.</li>}</ul>
+        </div>
+      </div>
+      <div className="actions">
+        <button className="primary wide" disabled={!ev.valid || !ev.accepted} onClick={confirm}>
+          Confirm the trade
+        </button>
+        <button className="link" onClick={back}>
+          Back
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const sign = (d: number) => (Math.abs(d) < 0.005 ? null : d > 0);
+
+function describeTrade(game: GameState, t: Trade): string {
+  const out = [...t.give.map(name), t.assets > 0 ? `${t.assets} picks & cap` : '', t.depth > 0 ? `${t.depth} depth` : ''].filter(Boolean);
+  const inn = [...t.get.map(name), t.assets < 0 ? `${-t.assets} picks & cap` : '', t.depth < 0 ? `${-t.depth} depth` : ''].filter(Boolean);
+  return `You send ${out.join(', ') || 'nothing'} to ${teamLabel(t.teamId, game.idx)} and get ${inn.join(', ') || 'cap space'}.`;
+}
+
+// ---------------------------------------------------------------------------
+// Glossary
+// ---------------------------------------------------------------------------
+
+function HowToRead() {
+  return (
+    <details className="card howto">
+      <summary>How to read this</summary>
+      <p className="note">Every number here is the game's own model for this timeline, not a real statistic.</p>
+      <dl>
+        <dt>Value</dt>
+        <dd>What a player adds to the supporting cast this season. Stars rise into their prime, hold it, then fade.</dd>
+        <dt>Fit</dt>
+        <dd>A multiplier (0.80 to 1.15) on his value beside LeBron and your other co-stars: shooting helps, two ball-dominant creators overlap, a roster with no rim protection values a big more.</dd>
+        <dt>Impact per 100</dt>
+        <dd>Points per 100 possessions his team gains with him on the floor, split into offence and defence.</dd>
+        <dt>Wins added</dt>
+        <dd>Extra wins over a full season compared with a replacement player, before fit.</dd>
+        <dt>Usage</dt>
+        <dd>Share of possessions he ends with a shot, free throws or a turnover.</dd>
+        <dt>Efficiency</dt>
+        <dd>Points per shot, on a true-shooting scale: 55% is good, 60% is elite.</dd>
+        <dt>Expected games / injury risk</dt>
+        <dd>Games he should play once the chance of a long absence is priced in. Risk grows with low durability and age; A is safest, F riskiest.</dd>
+        <dt>Projection</dt>
+        <dd>Expected value for this season and the next three; the bar is the likely range, which widens with age and injury risk.</dd>
+        <dt>Status</dt>
+        <dd>Untouchable: not for sale. Listening: available at a fair price. On the block: his team wants to move him and asks less.</dd>
+        <dt>Price and interest</dt>
+        <dd>Price is what his team asks in picks & cap. Interest compares what your package is worth to them with what they want: 100% or more is a yes, and adding to an offer never turns a yes into a no.</dd>
+        <dt>Contracts</dt>
+        <dd>Deals run 2 to 5 years. In a player's final year he is cheaper to get, but he can leave next summer: extend him early, or re-sign him in July at a higher price if you have the picks & cap.</dd>
+        <dt>Limits</dt>
+        <dd>Two completed deals per window (summer, deadline), at most three co-stars, and a player you trade for cannot be traded again in the same window.</dd>
+      </dl>
+    </details>
+  );
+}

@@ -1,0 +1,315 @@
+/**
+ * The front office's data room: scouting cards for any star in any season of this
+ * timeline, the team-needs report, and projections (expected wins, title odds and
+ * a three-year outlook) for the current roster or any hypothetical one.
+ *
+ * Pure functions of GameState. Title odds use a private, throwaway generator, so
+ * looking at numbers never moves the save's rng.
+ */
+import { SEASONS, TEAMS, seasonLength } from './data';
+import { availabilityPlan, expectedWins82, overall, playoffCutoff, playoffPower, playoffs, teamRating } from './engine';
+import { conferenceRivals, contractOf, contractYearsLeft, onRoster, rosterFits, whereIs } from './league';
+import {
+  TIER_LABEL,
+  ageOf,
+  availability,
+  describeStar,
+  fitFor,
+  gradeNow,
+  hash,
+  injuryRisk,
+  lebronProfile,
+  metrics,
+  projection,
+  valueAt,
+  type Deal,
+  type Fit,
+  type Metrics,
+  type PlayerDesc,
+  type ProjectionYear,
+} from './players';
+import { STARS, STAR_BY_ID, realTeam, starTrend } from './stars';
+import type { Conf, GameState, Rng } from './types';
+
+const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+// ---------------------------------------------------------------------------
+// Rosters, real and hypothetical
+// ---------------------------------------------------------------------------
+
+/** A roster to evaluate: named co-stars, role-player depth, and where any departing stars went. */
+export interface Roster {
+  costars: string[];
+  depth: number;
+  /** His trust after the move (defaults to the current value) */
+  trust?: number;
+  /** Stars leaving his team: star id -> the team they join */
+  moves?: Record<string, string>;
+}
+
+export function currentRoster(s: GameState): Roster {
+  return { costars: s.costars.map((c) => c.id), depth: s.depth };
+}
+
+/** His fit beside LeBron and the co-stars in `ids` (he is left out of the list if he is in it). */
+export function rosterFitsFor(id: string, ids: string[], idx: number): Fit {
+  return fitFor(describeStar(id), ids.filter((x) => x !== id).map(describeStar), idx);
+}
+
+/** A copy of the state with a different roster, for projections only (never saved). */
+export function withRoster(s: GameState, r: Roster): GameState {
+  const starTeams = { ...s.starTeams };
+  for (const [id, team] of Object.entries(r.moves ?? {})) starTeams[id] = team;
+  for (const id of r.costars) delete starTeams[id];
+  const costars = r.costars.map((id) => s.costars.find((c) => c.id === id) ?? { id, since: s.idx });
+  const h: GameState = { ...s, costars, depth: r.depth, starTeams, trust: r.trust ?? s.trust };
+  const fits = rosterFits(r.costars, s.idx);
+  h.cast = Math.round(clamp(r.depth + r.costars.reduce((a, id) => a + valueAt(STAR_BY_ID[id], s.idx) * fits[id].mult, 0), 0, 100));
+  return h;
+}
+
+// ---------------------------------------------------------------------------
+// Scouting cards
+// ---------------------------------------------------------------------------
+
+/** The state-free part of a card: works for any described player (stars, prospects, role players). */
+export interface PlayerReport {
+  p: PlayerDesc;
+  idx: number;
+  age: number;
+  trend: ReturnType<typeof starTrend>;
+  metrics: Metrics;
+  projection: ProjectionYear[];
+  /** Fit beside LeBron and `others` */
+  fit: Fit;
+  /** Value times fit: what he would add to the cast */
+  adjusted: number;
+  grades: Record<'shooting' | 'creation' | 'defence' | 'rim' | 'rebounding', number>;
+}
+
+export function playerReport(p: PlayerDesc, idx: number, others: PlayerDesc[]): PlayerReport {
+  const fit = fitFor(p, others, idx);
+  const m = metrics(p, idx);
+  return {
+    p,
+    idx,
+    age: ageOf(p, idx),
+    trend: starTrend(p, idx),
+    metrics: m,
+    projection: projection(p, idx, 4),
+    fit,
+    adjusted: r1(m.value * fit.mult),
+    grades: {
+      shooting: gradeNow(p, 'shooting', idx),
+      creation: gradeNow(p, 'creation', idx),
+      defence: gradeNow(p, 'defence', idx),
+      rim: gradeNow(p, 'rim', idx),
+      rebounding: gradeNow(p, 'rebounding', idx),
+    },
+  };
+}
+
+export interface ScoutingCard extends PlayerReport {
+  teamId: string | null;
+  onYourTeam: boolean;
+  seasonsWithTeam: number;
+  deal: Deal;
+  yearsLeft: number;
+  expiring: boolean;
+  tierLabel: string;
+}
+
+function seasonsWithTeam(s: GameState, id: string, teamId: string | null, idx: number): number {
+  if (!teamId) return 0;
+  const mine = s.costars.find((c) => c.id === id);
+  if (mine) return idx - mine.since + 1;
+  if (s.starTeams[id]) return idx - (s.movedAt?.[id] ?? idx) + 1;
+  const st = STAR_BY_ID[id];
+  let n = 0;
+  for (let k = idx; k >= st.first && realTeam(st, k, s.teamId) === teamId; k--) n++;
+  return Math.max(1, n);
+}
+
+/** A scouting card for a star in this timeline, fitted against his current roster. */
+export function scoutingCard(s: GameState, id: string, idx = s.idx): ScoutingCard {
+  const p = describeStar(id);
+  const others = s.costars.filter((c) => c.id !== id).map((c) => describeStar(c.id));
+  const teamId = whereIs(s, STAR_BY_ID[id], idx);
+  const deal = contractOf(s, id, idx);
+  return {
+    ...playerReport(p, idx, others),
+    teamId,
+    onYourTeam: onRoster(s, id),
+    seasonsWithTeam: seasonsWithTeam(s, id, teamId, idx),
+    deal,
+    yearsLeft: contractYearsLeft(s, id, idx),
+    expiring: contractYearsLeft(s, id, idx) === 1,
+    tierLabel: `${TIER_LABEL[deal.tier]}${deal.rookie ? ' (rookie scale)' : ''}`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Team needs
+// ---------------------------------------------------------------------------
+
+export type NeedKey = 'spacing' | 'creation' | 'defence' | 'rim' | 'depth';
+
+export interface Need {
+  key: NeedKey;
+  label: string;
+  /** 0-10 */
+  score: number;
+  lacking: boolean;
+  note: string;
+}
+
+/** What a roster has and lacks around LeBron. */
+export function teamNeeds(s: GameState, r: Roster = currentRoster(s)): Need[] {
+  const lbj = lebronProfile(s.idx);
+  const stars = r.costars.map(describeStar);
+  const weights = [20, ...stars.map((p) => valueAt(p, s.idx))];
+  const total = weights.reduce((a, w) => a + w, 0);
+  const avg = (key: 'shooting' | 'defence') => (lbj[key] * 20 + stars.reduce((a, p) => a + p.profile[key] * valueAt(p, s.idx), 0)) / total;
+  const depthShift = (r.depth - 35) * 0.04;
+  const spacing = clamp(avg('shooting') + depthShift, 0, 10);
+  const creation = clamp(stars.length ? Math.max(...stars.map((p) => p.profile.creation)) : 3 + r.depth * 0.02, 0, 10);
+  const defence = clamp(avg('defence') + depthShift * 0.75, 0, 10);
+  const rim = Math.max(lbj.rim, ...stars.map((p) => p.profile.rim));
+  const depth = clamp(r.depth / 7, 0, 10);
+  const need = (key: NeedKey, label: string, score: number, bar: number, good: string, bad: string): Need => ({ key, label, score: r1(score), lacking: score < bar, note: score < bar ? bad : good });
+  return [
+    need('spacing', 'Spacing', spacing, 5.5, 'Enough shooting to keep the lane open for him', 'Not enough shooting: defences pack the paint against him'),
+    need('creation', 'Secondary creation', creation, 6, 'Someone else can run the offence when he sits', 'Nobody else creates: every possession runs through him'),
+    need('defence', 'Defence', defence, 5.5, 'The rotation can get stops', 'Opponents score too easily'),
+    need('rim', 'Rim protection', rim, 7, 'A real shot-blocker anchors the paint', 'No rim protector: a big would be worth more here'),
+    need('depth', 'Depth', depth, 5, 'A bench that holds leads', 'Thin bench: the starters carry too many minutes'),
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Projections
+// ---------------------------------------------------------------------------
+
+/** A private generator for projections (mulberry32). Never the save's rng. */
+export function throwaway(seed: number): Rng {
+  let a = seed | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export interface RivalOutlook {
+  teamId: string;
+  conf: Conf;
+  wins: number;
+  titleOdds: number;
+  stars: string[];
+}
+
+export interface SeasonProjection {
+  /** The cast meter for this roster */
+  cast: number;
+  /** Cast after expected time missed through injury */
+  expectedCast: number;
+  /** Expected wins, in this season's games */
+  wins: number;
+  wins82: number;
+  playoffOdds: number;
+  finalsOdds: number;
+  titleOdds: number;
+  /** The top three in each conference */
+  rivals: RivalOutlook[];
+}
+
+/** Expected cast for a roster: depth plus each co-star's value, fit and availability. */
+export function expectedCast(s: GameState, r: Roster, idx = s.idx): number {
+  const fits = rosterFits(r.costars, idx);
+  return clamp(r.depth + r.costars.reduce((a, id) => a + valueAt(STAR_BY_ID[id], idx) * fits[id].mult * availability(describeStar(id), idx), 0), 0, 100);
+}
+
+/**
+ * The coming season for a roster: expected wins from the season simulator's own
+ * formulas, and playoff, Finals and title odds from a Monte Carlo over the bracket.
+ */
+export function projectSeason(s: GameState, r: Roster = currentRoster(s), trials = 300): SeasonProjection {
+  const h = withRoster(s, r);
+  const exp = expectedCast(h, r);
+  const { wins82, rating } = expectedWins82(h, exp);
+  const len = seasonLength(h.idx);
+  const rivalsBy: Record<Conf, ReturnType<typeof conferenceRivals>> = { E: conferenceRivals(h, 'E'), W: conferenceRivals(h, 'W') };
+  const fits = rosterFits(r.costars, h.idx);
+  const pieces = r.costars.map((id) => ({ p: describeStar(id), v: valueAt(STAR_BY_ID[id], h.idx) * fits[id].mult }));
+  const ovr = overall(h);
+  const rng = throwaway(Math.floor(hash('odds', h.idx, h.teamId, r.costars.join(','), Math.round(r.depth), h.trust, h.wear) * 2 ** 31));
+  const champs: Record<string, number> = {};
+  let made = 0;
+  let finals = 0;
+  let titles = 0;
+  const cutoff = playoffCutoff(h);
+  for (let t = 0; t < trials; t++) {
+    let cast = r.depth;
+    for (const x of pieces) cast += x.v * (rng() < injuryRisk(x.p, h.idx) ? 1 - (0.15 + rng() * 0.4) : 1);
+    const rt = teamRating(h, ovr, clamp(cast, 0, 100));
+    const w = wins82 + (rt - rating) + (rng() * 8 - 4);
+    const res = playoffs(h, w >= cutoff ? playoffPower(h, rt) : null, rng, rivalsBy);
+    champs[res.champion] = (champs[res.champion] ?? 0) + 1;
+    if (res.level >= 1) made++;
+    if (res.level >= 4) finals++;
+    if (res.level === 5) titles++;
+  }
+  const rivals: RivalOutlook[] = (['E', 'W'] as Conf[]).flatMap((conf) =>
+    rivalsBy[conf].slice(0, 3).map((x) => ({ teamId: x.teamId, conf, wins: Math.round((clamp(x.strength, 12, 70) / 82) * len), titleOdds: (champs[x.teamId] ?? 0) / trials, stars: x.stars.filter((id) => valueAt(STAR_BY_ID[id], h.idx) >= 6) })),
+  );
+  return {
+    cast: h.cast,
+    expectedCast: r1(exp),
+    wins: Math.round((wins82 / 82) * len),
+    wins82: r1(wins82),
+    playoffOdds: made / trials,
+    finalsOdds: finals / trials,
+    titleOdds: titles / trials,
+    rivals,
+  };
+}
+
+export interface OutlookYear {
+  idx: number;
+  cast: number;
+  wins82: number;
+  /** Co-stars whose deals run out before that season (they may not be there) */
+  expiring: string[];
+}
+
+/**
+ * The next `years` seasons for a roster if nothing else changes: role players age
+ * out, stars rise and fade along their curves, and LeBron gets older.
+ */
+export function outlook(s: GameState, r: Roster = currentRoster(s), years = 3): OutlookYear[] {
+  const h = withRoster(s, r);
+  const out: OutlookYear[] = [];
+  let depth = r.depth;
+  for (let k = 1; k <= years && s.idx + k < SEASONS; k++) {
+    const at = s.idx + k;
+    depth = Math.max(0, depth - (3 + depth * 0.08));
+    const alive = r.costars.filter((id) => valueAt(STAR_BY_ID[id], at) > 0);
+    const cast = expectedCast(h, { costars: alive, depth }, at);
+    const future: GameState = { ...h, idx: at, mods: { ppg: 0, wins: 0, rest: 0 } };
+    out.push({ idx: at, cast: Math.round(cast), wins82: r1(expectedWins82(future, cast).wins82), expiring: alive.filter((id) => s.idx + contractYearsLeft(s, id, s.idx) - 1 < at) });
+  }
+  return out;
+}
+
+/** His own availability this season, for the needs report. */
+export function lebronAvailability(s: GameState): { planned: number; risk: number } {
+  return availabilityPlan(s);
+}
+
+/** Every star in the league this season (for lists and tests). */
+export function leagueStars(s: GameState, idx = s.idx): { id: string; teamId: string }[] {
+  return STARS.map((st) => ({ id: st.id, teamId: whereIs(s, st, idx) })).filter((x): x is { id: string; teamId: string } => !!x.teamId && x.teamId !== 'gone' && !!TEAMS[x.teamId]);
+}

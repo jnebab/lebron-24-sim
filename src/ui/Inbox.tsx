@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FIRST_YEAR, actAt, seasonLabel } from '../game/data';
 import { inboxDone, isLocked } from '../game/engine';
 import { EVENTS } from '../game/events';
+import { MAX_TRADES, windowStatus } from '../game/trades';
 import type { GameState } from '../game/types';
 import { Deltas } from './Meters';
 
@@ -9,9 +10,11 @@ interface Props {
   game: GameState;
   onChoose: (itemId: string, choiceId: string) => void;
   onNext: () => void;
+  /** Open the trade desk (offered in the summer and at the deadline) */
+  onOpenDesk?: () => void;
 }
 
-export function Inbox({ game, onChoose, onNext }: Props) {
+export function Inbox({ game, onChoose, onNext, onOpenDesk }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const firstOpen = game.inbox.find((i) => !i.resolved && !isLocked(game, i.id))?.id ?? null;
   const pickedItem = game.inbox.find((i) => i.id === picked);
@@ -77,6 +80,18 @@ export function Inbox({ game, onChoose, onNext }: Props) {
           );
         })}
       </ul>
+
+      {onOpenDesk && (
+        <button className="card desk-link" onClick={onOpenDesk}>
+          <span className="kicker">{summer ? 'Summer trade window' : 'Trade deadline'}</span>
+          <b>Open the Trade Desk</b>
+          <small>
+            {windowStatus(game).open
+              ? `Market, scouting cards and offers. ${windowStatus(game).left} of ${MAX_TRADES} deals left in this window. Optional: the season does not wait on it.`
+              : windowStatus(game).reason}
+          </small>
+        </button>
+      )}
 
       <button className="primary wide" disabled={!done} onClick={onNext}>
         {summer ? 'Start the season' : 'Play out the season'}

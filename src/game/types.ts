@@ -39,6 +39,10 @@ export interface SeasonRecord {
   champion: string;
   /** Co-star arrivals and departures during the year */
   moves: string[];
+  /** Teams he beat in the playoffs (they listen to offers the next summer) */
+  beat?: string[];
+  /** Co-stars who missed time this season, in the narrator's words */
+  injuries?: string[];
 }
 
 /** 0 none, 1 first team, 2 second team, 3 third team */
@@ -111,6 +115,8 @@ export interface GameState {
   costars: CoStar[];
   /** Where this timeline has moved stars away from their real teams (star id -> team id) */
   starTeams: Record<string, string>;
+  /** Season index in which this timeline moved each star in `starTeams` */
+  movedAt: Record<string, number>;
   /** Roster news since the last season ended, shown in the next recap */
   news: string[];
   /** Draft picks and cap flexibility, 0-100 */
@@ -128,6 +134,27 @@ export interface GameState {
   history: SeasonRecord[];
   forks: Fork[];
   stints: { teamId: string; fromIdx: number }[];
+  /** Contracts this timeline wrote (re-signings, free-agent moves), by star id; everyone else follows the contract model */
+  contracts: Record<string, Deal>;
+  /** The current trade window: which window it is, deals completed, and who arrived in it */
+  trades: TradeWindow;
+  /** A star he asked for this season (a2_star): getting him pleases him, not trying costs trust */
+  want?: string;
+}
+
+export interface Deal {
+  start: number;
+  end: number;
+  tier: 'max' | 'near-max' | 'mid';
+  rookie?: boolean;
+}
+
+export interface TradeWindow {
+  /** e.g. "5:summer" or "5:deadline" */
+  key: string;
+  done: number;
+  /** Players acquired in this window (they cannot be traded again until the next one) */
+  acquired: string[];
 }
 
 export interface Effects {
