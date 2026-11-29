@@ -310,7 +310,7 @@ function HowToRead() {
       <p className="note">Every coach here is fictional and every number is the game's own model for this timeline, not a real statistic.</p>
       <dl>
         <dt>System</dt>
-        <dd>How he wants to play. It re-weights the fit beside LeBron: pace and space counts shooting 1.6× (and punishes non-shooters as hard), defence first counts defence 1.6× and rim protection 1.4×, star isolation softens the best co-star's ball-dominance overlap but plays the bench less, motion makes ball-stoppers hurt more, player development grows prospects at a cost in wins now. Balanced changes nothing.</dd>
+        <dd>How he wants to play. It re-weights the fit beside LeBron: pace and space counts shooting 1.4× (and punishes non-shooters as hard), defence first counts defence 1.4× and rim protection 1.3×, star isolation softens the best co-star's ball-dominance overlap but plays the bench less, motion makes ball-stoppers hurt more, player development grows prospects at a cost in wins now. Balanced changes nothing.</dd>
         <dt>Ratings</dt>
         <dd>1 to 10, 5 is average. Offence and defence add up to about ±1.5 regular-season wins; playoff adjustments up to ±1 playoff series strength; star management cuts or adds up to 25% of the wear LeBron takes on; development grows prospects.</dd>
         <dt>Cast on the floor</dt>
@@ -321,6 +321,8 @@ function HowToRead() {
         <dd>What he thinks of a candidate's system at this point of his career, his record with stars and in the playoffs. With your coach, a relationship (0 to 100) that grows with every season and with winning, and suffers when he is ridden too hard by a coach weak at star management. Firing a coach he likes costs trust; hiring a system he loves earns a little.</dd>
         <dt>Cost</dt>
         <dd>Hiring costs picks & cap by tier (budget 0, standard 2, premium 5). Firing a coach with years left costs a buyout per season left (1, 2 or 3 by tier) and owner patience. At the deadline everything costs 50% more and unsettles the room. One change per summer, one per deadline.</dd>
+        <dt>Stacked rosters and champions</dt>
+        <dd>Coaching and rotation edges count fully up to a supporting cast of 60 and fade to nothing at 90: stars adapt to any scheme. The season after a title, rivals have a summer of film, so schemes count half. A title also costs an above-average coach: he gets a raise (4 to 6 picks & cap), rivals hire his best assistants (each above-average rating loses a point) and poach role players his staff developed.</dd>
         <dt>Hot seat</dt>
         <dd>After a bad season the owner wants a new coach: keeping him costs 3 patience when the season starts, replacing him in the summer earns 4 back.</dd>
       </dl>

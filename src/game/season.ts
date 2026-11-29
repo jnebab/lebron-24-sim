@@ -180,6 +180,33 @@ export function missedBy(line: Line, g: number, seed: number, idx: number, lateR
 
 const share = (g: number, from: number, to: number) => clamp((g - from) / Math.max(1, to - from), 0, 1);
 
+const AILMENTS = ['a sprained ankle', 'a sore knee', 'a groin strain', 'back spasms', 'a bruised hip', 'a sore Achilles'];
+
+/**
+ * Why he has missed the games he has after g team games: the injury block and
+ * planned rest so far (the same allocation as `missedBy`), as numbers and a line.
+ */
+export function missedWhy(line: Line, g: number, seed: number, idx: number): { injury: number; rest: number; planned: number; text: string } {
+  const len = line.len;
+  const total = len - line.games;
+  const rawTotal = line.planned.b2b + line.planned.post + line.planned.last + line.injured + line.rest;
+  const k = rawTotal > 0 ? total / rawTotal : 0;
+  const asb = Math.round((56 * len) / 82);
+  const lastStart = len - Math.round((7 * len) / 82);
+  const start = injuryStart(line, seed, idx);
+  const restRaw = line.planned.b2b * (g / len) + line.planned.post * share(g, asb, lastStart) + line.planned.last * share(g, lastStart, len) + line.rest * (g / len);
+  const injury = Math.round(k * clamp(g - start, 0, line.injured));
+  const missed = missedBy(line, g, seed, idx);
+  const rest = Math.max(0, missed - injury);
+  const planned = Math.round(restRaw);
+  const ail = AILMENTS[Math.floor(hash('ailment', seed, idx) * AILMENTS.length)];
+  const from = Math.floor(start) + 1;
+  const parts: string[] = [];
+  if (injury > 0) parts.push(`missed ${injury} with ${ail} (from game ${from}${g < start + line.injured ? ', still out' : ''})`);
+  if (rest > 0) parts.push(`rested ${rest}`);
+  return { injury, rest, planned, text: parts.length ? `He ${parts.join(' and ')}.` : 'He has not missed a game.' };
+}
+
 /** His points after g team games: the season's average plus a seeded form wiggle that vanishes at the end. */
 function pointsBy(line: Line, g: number, played: number, seed: number, idx: number): number {
   const eps = g >= line.len ? 0 : (hash('ppg-form', seed, idx, g) - 0.5) * 3 * Math.sin((Math.PI * g) / line.len);
@@ -327,7 +354,9 @@ export function report(s: GameState, line: Line, at: number, so: Stretch, prev: 
   const mod = floorMod(s, ids);
   const fits = rosterFits(ids, s.idx, mod);
   const fx = floorEffects(s);
-  const planGames = Math.round(at - ((planTerms(plan).planned * (len / 82)) * at) / len);
+  const why = missedWhy(line, at, s.run?.injSeed ?? s.seed, s.idx);
+  // Planned games so far: rest by stretch as the plan places it (the last fortnight's rest comes at the end).
+  const planGames = at - why.planned;
 
   // Lineups: starters against the bench, per 100 (the minutes-weighted average is the team's net rating).
   const starters = ids.filter((id) => roleOf(s, id) === 'starter');
@@ -377,7 +406,7 @@ export function report(s: GameState, line: Line, at: number, so: Stretch, prev: 
     losses: at - so.wins,
     pace,
     seed: seedFor(s, pace),
-    lebron: { games: so.games, ppg: so.games ? r1(so.points / so.games) : 0, minutes: r1(plan.target + minutesDrift(s, at)), planMinutes: plan.target, planGames },
+    lebron: { games: so.games, ppg: so.games ? r1(so.points / so.games) : 0, minutes: r1(plan.target + minutesDrift(s, at)), planMinutes: plan.target, planGames, why: why.text },
     ortg,
     drtg,
     lineups,
@@ -451,3 +480,13 @@ function autoRoles(s: GameState): Record<string, 'starter' | 'sixth' | 'reserve'
   return Object.fromEntries(s.costars.map((c) => [c.id, roleOf(s, c.id)]));
 }
 
+/**
+ * The season so far, for midseason memos that need to agree with it: winning
+ * percentage to the deadline, form since the 20-game report, and the seed.
+ * Null before the season has tipped off (then every memo may arrive).
+ */
+export function seasonForm(s: GameState): { pct: number; recent: number; seed: number; pace: number } | null {
+  const [a, b] = s.reports ?? [];
+  if (!a || !b || s.run?.idx !== s.idx) return null;
+  return { pct: b.wins / b.at, recent: (b.wins - a.wins) / Math.max(1, b.at - a.at), seed: b.seed, pace: b.pace };
+}

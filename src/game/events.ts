@@ -10,6 +10,9 @@ import { openDraft } from './draft';
 import { openFa } from './freeagency';
 import { market, reaction, saleOffers, type SaleOffer } from './trades';
 import { mandateEvent } from './owner';
+import { interimChange, interimCost } from './coach';
+import { minutesPlan } from './rotation';
+import { seasonForm } from './season';
 import { T, city, memo } from './memo';
 import { STAR_BY_ID, starValue, type Star } from './stars';
 import type { Choice, EventDef, GameState, Rng } from './types';
@@ -365,6 +368,55 @@ const ACT_POOLS: Record<number, EventDef[]> = {
 // In-season pool
 // ---------------------------------------------------------------------------
 
+/**
+ * A losing streak and an owner who wants a new coach. It only arrives when the
+ * record supports it, and it acts on the real coach: changing him is the
+ * deadline coaching change (real buyout, an interim from the candidate pool);
+ * backing him strengthens his relationship with LeBron.
+ */
+const skid: EventDef = {
+  id: 'm_skid',
+  from: 'Ownership',
+  when: (s) => {
+    const f = seasonForm(s);
+    return !f || f.recent < 0.55 || f.pct < 0.5;
+  },
+  subject: () => 'Six losses in a row',
+  body: (s) => {
+    const f = seasonForm(s);
+    const rec = s.reports?.[1];
+    return `${rec && f ? `We are ${rec.wins}–${rec.losses} and ${Math.round(f.recent * 100)}% since the 20-game mark. ` : ''}I am watching the same games you are. Give me a reason not to make a change on the bench.`;
+  },
+  choices: (s) => {
+    const cost = interimCost(s);
+    return [
+      {
+        id: 'a',
+        label: 'Change the coach',
+        hint: cost ? `Fires him and names an interim from the deadline pool: ${picksAndCap(cost.assets)}, ${cost.patience} owner patience${cost.trust ? `, ${cost.trust > 0 ? '+' : ''}${cost.trust} trust` : ''}` : 'Not possible now: the change is used or the buyout is out of reach',
+        needAssets: cost?.assets || undefined,
+        effects: cost ? { wins: 1 } : {},
+        run: (st: GameState) => interimChange(st) ? 'The interim coach simplifies everything. The room responds to a new voice.' : 'There is no money for a buyout and no one to hire. You keep him by default, and the owner knows it.',
+      },
+      {
+        id: 'b',
+        label: 'Back the coach',
+        hint: 'Ride it out; his bond with LeBron grows',
+        effects: { patience: 2, trust: -1 },
+        run: (st: GameState) => {
+          st.coach = { ...st.coach, rapport: Math.min(100, st.coach.rapport + 8) };
+          return 'You give a vote of confidence and mean it. The streak ends at seven, and the coach does not forget who stood by him.';
+        },
+      },
+    ];
+  },
+};
+
+/** He played heavy minutes: only on a plan of 36 a night or more. */
+function heavyOnly(ev: EventDef): EventDef {
+  return { ...ev, when: (s) => minutesPlan(s).target >= 36 };
+}
+
 const MID_POOL: EventDef[] = [
   memo('m_deadline', 'Assistant GM', 'Trade deadline, 48 hours out', 'Phones are busy. We can buy a rotation piece, sell one for picks, or sit on our hands. For anything bigger, the Trade Desk is open until the deadline.', [
     { label: 'Buy', hint: 'Help now, at deadline prices', needAssets: depthBuyCost(6, true), fx: { assets: -depthBuyCost(6, true), cast: 6, trust: 2 }, out: 'A veteran wing joins in time for the road trip and hits four threes in his first game.' },
@@ -389,18 +441,15 @@ const MID_POOL: EventDef[] = [
     { label: 'Sign him', hint: 'Depth for the playoffs', fx: { cast: 3 }, out: 'He is slower than you remembered and smarter than you expected. He helps.' },
     { label: 'Keep the young player instead', hint: 'A development bet', fx: { assets: 3 }, out: 'The veteran signs with a rival. The young player you kept gets another year to grow.' },
   ]),
-  memo('m_skid', 'Ownership', 'Six losses in a row', 'I am watching the same games you are. Give me a reason not to make a change on the bench.', [
-    { label: 'Change the coach', hint: 'A jolt, at a cost', fx: { wins: 2, patience: -8, trust: 2 }, out: 'The interim coach simplifies everything. The team wins eight of its next ten.' },
-    { label: 'Back the coach', hint: 'Ride it out', fx: { patience: 2, trust: -1 }, out: 'You give a vote of confidence and mean it. The streak ends at seven.' },
-  ]),
+  skid,
   memo('m_allstar', 'League Office', 'All-Star weekend requests', 'The league would like him for the game, a skills event, two sponsor appearances and a late-night show. He has said yes to all of it.', [
     { label: 'Let him do everything', hint: 'He loves it; no rest', fx: { trust: 3, wear: 2 }, out: 'He is on television for seventy-two straight hours and flies back delighted.' },
     { label: 'Ask him to cut it down', hint: 'A real break', fx: { trust: -2, wear: -3 }, out: 'He plays the game and skips the rest. He sleeps for most of Monday.' },
   ]),
-  memo('m_minutes', 'Head Athletic Trainer', 'He played 44 minutes again', 'That is five times this month. The coach says he needs him out there. I say January is a strange time to spend what we will need in May.', [
+  heavyOnly(memo('m_minutes', 'Head Athletic Trainer', 'He played 44 minutes again', 'That is five times this month. The coach says he needs him out there. I say January is a strange time to spend what we will need in May.', [
     { label: 'Order a minutes cap', hint: 'Lose a few games, save his legs', fx: { wear: -5, wins: -2 }, out: 'The coach complies, visibly. Two winnable games get away in the fourth quarter.' },
     { label: 'Let it ride', hint: 'Win now', fx: { wear: 5, wins: 2 }, out: 'He keeps playing 40-plus and the team keeps winning. The trainer keeps a file.' },
-  ]),
+  ])),
   memo('m_rookie', 'Head Coach', 'The rookie wants real minutes', 'He has earned them in practice. Playing him means benching a veteran LeBron trusts, and living with rookie mistakes.', [
     { label: 'Play the rookie', hint: 'Growth for later', fx: { cast: 3, wins: -1, assets: 2 }, out: 'The kid loses you a game in February and wins you two in March.' },
     { label: 'Stay with the veteran', hint: 'Stability', fx: { trust: 2 }, out: 'The veteran keeps his spot. The rookie keeps his warm-ups on.' },

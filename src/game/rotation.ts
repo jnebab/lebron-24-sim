@@ -45,12 +45,13 @@ export function readyProspects(s: GameState): string[] {
 }
 
 const isCostar = (s: GameState, id: string) => s.costars.some((c) => c.id === id);
+const isProspect = (s: GameState, id: string) => (s.prospects ?? []).some((p) => p.id === id);
 
-/** His role in a rotation (auto, or anyone not set: co-stars start, prospects sit behind the rotation). */
+/** His role in a rotation (auto, or anyone not set: co-stars start, prospects sit behind the rotation). A star who is not a prospect counts as a co-star (a trade target is previewed as one). */
 export function roleOf(s: GameState, id: string, rot: Rotation = s.rotation ?? AUTO_ROTATION): Role {
-  const auto: Role = isCostar(s, id) ? 'starter' : 'reserve';
+  const auto: Role = isCostar(s, id) || !isProspect(s, id) ? 'starter' : 'reserve';
   if (rot.auto) return auto;
-  if (!isCostar(s, id) && !readyProspects(s).includes(id)) return 'reserve';
+  if (isProspect(s, id) && !readyProspects(s).includes(id)) return 'reserve';
   return rot.roles[id] ?? auto;
 }
 
@@ -159,7 +160,35 @@ export function floorMod(s: GameState, ids: string[] = s.costars.map((c) => c.id
     const k = share * (sys?.youth ?? 1);
     if (k !== 1) mod.youth![p.id] = k;
   }
-  return mod;
+  // A stacked roster adapts to any scheme, and a champion's schemes have been scouted: the
+  // re-weighting moves toward neutral (both its gains and its costs).
+  const k = stackedFactor(s) * (defendingChampion(s) ? 0.5 : 1);
+  return k < 1 ? toward(mod, k) : mod;
+}
+
+/** 1 up to a cast of 60, falling to none at 90: how much coaching and rotation edges still matter. */
+export function stackedFactor(s: Pick<GameState, 'cast'>): number {
+  return Math.max(0, Math.min(1, 1 - (s.cast - 60) / 30));
+}
+
+/** He won the title last season with this team: rivals have a summer of film on your schemes. */
+export function defendingChampion(s: GameState): boolean {
+  const last = s.history?.[s.history.length - 1];
+  return !!last && last.playoff === 5 && last.teamId === s.teamId && last.idx === s.idx - 1;
+}
+
+/** Every re-weighting moves back toward neutral, keeping a share `k` of it. */
+function toward(mod: FitMod, k: number): FitMod {
+  const h = (x: number) => 1 + (x - 1) * k;
+  const map = (r?: Record<string, number>) => (r ? Object.fromEntries(Object.entries(r).map(([key, v]) => [key, h(v)])) : r);
+  return {
+    weights: Object.fromEntries(Object.entries(mod.weights).map(([key, v]) => [key, h(v)])) as FitMod['weights'],
+    overlap: map(mod.overlap),
+    extra: mod.extra ? Object.fromEntries(Object.entries(mod.extra).map(([key, parts]) => [key, parts.map((p) => ({ ...p, delta: Math.round(p.delta * k * 1000) / 1000 }))])) : mod.extra,
+    minutes: map(mod.minutes),
+    depth: mod.depth === undefined ? undefined : h(mod.depth),
+    youth: map(mod.youth),
+  };
 }
 
 function systemDepth(c: Coach): number {
@@ -274,6 +303,21 @@ export function floorEffects(s: GameState, ids: string[] = s.costars.map((c) => 
   if (plan.target >= 38 && coach && coach.ratings.stars <= 4) {
     wearMult *= 1.1;
     lines.push('Heavy minutes under a coach weak at managing stars: 10% more wear');
+  }
+  // The champion's tax: rivals spend a summer on film of the title team, so the season after a
+  // title the coach's and the rotation's edges count half (their costs still count in full).
+  // A stacked roster plays itself: coaching and rotation edges matter less the better the cast
+  // (full value up to a cast of 60, none at 90 and above). Costs still count in full.
+  const stacked = stackedFactor(s);
+  if (stacked < 1 && (wins > 0 || playoff > 0)) {
+    if (wins > 0) wins *= stacked;
+    if (playoff > 0) playoff *= stacked;
+    lines.push(`A stacked roster (cast ${s.cast}): these edges count ${Math.round(stacked * 100)}%`);
+  }
+  if (defendingChampion(s) && (wins > 0 || playoff > 0)) {
+    if (wins > 0) wins /= 2;
+    if (playoff > 0) playoff /= 2;
+    lines.push('Defending champions: rivals have a summer of film on your schemes, so these edges count half this season');
   }
   return { wins: r1(wins), playoff: r1(playoff), ppg, load, wearMult, riskMult: ce.risk, lines };
 }
@@ -421,4 +465,16 @@ export function projectPlan(s: GameState, plan: MinutesPlan): PlanProjection {
     under65: s.idx >= AWARD_ERA && games < AWARD_GAMES,
     risk: availabilityPlan(h).risk,
   };
+}
+
+/** Fits on the floor for any group of co-stars (a trade's before or after), with the current coach and rotation. */
+export function floorRosterFits(s: GameState, ids: string[]): Record<string, Fit> {
+  return rosterFits(ids, s.idx, floorMod(s, ids));
+}
+
+/** The floor cast for any roster (a trade's before or after): what the Trade Desk shows beside its wins and title odds. */
+export function floorRosterCast(s: GameState, r: { costars: string[]; depth: number; youth?: number }): number {
+  const mod = floorMod(s, r.costars);
+  const fits = rosterFits(r.costars, s.idx, mod);
+  return r.depth * (mod.depth ?? 1) + (r.youth ?? youthAt(s, s.idx, mod)) + r.costars.reduce((a, id) => a + starValue(STAR_BY_ID[id], s.idx) * fits[id].mult * (mod.minutes?.[id] ?? 1), 0);
 }

@@ -3,7 +3,7 @@ import { first, firstDesk, firstOffice, frontOfficeDesk, play, randomDesk, savvy
 import { BUYOUT_COST, HIRE_COST, SYSTEMS, SYSTEM_ORDER, candidates, changeCost, coachEffects, hireCoach, incumbentCoach, neutralCoach, staffStatus, systemMod } from './coach';
 import { FA_2010, PPG_CURVE, ageAt, seasonLength } from './data';
 import { SAVE_VERSION, advance, availabilityPlan, choose, costarInjuries, newGame, overall, teamRating } from './engine';
-import { EVENTS, moveTeam } from './events';
+import { EVENTS, midPoolIds, moveTeam } from './events';
 import { ownFreeAgents, openFa } from './freeagency';
 import { deriveCast, rivalField, syncCast } from './league';
 import { FIT_MAX, FIT_MIN, NEUTRAL_FIT, describeStar, fitFor, groupFit, type PlayerDesc, type StarProfile } from './players';
@@ -167,6 +167,10 @@ describe('coach systems', () => {
 
   it('star isolation softens the best co-star overlap; development-first costs wins now', () => {
     const s = summer(12, ['kyrie', 'love', 'cp3']);
+    // A roster short of stacked (edges fade as the cast climbs past 60).
+    s.depth = 5;
+    syncCast(s);
+    expect(s.cast).toBeLessThanOrEqual(60);
     const iso = floorFits(s, undefined, { ...s.coach, system: 'iso' });
     const neutral = floorFits(s);
     const best = ['kyrie', 'love', 'cp3'].sort((a, b) => starValue(STAR_BY_ID[b], 12) - starValue(STAR_BY_ID[a], 12))[0];
@@ -278,6 +282,8 @@ describe('rotation', () => {
 
   it('a sixth-man role removes most of a second creator overlap; a reserve star is unhappy and costs more to keep', () => {
     const s = summer(12, ['kyrie', 'love', 'cp3']);
+    s.depth = 5;
+    syncCast(s);
     const base: Rotation = { auto: false, roles: { kyrie: 'starter', love: 'starter', cp3: 'starter' }, usage: 'shared', closing: 'balanced', bench: '' };
     const sixth: Rotation = { ...base, roles: { ...base.roles, cp3: 'sixth' } };
     const overlap = (r: Rotation) => floorFits(s, undefined, s.coach, r).cp3.parts.find((p) => p.key === 'overlap')!.delta;
@@ -496,5 +502,68 @@ describe('careers with the coach and the rotation', () => {
     expect(newGame('history', 1).version).toBe(6);
     expect(STARS.length).toBeGreaterThan(0);
     expect(SYSTEMS.balanced.weights).toEqual(NEUTRAL_FIT.weights);
+  });
+});
+
+describe('midseason memos and the record', () => {
+  /** A midseason state whose reports say the team is `wins` of 50 at the deadline, with the given recent form. */
+  const atDeadline = (act: number, wins50: number, wins20: number, seed: number): GameState => {
+    const idx = [2, 7, 13, 20][act - 1];
+    const s = toMidseason(3, idx);
+    s.reports = s.reports.map((r, i) => ({ ...r, wins: i === 0 ? wins20 : wins50, losses: (i === 0 ? 20 : 50) - (i === 0 ? wins20 : wins50), seed }));
+    return s;
+  };
+
+  it('never run the pool dry, whatever the record', () => {
+    for (const act of [1, 2, 3, 4])
+      for (const [w50, w20, seed] of [[40, 16, 1], [25, 10, 8], [12, 6, 14], [37, 15, 2]] as [number, number, number][]) {
+        const s = atDeadline(act, w50, w20, seed);
+        const pool = midPoolIds(act).filter((id) => EVENTS[id].when?.(s) ?? true);
+        expect(pool.length, `act ${act} at ${w50}-${50 - w50}`).toBeGreaterThanOrEqual(10);
+      }
+  });
+
+  it('send the losing-streak memo only when the record supports it', () => {
+    const good = atDeadline(2, 37, 15, 2);
+    expect(EVENTS.m_skid.when!(good)).toBe(false);
+    expect(EVENTS.m_a2_seed.when!(good)).toBe(true);
+    const bad = atDeadline(2, 22, 11, 9);
+    expect(EVENTS.m_skid.when!(bad)).toBe(true);
+    expect(EVENTS.m_a2_seed.when!(bad)).toBe(false);
+  });
+
+  it('change the coach for real, or back him', () => {
+    const s = atDeadline(3, 22, 11, 9);
+    s.assets = 60;
+    s.inbox = [{ id: 'm_skid' }];
+    const changed = choose(s, 'm_skid', 'a');
+    expect(changed.coach.id).not.toBe(s.coach.id);
+    expect(changed.assets).toBeLessThan(s.assets);
+    expect(changed.news.join(' ')).toContain('Coaching change at the deadline');
+    const backed = choose(s, 'm_skid', 'b');
+    expect(backed.coach.id).toBe(s.coach.id);
+    expect(backed.coach.rapport).toBe(Math.min(100, s.coach.rapport + 8));
+  });
+
+  it('explain the games he has missed', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const s = toMidseason(seed, 8 + seed);
+      for (const r of s.reports) expect(r.lebron.why).toBeTruthy();
+    }
+  });
+});
+
+describe('stacked rosters and champions', () => {
+  it('fade coaching and rotation edges as the cast climbs, and scout a champion', () => {
+    const s = summer(12, ['kyrie', 'love', 'cp3']);
+    const rot: Rotation = { auto: false, roles: { kyrie: 'starter', love: 'starter', cp3: 'sixth' }, usage: 'shared', closing: 'balanced', bench: 'kyrie' };
+    const lean = { ...s, depth: 5 };
+    syncCast(lean);
+    const full = { ...lean, rotation: rot };
+    const stacked = { ...s, depth: 60, rotation: rot };
+    syncCast(stacked);
+    expect(floorEffects(stacked).wins).toBeLessThan(floorEffects(full).wins);
+    const champ = { ...full, history: [{ ...structuredClone(play(1, 'history', first).history[11]), idx: 11, playoff: 5 as const, teamId: full.teamId }] };
+    expect(floorEffects(champ).wins).toBeLessThanOrEqual(floorEffects(full).wins / 2 + 0.05);
   });
 });

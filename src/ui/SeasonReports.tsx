@@ -43,7 +43,7 @@ export function Report({ r, n, idx }: { r: Checkpoint; n: number; idx: number })
         </div>
       </dl>
       <p className="note">
-        {r.at} of {len} games. LeBron: {r.lebron.games} games ({r.lebron.planGames} planned{short ? ', behind plan' : ''}), {r.lebron.minutes.toFixed(1)} minutes a night against a plan of {r.lebron.planMinutes}. Team ratings are points per 100 possessions (model).
+        {r.at} of {len} games. LeBron: {r.lebron.games} games ({r.lebron.planGames} planned{short ? ', behind plan' : ''}), {r.lebron.minutes.toFixed(1)} minutes a night against a plan of {r.lebron.planMinutes}. {r.lebron.why ?? ''} Team ratings are points per 100 possessions (model).
       </p>
       <h4>Lineups</h4>
       <ul className="reasons">

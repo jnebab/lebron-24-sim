@@ -1,5 +1,11 @@
 import { memo } from '../memo';
-import type { EventDef } from '../types';
+import { seasonForm } from '../season';
+import type { EventDef, GameState } from '../types';
+
+/** A memo that only arrives when the season so far supports what it says (always, before tip-off). */
+function gated(ev: EventDef, ok: (f: NonNullable<ReturnType<typeof seasonForm>>, s: GameState) => boolean): EventDef {
+  return { ...ev, when: (s) => { const f = seasonForm(s); return !f || ok(f, s); } };
+}
 
 /** Generic midseason memos: eligible in every act. */
 export const MID_GENERIC: EventDef[] = [
@@ -13,11 +19,11 @@ export const MID_GENERIC: EventDef[] = [
     { label: 'Confirm it and frame it', hint: 'He appreciates the honesty', fx: { trust: 3, patience: -4 }, out: 'You hold a press conference and say the number is right and the plan is sound. The owner rereads the word "plan."' },
     { label: 'Ignore it', hint: 'Do not feed the story', fx: { trust: 1, patience: -1 }, out: 'The story lives for two days and a half. By Thursday it has been replaced by a mascot controversy.' },
   ]),
-  memo('m_tickets', 'Ownership', 'Seats are not selling', 'Mid-week games are showing empty rows. The business side suggests a promotion night with him in attendance, or a price cut, or nothing. I would like your opinion first.', [
+  gated(memo('m_tickets', 'Ownership', 'Seats are not selling', 'Mid-week games are showing empty rows. The business side suggests a promotion night with him in attendance, or a price cut, or nothing. I would like your opinion first.', [
     { label: 'Add a promotional appearance', hint: 'Owner happy; he works more', fx: { patience: 5, wear: 2, trust: -2 }, out: 'He meets a thousand children and signs one thousand and one shoes. The seats fill.' },
     { label: 'Discount the cheap seats', hint: 'Fills the building; costs revenue', needAssets: 4, fx: { patience: 2, assets: -4 }, out: 'The upper deck sells out. The accountant takes a long look at the average ticket price.' },
     { label: 'Hold the line on prices', hint: 'Revenue holds; the owner stews', fx: { patience: -4, assets: 3 }, out: 'The empty rows remain. The owner mentions them in every memo for a month.' },
-  ]),
+  ]), (f) => f.pace < 50),
   memo('m_officials', 'League Office', 'Our complaint about the officiating', 'Our staff have submitted a list of eleven calls from last week that they believe were wrong. The league has acknowledged receiving it. The question is whether to take it public.', [
     { label: 'File a formal complaint', hint: 'He feels backed; ownership winces', fx: { trust: 4, patience: -3 }, out: 'The league replies with a short letter agreeing about four of the calls. The owner is not consoled.' },
     { label: 'Handle it privately', hint: 'Quiet, a little cold', fx: { patience: 3, trust: -2 }, out: 'A phone call is made. A supervisor says he will "take it under advisement." Nothing changes.' },
@@ -30,10 +36,10 @@ export const MID_ACT1: EventDef[] = [
     { label: 'Rest him for two games', hint: 'Fresh legs; he is not pleased', fx: { rest: 2, wear: -2, trust: -1 }, out: 'He sits and watches in the tunnel with his arms crossed. He returns scoring 32.' },
     { label: 'Keep playing him', hint: 'Wins now; the legs pay', fx: { wear: 2, wins: 1 }, out: 'He plays through it. The shooting numbers improve slowly and then all at once.' },
   ], [1]),
-  memo('m_a1_push', 'Ownership', 'A playoff push to sell tickets', 'A playoff run would remake our finances for a year. We are two games out. I have heard that a veteran is available, but at a price. I am not asking you to spend it. I am asking whether you will.', [
+  gated(memo('m_a1_push', 'Ownership', 'A playoff push to sell tickets', 'A playoff run would remake our finances for a year. We are two games out. I have heard that a veteran is available, but at a price. I am not asking you to spend it. I am asking whether you will.', [
     { label: 'Pay for the push', hint: 'Owner happy; the cupboard thins', needAssets: 10, fx: { patience: 6, assets: -10, cast: 4 }, out: 'A veteran arrives by plane in time for the road trip. He leads the second unit in assists in his first game.' },
     { label: 'Stay patient', hint: 'Preserve picks; owner sighs', fx: { patience: -4, assets: 4 }, out: 'You say the team is not ready. The owner writes the word "ready" on a pad and underlines it.' },
-  ], [1]),
+  ], [1]), (f) => f.seed >= 7 && f.seed <= 11),
   memo('m_a1_tv', 'League Office', 'More national broadcasts', 'The league would like to add three games to our national television schedule because of him. Every one of them falls on the second night of a back-to-back. The ratings will be wonderful.', [
     { label: 'Accept the games', hint: 'Revenue; more mileage', fx: { patience: 5, wear: 3 }, out: 'Three more games on national television. He scores 38 in the first one and is hobbling by the third.' },
     { label: 'Decline politely', hint: 'Rest; the owner is cool', fx: { patience: -3, wear: -1 }, out: 'The league moves the games to another team. The owner receives a stern fax about "exposure."' },
@@ -45,10 +51,10 @@ export const MID_ACT1: EventDef[] = [
 ];
 
 export const MID_ACT2: EventDef[] = [
-  memo('m_a2_seed', 'Head Coach', 'Chasing the top seed', 'We are one game behind the best record in the conference. A top seed means home court in every series. It also means playing the starters in games the owner will not remember.', [
+  gated(memo('m_a2_seed', 'Head Coach', 'Chasing the top seed', 'We are one game behind the best record in the conference. A top seed means home court in every series. It also means playing the starters in games the owner will not remember.', [
     { label: 'Push the starters', hint: 'Wins now; wear later', fx: { wins: 2, wear: 4 }, out: 'He plays 39 minutes in a Tuesday game against the worst team in the league. The top seed is secured.' },
     { label: 'Rest the starters', hint: 'Healthy; lose the seed', fx: { wins: -2, wear: -2, rest: 3 }, out: 'The starters sit out the last three games. The seed slips by one, and the scouts note who is healthy.' },
-  ], [2]),
+  ], [2]), (f) => f.seed >= 2 && f.seed <= 4),
   memo('m_a2_rumours', 'Beat Writer', 'Rumours about his summer', 'A columnist has written that he will test free agency when his deal ends. No source is named. The piece is eleven hundred words and not one is a denial. Every opposing arena is now chanting at him.', [
     { label: 'Deny it publicly', hint: 'Owner relaxes; he rolls his eyes', fx: { trust: -3, patience: 3 }, out: 'You say he is committed. He is not asked, and he does not appreciate being quoted by proxy.' },
     { label: 'Say nothing', hint: 'Respect his space', fx: { trust: 2, patience: -3 }, out: 'The story simmers for a week. The owner calls you at midnight, twice.' },

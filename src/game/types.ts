@@ -396,7 +396,8 @@ export interface Checkpoint {
   pace: number;
   /** Conference seed if the season ended today */
   seed: number;
-  lebron: { games: number; ppg: number; minutes: number; planMinutes: number; planGames: number };
+  /** `why`: the games he has missed so far, by cause */
+  lebron: { games: number; ppg: number; minutes: number; planMinutes: number; planGames: number; why?: string };
   ortg: number;
   drtg: number;
   lineups: string[];

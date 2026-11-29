@@ -311,6 +311,8 @@ export function RotationHowTo() {
         <dd>A co-star with creation 7 or more who staggers to run the offence when LeBron sits: up to +0.6 wins.</dd>
         <dt>Closing lineup</dt>
         <dd>Leaning the closing group to offence or defence trades one for the other in playoff closes; up to ±0.6 playoff series strength, and it only pays when the roster is built that way.</dd>
+        <dt>Stacked rosters</dt>
+        <dd>Every edge here fades as the supporting cast climbs past 60 (none at 90), and counts half the season after a title.</dd>
         <dt>Minutes plan</dt>
         <dd>His nightly target (32 to 40) and rest by stretch. More minutes win more games now and add wear and injury risk. The trainer memo's answers are presets: heavy (40, plays everything), standard (36, rests the last two weeks), managed (32, rests back-to-backs and the last two weeks). From 2023–24 MVP and All-NBA need 65 games.</dd>
       </dl>

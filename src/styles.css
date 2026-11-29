@@ -438,7 +438,6 @@ button.small:disabled { opacity: 0.5; }
 .minicard .scard section { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
 @media (max-width: 420px) {
   .stretches li { grid-template-columns: 1fr; gap: 4px; }
-  .seg.office button { font-size: 12px; padding: 8px 1px; }
 }
 .seg.small.targets button { flex: 1 1 0; }
 .mlist .minicard li { border-bottom: 0; }
@@ -478,3 +477,12 @@ button.mandate-line:hover { border-color: var(--ink); }
 }
 .owner .slider span { flex-wrap: wrap; }
 .owner .offer, .owner .card { min-width: 0; }
+
+/* Front office: six views as a grid of equal buttons, one row on wide screens and two rows of three on phones (full labels fit) */
+.seg.office { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 600px) {
+  .seg.office { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .seg.office .long { display: inline; }
+  .seg.office .short { display: none; }
+  .seg.office button { font-size: 14px; padding: 8px 4px; }
+}

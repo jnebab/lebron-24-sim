@@ -69,6 +69,22 @@ function applyEffects(s: GameState, fx: Effects): void {
 // Setup and inbox
 // ---------------------------------------------------------------------------
 
+/**
+ * Fills in anything a version-6 save from before the coach and rotation (or before
+ * the owner's mandate) lacks, with the defaults a new career would have. Mutates and returns it.
+ */
+export function repairSave(s: GameState): GameState {
+  s.coach ??= incumbentCoach(s.career, s.teamId, s.idx);
+  s.staff ??= { changed: '', news: [] };
+  s.rotation ??= { ...AUTO_ROTATION, roles: {} };
+  if (s.minutes === undefined) s.minutes = null;
+  if (s.run === undefined) s.run = null;
+  s.reports ??= [];
+  s.owner ??= newOwner();
+  s.talks ??= emptyTalks();
+  return s;
+}
+
 export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
   const s: GameState = {
     version: SAVE_VERSION,
@@ -229,8 +245,10 @@ export function advance(prev: GameState): GameState {
     closeFreeAgency(s);
     closeOffice(s);
     syncCast(s);
-    buildMidseason(s);
+    // Tip-off first (at deadline prices), so the deadline memo can read the record so far.
+    s.phase = 'midseason';
     startSeason(s);
+    buildMidseason(s);
   }
   else if (s.phase === 'midseason') {
     closeOffice(s);

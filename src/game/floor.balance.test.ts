@@ -56,13 +56,18 @@ describe.runIf(env.FLOOR_BALANCE)('floor balance', () => {
       ['front-office', savvy, frontOfficeDesk, true],
       ['sensible:neutral', sensible, forced(withOffice(sensibleDesk, sensibleOffice), neutral, auto), false],
       ['front-office:neutral', savvy, forced(frontOfficeDesk, neutral, auto), false],
+      ['front-office:nostaff', savvy, frontOfficeDesk, false],
+      ['front-office:coachonly', savvy, forced(frontOfficeDesk, (s) => s.coach, auto), true],
+      ['front-office:rotonly', savvy, forced(frontOfficeDesk, neutral, sensibleRotation), false],
+      ['front-office:sysonly', savvy, forced(frontOfficeDesk, (s) => ({ ...s.coach, ratings: { offence: 5, defence: 5, development: 5, stars: 5, playoffs: 5 } }), auto), false],
+      ['front-office:ratingsonly', savvy, forced(frontOfficeDesk, (s) => ({ ...s.coach, system: 'balanced' }), auto), false],
       ['sensible:good', sensible, forced(withOffice(sensibleDesk, sensibleOffice), (s) => rated(s, 7, 'best'), sensibleRotation), false],
       ['sensible:bad', sensible, forced(withOffice(sensibleDesk, sensibleOffice), (s) => rated(s, 3, 'worst'), badRotation), false],
     ];
     for (const [name, policy, desk, staff] of variants) {
       if (only && !only.includes(name)) continue;
       STAFF.enabled = staff;
-      const runs = Array.from({ length: N }, (_, i) => play(i + 1, 'history', policy, { desk }));
+      const runs = Array.from({ length: N }, (_, i) => play(i + 1 + Number(env.FLOOR_OFFSET ?? 0), 'history', policy, { desk }));
       STAFF.enabled = true;
       const t = runs.map(yourTotals);
       const mean = (xs: number[]) => xs.reduce((a, x) => a + x, 0) / xs.length;

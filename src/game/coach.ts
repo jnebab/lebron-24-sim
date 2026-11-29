@@ -62,27 +62,27 @@ export const SYSTEMS: Record<CoachSystem, SystemDef> = {
     label: 'Pace and space',
     adj: 'Pace-and-space',
     blurb: 'Five-out spacing, early threes, LeBron downhill in transition.',
-    weights: { spacing: 1.6, creation: 1.1, defence: 0.85, rim: 0.75, overlap: 1.1 },
+    weights: { spacing: 1.4, creation: 1.1, defence: 0.85, rim: 0.8, overlap: 1.1 },
     depth: 1,
     youth: 1,
     wins: 0,
     isoStar: 1,
     young: 0,
     growth: 0,
-    effects: ['Shooting counts 1.6× in the fit, so non-shooters are punished as hard', 'Rim protection 0.75×, defence 0.85×', 'Two creators overlap a little more (1.1×)'],
+    effects: ['Shooting counts 1.4× in the fit, so non-shooters are punished as hard', 'Rim protection 0.8×, defence 0.85×', 'Two creators overlap a little more (1.1×)'],
   },
   defence: {
     label: 'Defence first',
     adj: 'Defence-first',
     blurb: 'Switch everything, protect the paint, grind the game down.',
-    weights: { spacing: 0.7, creation: 0.9, defence: 1.6, rim: 1.4, overlap: 0.9 },
+    weights: { spacing: 0.75, creation: 0.9, defence: 1.4, rim: 1.3, overlap: 0.9 },
     depth: 1.02,
     youth: 1,
     wins: 0,
     isoStar: 1,
     young: 0,
     growth: 0,
-    effects: ['Defence counts 1.6× and rim protection 1.4× in the fit', 'Spacing only 0.7×', 'Role players add 2% more (they defend)'],
+    effects: ['Defence counts 1.4× and rim protection 1.3× in the fit', 'Spacing only 0.75×', 'Role players add 2% more (they defend)'],
   },
   iso: {
     label: 'Star isolation',
@@ -92,23 +92,23 @@ export const SYSTEMS: Record<CoachSystem, SystemDef> = {
     depth: 0.95,
     youth: 1,
     wins: 0,
-    isoStar: 0.3,
+    isoStar: 0.45,
     young: 0,
     growth: 0,
-    effects: ['The best co-star keeps only 30% of his ball-dominance overlap', 'Secondary creation 0.7×', 'Role players add 5% less (the bench sits)'],
+    effects: ['The best co-star keeps only 45% of his ball-dominance overlap', 'Secondary creation 0.7×', 'Role players add 5% less (the bench sits)'],
   },
   motion: {
     label: 'Motion offence',
     adj: 'Motion-offence',
     blurb: 'Ball and player movement; everyone touches it, nobody holds it.',
-    weights: { spacing: 1.2, creation: 1.2, defence: 1, rim: 1, overlap: 1.4 },
+    weights: { spacing: 1.15, creation: 1.15, defence: 1, rim: 1, overlap: 1.3 },
     depth: 1.03,
     youth: 1,
     wins: 0,
     isoStar: 1,
     young: 0,
     growth: 0,
-    effects: ['Ball-dominance overlap counts 1.4×: ball-stoppers hurt more', 'Spacing and creation 1.2×', 'Role players add 3% more'],
+    effects: ['Ball-dominance overlap counts 1.3×: ball-stoppers hurt more', 'Spacing and creation 1.15×', 'Role players add 3% more'],
   },
   develop: {
     label: 'Player development',
@@ -120,8 +120,8 @@ export const SYSTEMS: Record<CoachSystem, SystemDef> = {
     wins: -1.2,
     isoStar: 1,
     young: 0.03,
-    growth: 0.5,
-    effects: ['Prospects add 1.5× what they would', 'Co-stars aged 24 or under +0.03 fit', 'Generated prospects grow faster (+0.5 peak a summer)', 'Costs about 1.2 wins now (82-game scale)'],
+    growth: 0.3,
+    effects: ['Prospects add 1.5× what they would', 'Co-stars aged 24 or under +0.03 fit', 'Generated prospects grow faster (+0.3 peak a summer)', 'Costs about 1.2 wins now (82-game scale)'],
   },
 };
 
@@ -166,7 +166,7 @@ export function coachEffects(c: Pick<Coach, 'ratings' | 'system'>): CoachEffects
     wear: 1 - (r.stars - 5) * 0.05,
     risk: 1 - (r.stars - 5) * 0.03,
     youth: sys.youth * (1 + (r.development - 5) * 0.05),
-    growth: sys.growth + Math.max(0, r.development - 5) * 0.1,
+    growth: sys.growth + Math.max(0, r.development - 5) * 0.05,
   };
 }
 
@@ -271,7 +271,8 @@ export function candidates(s: GameState): Coach[] {
   for (let k = 0; k < n; k++) {
     const key = `cand:${s.career}:${s.teamId}:${s.idx}:${win}:${k}`;
     // The pool spreads from a bargain to a premium name.
-    const shift = [-0.6, 0, 0.6, 1.2, 1.8][k % 5] + (hash('coach', key, 'q') - 0.5) * 0.6;
+    // The summer pool spreads from a bargain to a premium name; the deadline pool is interim material.
+    const shift = (win === 'summer' ? [-0.6, 0, 0.6, 1.2, 1.8] : [-0.8, -0.4, 0, 0.4])[k] + (hash('coach', key, 'q') - 0.5) * 0.6;
     const len = win === 'summer' ? 2 + Math.floor(hash('coach', key, 'len') * 3) : 1 + Math.floor(hash('coach', key, 'len') * 3);
     let c = generate(key, s.teamId, s.idx, order[k].sys, shift, len - 1);
     // Never two coaches with the same label on one screen.
@@ -485,12 +486,61 @@ export function seasonRapport(s: GameState, level: number, heavy: boolean): void
   s.coach = { ...s.coach, rapport: clamp(Math.round(s.coach.rapport + d)) };
   // Champions get raided: rivals hire his best assistants, and his strongest suit slips a point.
   if (level === 5) {
+    // A title-winning coach who is better than average gets paid: the raise comes out of picks & cap.
+    const best = Math.max(s.coach.ratings.offence, s.coach.ratings.defence, s.coach.ratings.playoffs);
+    if (best >= 6) {
+      const raise = best >= 8 ? 6 : 4;
+      s.assets = clamp(s.assets - raise);
+      // Rivals also poach the role players his staff developed: two points of depth per rating point above average.
+      const poached = (best - 5) * 2;
+      s.depth = clamp(s.depth - poached);
+      s.news.push(`The title-winning head coach got a raise (${raise} picks & cap), and rivals poached role players his staff had developed (−${poached} depth).`);
+    }
+    // Every above-average side of his staff loses its best assistant.
     const r = { ...s.coach.ratings };
-    const key = (['playoffs', 'offence', 'defence'] as const).reduce((a, k) => (r[k] > r[a] ? k : a), 'playoffs' as 'playoffs' | 'offence' | 'defence');
-    if (r[key] > 4) {
-      r[key] -= 1;
+    const hit = (['offence', 'defence', 'playoffs'] as const).filter((k) => r[k] > 5);
+    for (const k of hit) r[k] -= 1;
+    if (hit.length) {
       s.coach = { ...s.coach, ratings: r };
-      s.news.push(`After the title, rivals hired two of the head coach’s assistants: his ${RATING_LABEL[key].toLowerCase()} rating slips to ${r[key]}.`);
+      s.news.push(`After the title, rivals hired away the head coach’s best assistants: ${hit.map((k) => `${RATING_LABEL[k].toLowerCase()} ${r[k]}`).join(', ')}.`);
     }
   }
+}
+
+/**
+ * A midseason change from a memo (mutates the draft state): fire the coach with the
+ * real buyout and costs and install the best interim the deadline pool can afford.
+ * Returns the line for the memo, or null when no change is possible (the window is
+ * used, or there is no money for the buyout).
+ */
+function interimPick(s: GameState): { c: Coach; cost: ChangeCost } | null {
+  if (!staffStatus(s).open) return null;
+  const pool = candidates(s)
+    .map((c) => ({ c, cost: changeCost(s, c) }))
+    .filter((x) => x.cost.assets <= s.assets)
+    // An interim: the cheapest name who can take over tomorrow (ties to the better coach).
+    .sort((x, y) => x.cost.assets - y.cost.assets || avgRating(y.c) - avgRating(x.c));
+  return pool[0] ?? null;
+}
+
+export function interimChange(s: GameState): string | null {
+  const pick = interimPick(s);
+  if (!pick) return null;
+  const old = s.coach;
+  s.assets = clamp(s.assets - pick.cost.assets);
+  s.patience = clamp(s.patience + pick.cost.patience);
+  s.trust = clamp(s.trust + pick.cost.trust);
+  s.coach = { ...pick.c, since: s.idx, rapport: clamp(45 + lebronOpinion(s, pick.c).score * 4) };
+  s.staff = { changed: staffKey(s), news: [...(s.staff?.news ?? [])] };
+  const line = `Coaching change at the deadline: you let the ${old.archetype.toLowerCase()} go${pick.cost.buyout ? ` (a ${pick.cost.buyout}-point buyout)` : ''} and named a ${pick.c.archetype.toLowerCase()} interim head coach (${SYSTEMS[pick.c.system].label.toLowerCase()}).`;
+  s.staff.news.push(line);
+  s.news.push(line);
+  return line;
+}
+
+const avgRating = (c: Coach) => (c.ratings.offence + c.ratings.defence + c.ratings.development + c.ratings.stars + c.ratings.playoffs) / 5;
+
+/** What the interim change would cost now (for a memo's hint), or null when none is possible. */
+export function interimCost(s: GameState): ChangeCost | null {
+  return interimPick(s)?.cost ?? null;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SEASONS, actAt, seasonLabel, teamName } from '../game/data';
-import { SAVE_VERSION, advance, choose, newGame } from '../game/engine';
+import { SAVE_VERSION, advance, choose, newGame, repairSave } from '../game/engine';
 import type { GameState } from '../game/types';
 import { Awards } from './Awards';
 import { Finale } from './Finale';
@@ -24,15 +24,15 @@ const OFFICE_VIEWS: [OfficeView, string, string][] = [
   ['desk', 'Trade desk', 'Trades'],
   ['draft', 'Draft room', 'Draft'],
   ['fa', 'Free agency', 'Signings'],
-  ['coach', 'Head coach', 'Coach'],
   ['owner', 'Owner', 'Owner'],
+  ['coach', 'Head coach', 'Coach'],
 ];
 
 function load(): GameState | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     const s = raw ? (JSON.parse(raw) as GameState) : null;
-    return s && s.version === SAVE_VERSION ? s : null;
+    return s && s.version === SAVE_VERSION ? repairSave(s) : null;
   } catch {
     return null;
   }

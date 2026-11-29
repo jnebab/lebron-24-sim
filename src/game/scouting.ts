@@ -92,8 +92,8 @@ export interface PlayerReport {
   grades: Record<'shooting' | 'creation' | 'defence' | 'rim' | 'rebounding', number>;
 }
 
-export function playerReport(p: PlayerDesc, idx: number, others: PlayerDesc[]): PlayerReport {
-  const fit = fitFor(p, others, idx);
+export function playerReport(p: PlayerDesc, idx: number, others: PlayerDesc[], mod?: FitMod): PlayerReport {
+  const fit = fitFor(p, others, idx, mod);
   const m = metrics(p, idx);
   return {
     p,
@@ -149,7 +149,8 @@ export function scoutingCard(s: GameState, id: string, idx = s.idx): ScoutingCar
   const deal = contractOf(s, id, idx);
   const tenure = seasonsWithTeam(s, id, teamId, idx);
   return {
-    ...playerReport(p, idx, others),
+    // Fit on the floor: the coach's system and the rotation, as the Trade Desk's projections use them.
+    ...playerReport(p, idx, others, idx === s.idx && s.coach ? floorMod(s, [...others.map((o) => o.id), id]) : undefined),
     teamId,
     onYourTeam: onRoster(s, id),
     seasonsWithTeam: tenure.n,
@@ -313,8 +314,8 @@ export function outlook(s: GameState, r: Roster = currentRoster(s), years = 3): 
     const at = s.idx + k;
     depth = Math.max(0, depth - (3 + depth * 0.08));
     const alive = r.costars.filter((id) => valueAt(STAR_BY_ID[id], at) > 0);
-    const cast = expectedCast(h, { costars: alive, depth }, at);
     const future: GameState = { ...h, idx: at, mods: { ppg: 0, wins: 0, rest: 0 } };
+    const cast = expectedCast(h, { costars: alive, depth }, at, h.coach ? floorMod(future, alive) : undefined);
     out.push({ idx: at, cast: Math.round(cast), wins82: r1(expectedWins82(future, cast).wins82), expiring: alive.filter((id) => s.idx + contractYearsLeft(s, id, s.idx) - 1 < at) });
   }
   return out;
