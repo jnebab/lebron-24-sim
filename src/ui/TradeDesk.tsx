@@ -550,9 +550,11 @@ function Offer({ game, trade, setTrade, review, cancel, talk }: { game: GameStat
   const acquired = windowStatus(game).acquired;
   const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
   const fill = Math.min(1.5, ev.interest) / 1.5;
-  const gap = ev.ask - ev.offered;
-  const addAssets = Math.ceil(gap / ev.perAsset);
-  const canAdd = !ev.accepted && trade.assets + addAssets <= game.assets;
+  // The one-tap fix adds the top of the range they let on (always a yes); talking narrows the range.
+  const range = ev.closeRange;
+  const addAssets = range?.kind === 'assets' ? range.hi : 0;
+  const addDepth = range?.kind === 'depth' ? range.hi : 0;
+  const canAdd = !ev.accepted && ev.valid && ((addAssets > 0 && trade.assets + addAssets <= game.assets) || (addDepth > 0 && trade.depth + addDepth <= game.depth));
 
   return (
     <div className="card offer">
@@ -642,7 +644,9 @@ function Offer({ game, trade, setTrade, review, cancel, talk }: { game: GameStat
           <b style={{ left: `${(1 / 1.5) * 100}%` }} />
         </span>
         <p className="note">
-          Your package is worth {ev.offered} to them; they want {ev.ask}.
+          {range && range.lo !== range.hi
+            ? `Your package is worth ${ev.offered} to them; they want about ${Math.round(ev.offered + (range.lo - 1) * (range.kind === 'assets' ? ev.perAsset : ev.perDepth))}–${Math.round(ev.offered + range.hi * (range.kind === 'assets' ? ev.perAsset : ev.perDepth))} (talk to them to learn the exact price).`
+            : `Your package is worth ${ev.offered} to them; they want ${ev.ask}.`}
         </p>
         <ul className="reasons">
           {ev.reasons.map((r) => (
@@ -669,8 +673,9 @@ function Offer({ game, trade, setTrade, review, cancel, talk }: { game: GameStat
 
       <div className="actions">
         {canAdd && (
-          <button className="primary alt wide" onClick={() => setTrade({ ...trade, assets: trade.assets + addAssets })}>
-            Add {picksAndCap(addAssets)}
+          <button className="primary alt wide" onClick={() => setTrade(addAssets ? { ...trade, assets: trade.assets + addAssets } : { ...trade, depth: trade.depth + addDepth })}>
+            {addAssets ? `Add ${picksAndCap(addAssets)}` : `Add ${addDepth} depth`}
+            {range && range.lo !== range.hi && <small>The top of their range: sure to be enough. Talking to them finds the real price.</small>}
           </button>
         )}
         <button className="primary wide" disabled={!ev.valid || !ev.accepted} onClick={() => review(trade)}>
@@ -896,7 +901,7 @@ function HowToRead() {
         <dd>Two completed deals per window (summer, deadline), at most three co-stars, and a player you trade for cannot be traded again in the same window.</dd>
         <dt>Counter-offers</dt>
         <dd>
-          Send an offer they would refuse and, if it is worth at least 75% of their ask, they counter with what they actually want: picks (rebuilding and middle teams), role players (contenders), a different co-star of yours, or taking back an overpaid contract. A counter is always a yes if you accept it unchanged in that round. Accept it, load it into the builder to change it, or walk away.
+          Before you talk, a team only lets on roughly what a deal takes ("about 3–7 more"): the range always holds the real price, and the one-tap button adds its top, which is sure to be enough. Send an offer they would refuse and, if it is worth at least 75% of their ask, they counter with an exact price at or below that top, or with the shape they want: a young co-star (rebuilding teams), role players (contenders), taking back an overpaid contract (teams in the middle), else picks. Each round of talks, and a warm talks meter, narrows the range; a cold team keeps it wide. A counter is always a yes if you accept it unchanged in that round. Accept it, load it into the builder to change it, or walk away.
         </dd>
         <dt>Talks meter</dt>
         <dd>

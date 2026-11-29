@@ -222,13 +222,13 @@ function Negotiate({ game, onChange, setFlash }: { game: GameState; onChange: (s
         Every lever has a price. His answer is shown before you ask; asking uses one of your {left} remaining {left === 1 ? 'proposal' : 'proposals'}, and a no costs 1 patience.
       </p>
       <nav className="seg" aria-label="Lever">
-        <button className={lever === 'stretch' ? 'on' : ''} onClick={() => setLever('stretch')}>
+        <button className={lever === 'stretch' ? 'on' : ''} onClick={() => { setLever('stretch'); setLevels(1); }}>
           Promise more
         </button>
-        <button className={lever === 'retool' ? 'on' : ''} onClick={() => setLever('retool')}>
+        <button className={lever === 'retool' ? 'on' : ''} onClick={() => { setLever('retool'); setLevels(1); }}>
           Retool
         </button>
-        <button className={lever === 'plan' ? 'on' : ''} onClick={() => setLever('plan')}>
+        <button className={lever === 'plan' ? 'on' : ''} onClick={() => { setLever('plan'); setLevels(1); }}>
           2-year plan
         </button>
       </nav>

@@ -286,6 +286,13 @@ export interface Evaluation {
   reasons: string[];
   /** What would close the gap, when there is one */
   close?: string;
+  /**
+   * What closing the gap takes, as they let on: picks & cap (or depth) between `lo`
+   * and `hi`. The range always contains the exact minimum; it is wide before any
+   * talks and narrows with each round and a warm talks meter. Adding `hi` is always
+   * a yes. `need` is the exact minimum (for simulations; the screen shows the range).
+   */
+  closeRange?: { kind: 'assets' | 'depth'; lo: number; hi: number; need: number };
   /** What one point of picks & cap, and of depth, is worth to them */
   perAsset: number;
   perDepth: number;
@@ -331,10 +338,13 @@ export function evaluate(s: GameState, t: Trade, ctx: Ctx = marketContext(s)): E
   if (mode === 'rebuilding') reasons.push(`${teamLabel(t.teamId, s.idx)} are going nowhere: picks and young players count for more, veterans and role players for less.`);
   else if (mode === 'contending') reasons.push(`${teamLabel(t.teamId, s.idx)} are trying to win now: players who help this season count for more, picks for less.`);
   else reasons.push(`${teamLabel(t.teamId, s.idx)} are in the middle: they price everything at about face value.`);
-  let offered = Math.max(0, t.assets) * pref.assets + Math.max(0, t.depth) * pref.depth;
+  const base = (a: number, d: number) => Math.max(0, a) * pref.assets + Math.max(0, d) * pref.depth;
+  let offered = base(t.assets, t.depth);
+  let players = 0;
   for (const id of t.give) {
     const x = valueTo(s, id, t.teamId, ctx, needsRelief);
     offered += x.value * PLAYER_BACK;
+    players += x.value * PLAYER_BACK;
     reasons.push(...x.notes);
   }
   if (t.give.length === 0 && t.assets === 0 && t.depth > 0 && mode !== 'contending') reasons.push('Role players alone do little for them.');
@@ -350,23 +360,57 @@ export function evaluate(s: GameState, t: Trade, ctx: Ctx = marketContext(s)): E
   relief = Math.min(relief, askGet * 0.25);
   const cold = isCold(s, t.teamId);
   if (cold) reasons.push(`They went cold on you: everything costs ${Math.round((COLD_MULT - 1) * 100)}% more for the rest of the window.`);
-  const ask = (askGet - relief + Math.max(0, -t.assets) + Math.max(0, -t.depth) / DEPTH_BACK) * (cold ? COLD_MULT : 1);
+  const askFor = (a: number, d: number) => (askGet - relief + Math.max(0, -a) + Math.max(0, -d) / DEPTH_BACK) * (cold ? COLD_MULT : 1);
+  const ask = askFor(t.assets, t.depth);
   offered = Math.round(offered);
   const interest = ask > 0 ? offered / ask : offered > 0 ? 2 : 0;
   const accepted = interest >= 1;
   let close: string | undefined;
+  let closeRange: Evaluation['closeRange'];
   if (!accepted) {
     const gap = ask - offered;
     const freeAssets = s.assets - Math.max(0, t.assets);
     const freeDepth = s.depth - Math.max(0, t.depth);
-    const needAssets = Math.ceil(gap / pref.assets);
-    const needDepth = Math.ceil(gap / pref.depth);
-    if (needAssets <= freeAssets) close = `Add ${picksAndCap(needAssets)} to get it done.`;
-    else if (needDepth <= freeDepth) close = `Add ${needDepth} depth (role players) to get it done.`;
+    // The exact minimum, on the same arithmetic as the answer above.
+    const yes = (a: number, d: number) => {
+      const k = askFor(a, d);
+      const o = Math.round(base(a, d) + players);
+      return k > 0 ? o / k >= 1 : o > 0;
+    };
+    const minimum = (step: (n: number) => boolean, from: number) => {
+      let n = Math.max(1, from);
+      while (n > 1 && step(n - 1)) n--;
+      for (let guard = 0; guard < 400 && !step(n); guard++) n++;
+      return n;
+    };
+    const needAssets = minimum((n) => yes(t.assets + n, t.depth), Math.ceil(gap / pref.assets));
+    const needDepth = minimum((n) => yes(t.assets, t.depth + n), Math.ceil(gap / pref.depth));
+    const fuzz = (kind: 'assets' | 'depth', need: number) => {
+      const r = priceRange(s, t, need);
+      closeRange = { kind, need, ...r };
+      return r.lo === r.hi ? `${r.hi}` : `about ${r.lo}–${r.hi}`;
+    };
+    if (needAssets <= freeAssets) close = `Add ${fuzz('assets', needAssets)} picks & cap to get it done.`;
+    else if (needDepth <= freeDepth) close = `Add ${fuzz('depth', needDepth)} depth (role players) to get it done.`;
     else if (freeAssets + freeDepth > 0 && freeAssets * pref.assets + freeDepth * pref.depth >= gap) close = `Add your remaining picks & cap and some depth to get it done.`;
     else close = s.costars.length > t.give.length ? 'Only a co-star going the other way could close this gap.' : 'You do not have enough to close this gap.';
   }
-  return { valid: problems.length === 0, problems, ask: Math.round(ask), offered, interest, accepted, reasons, close, perAsset: pref.assets, perDepth: pref.depth };
+  return { valid: problems.length === 0, problems, ask: Math.round(ask), offered, interest, accepted, reasons, close, closeRange, perAsset: pref.assets, perDepth: pref.depth };
+}
+
+/**
+ * How precisely a team lets on what a deal takes: a range around the exact minimum
+ * `need`, deterministic for the save and the round of talks. Before any talks it is
+ * wide; each round, and a warm talks meter, narrows it; a cold team keeps it wide.
+ * The range always contains `need`, and its top is always enough.
+ */
+export function priceRange(s: GameState, t: Trade, need: number): { lo: number; hi: number } {
+  const tt = talksWith(s, t.teamId);
+  const frac = ((tt.cold ? 0.7 : 0.45) / (1 + tt.rounds)) * (1.3 - (0.3 * tt.mood) / 100);
+  const spread = Math.max(tt.cold ? 3 : tt.rounds ? 1 : 2, Math.ceil(need * frac));
+  const u = hash('price', s.career, windowKey(s), t.teamId, [...t.get].sort().join(','), tt.rounds);
+  const lo = Math.max(1, need - Math.round(u * spread));
+  return { lo, hi: Math.max(need, lo + spread) };
 }
 
 // ---------------------------------------------------------------------------
@@ -812,7 +856,7 @@ export function counterOffer(s: GameState, t: Trade, ctx: Ctx = marketContext(s)
   const acquired = windowStatus(s).acquired;
   const tries: Record<string, () => TradeOffer | null> = {
     assets: () => {
-      const need = Math.ceil(gap / ev.perAsset) + 1;
+      const need = ev.closeRange?.kind === 'assets' ? ev.closeRange.need : Math.max(1, Math.ceil(gap / ev.perAsset) - 1);
       for (let bump = 0; bump < 4; bump++) {
         const x = { ...t, assets: t.assets + need + bump };
         if (x.assets > s.assets) return null;
@@ -821,7 +865,7 @@ export function counterOffer(s: GameState, t: Trade, ctx: Ctx = marketContext(s)
       return null;
     },
     depth: () => {
-      const need = Math.ceil(gap / ev.perDepth) + 1;
+      const need = Math.max(1, Math.ceil(gap / ev.perDepth) - 1);
       for (let bump = 0; bump < 4; bump++) {
         const x = { ...t, depth: t.depth + need + bump };
         if (x.depth > s.depth) return null;
@@ -867,7 +911,8 @@ export function counterOffer(s: GameState, t: Trade, ctx: Ctx = marketContext(s)
       return null;
     },
   };
-  const order = mode === 'rebuilding' ? ['swap', 'assets', 'takeBack', 'depth'] : mode === 'contending' ? ['depth', 'swap', 'assets'] : ['assets', 'takeBack', 'depth', 'swap'];
+  // Each team leads with the shape it wants: young players (rebuilding), help now (contending), relief (in the middle), then picks.
+  const order = mode === 'rebuilding' ? ['swap', 'assets', 'takeBack', 'depth'] : mode === 'contending' ? ['depth', 'swap', 'assets'] : ['takeBack', 'assets', 'depth', 'swap'];
   for (const k of order) {
     const c = tries[k]();
     if (c) return c;

@@ -324,8 +324,37 @@ describe('trade talks', () => {
       expect(e.accepted).toBe(true);
       expect(talksWith(r.state, t.teamId).counter).toEqual(r.counter);
       expect(applyTrade(r.state, c).ok).toBe(true);
+      // A picks counter states an exact price at or below the top of the range shown now.
+      const shown = evaluate(r.state, t).closeRange;
+      if (shown?.kind === 'assets' && c.get.join() === t.get.join() && c.give.join() === t.give.join() && !c.takeBack && c.depth === t.depth) {
+        expect(c.assets - t.assets).toBe(shown.need);
+        expect(c.assets - t.assets).toBeLessThanOrEqual(shown.hi);
+      }
     }
     expect(counters).toBeGreaterThan(10);
+  });
+
+  it('lets on a price range that holds the real price, is enough at its top, and narrows with talks', () => {
+    let narrowed = 0;
+    for (const { s, t } of nearMisses()) {
+      const ev = evaluate(s, t);
+      if (!ev.valid || ev.accepted || ev.closeRange?.kind !== 'assets') continue;
+      const r = ev.closeRange;
+      expect(r.lo).toBeLessThanOrEqual(r.need);
+      expect(r.hi).toBeGreaterThanOrEqual(r.need);
+      expect(evaluate(s, { ...t, assets: t.assets + r.need }).accepted).toBe(true);
+      if (r.need > 1) expect(evaluate(s, { ...t, assets: t.assets + r.need - 1 }).accepted).toBe(false);
+      expect(evaluate(s, { ...t, assets: t.assets + r.hi }).accepted).toBe(true);
+      expect(evaluate(structuredClone(s), t).closeRange).toEqual(r);
+      if (ev.interest < 0.75) continue;
+      const after = proposeTrade(s, t).state;
+      const r2 = evaluate(after, t).closeRange;
+      if (r2?.kind === 'assets' && !talksWith(after, t.teamId).cold) {
+        expect(r2.hi - r2.lo).toBeLessThanOrEqual(r.hi - r.lo);
+        if (r2.hi - r2.lo < r.hi - r.lo) narrowed++;
+      }
+    }
+    expect(narrowed).toBeGreaterThan(5);
   });
 
   it('keeps evaluate monotonic with talks and cold teams', () => {
