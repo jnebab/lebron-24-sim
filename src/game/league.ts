@@ -4,33 +4,31 @@
  * same way event `run` handlers do).
  */
 import { TEAMS, teamLabel, type Landing } from './data';
+import { dealAt, describeStar, fitFor, hash, newDeal, resignCost, type Deal, type Fit, type PlayerDesc } from './players';
 import { STARS, STAR_BY_ID, realTeam, starValue, supportBonus, type Star } from './stars';
 import type { Conf, GameState } from './types';
+
+export { hash };
 
 export const MAX_COSTARS = 3;
 /** Cast value a star needs to arrive with a team as one of its named co-stars. */
 export const ARRIVAL_MIN = 6;
 /** Below this a co-star is a role player at best: he retires or moves on. */
 export const LEAVE_BELOW = 5;
-/** Smallest value worth offering in a trade ("a proven star"). */
-const OFFER_MIN = 10;
 
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
-
-/** Small stable hash, so choices and rival noise do not consume the game's rng. */
-export function hash(...parts: (string | number)[]): number {
-  let h = 2166136261;
-  for (const ch of parts.join('|')) {
-    h ^= ch.charCodeAt(0);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0) / 4294967296;
-}
 
 /** Marks a star who has left the league's star tier in this timeline. */
 export const GONE = 'gone';
 
 export const onRoster = (s: GameState, id: string) => s.costars.some((c) => c.id === id);
+
+/** Send a star to a team in this timeline (or out of the league, with GONE). */
+export function placeStar(s: GameState, id: string, teamId: string): void {
+  s.starTeams[id] = teamId;
+  s.movedAt ??= {};
+  s.movedAt[id] = s.idx;
+}
 
 /** Where a star plays in this timeline in a given season (null if out of the league). */
 export function whereIs(s: GameState, star: Star, idx = s.idx, lebronTeam = s.teamId): string | null {
@@ -45,9 +43,31 @@ export function costarValue(s: GameState, id: string, idx = s.idx): number {
   return starValue(STAR_BY_ID[id], idx);
 }
 
-/** The cast meter: role players plus what each named co-star is worth this season. */
+/** Fit of each named co-star beside LeBron and the others (by star id). */
+export function rosterFits(ids: string[], idx: number): Record<string, Fit> {
+  const group = ids.map(describeStar);
+  return Object.fromEntries(group.map((p) => [p.id, fitFor(p, group, idx)]));
+}
+
+/** What a group of co-stars adds to the cast: each one's value times his fit. */
+export function starsContribution(ids: string[], idx: number): number {
+  const fits = rosterFits(ids, idx);
+  return ids.reduce((a, id) => a + starValue(STAR_BY_ID[id], idx) * fits[id].mult, 0);
+}
+
+/** The cast meter: role players plus what each named co-star adds this season (his value times his fit). */
 export function deriveCast(s: GameState): number {
-  return clamp(s.depth + s.costars.reduce((a, c) => a + costarValue(s, c.id), 0));
+  return clamp(s.depth + starsContribution(s.costars.map((c) => c.id), s.idx));
+}
+
+/** His contract in a season: the one this timeline wrote for him, else the contract model. */
+export function contractOf(s: Pick<GameState, 'contracts'>, id: string, idx: number): Deal {
+  return dealAt(describeStar(id), idx, s.contracts?.[id]);
+}
+
+/** Stars (anywhere in the league) whose deals end with season `idx`: free agents in the summer after it. */
+export function expiringAfter(s: GameState, idx: number): PlayerDesc[] {
+  return STARS.filter((st) => whereIs(s, st, idx) !== null && contractOf(s, st.id, idx).end === idx).map((st) => describeStar(st.id));
 }
 
 export function syncCast(s: GameState): void {
@@ -72,6 +92,7 @@ export function names(list: string[]): string {
 export function addCostar(s: GameState, star: Star, why: string): void {
   if (onRoster(s, star.id) || s.costars.length >= MAX_COSTARS) return;
   delete s.starTeams[star.id];
+  delete s.movedAt?.[star.id];
   s.costars.push({ id: star.id, since: s.idx });
   s.news.push(why);
   syncCast(s);
@@ -83,7 +104,7 @@ export function addCostar(s: GameState, star: Star, why: string): void {
  */
 export function relocate(s: GameState, to: Landing): string[] {
   const from = s.teamId;
-  for (const c of s.costars) s.starTeams[c.id] = from;
+  for (const c of s.costars) placeStar(s, c.id, from);
   if (s.costars.length) s.news.push(`${names(s.costars.map((c) => STAR_BY_ID[c.id].name))} stayed behind in ${TEAMS[from].city}.`);
   s.costars = [];
   s.teamId = to.teamId;
@@ -98,7 +119,7 @@ export function relocate(s: GameState, to: Landing): string[] {
 
 /** Projected cast for a landing spot, for hints and for his own choice of team. */
 export function landingCast(s: GameState, to: Landing): number {
-  return clamp(to.depth + arrivalsFor(s, to.teamId).reduce((a, st) => a + starValue(st, s.idx), 0));
+  return clamp(to.depth + starsContribution(arrivalsFor(s, to.teamId).map((st) => st.id), s.idx));
 }
 
 /**
@@ -113,8 +134,8 @@ export function rosterTurnover(s: GameState): void {
     if (st.last !== undefined && s.idx > st.last) s.news.push(`${st.name} retired.`);
     else if (v < LEAVE_BELOW) {
       s.news.push(`${st.name}, past his best, moved on.`);
-      s.starTeams[c.id] = GONE;
-    } else keep.push(c);
+      placeStar(s, c.id, GONE);
+    } else if (!freeAgency(s, st)) keep.push(c);
   }
   s.costars = keep;
   for (const st of STARS) {
@@ -130,35 +151,27 @@ export function rosterTurnover(s: GameState): void {
   syncCast(s);
 }
 
-/** What a trade for him costs in picks and cap: steeper for better players. */
-export function starCost(value: number): number {
-  return Math.round(value * 1.7 + 5);
-}
-
 /**
- * Two or three proven stars who are not on his team, chosen per summer. The pick is
- * a stable function of state so the same offers show until the memo is answered.
+ * A co-star whose deal ran out last season and was not extended early becomes a
+ * free agent. With the picks & cap to pay him he re-signs (at the July price);
+ * without them he signs elsewhere. Returns true when he leaves.
  */
-export function starOffers(s: GameState, salt: string, n = 3): Star[] {
-  if (s.costars.length >= MAX_COSTARS) return [];
-  // In his first five seasons (act 1) no established star waives a no-trade clause to
-  // join a teenager's team: only second-tier and rising stars are on the market.
-  const ceiling = s.idx <= 4 ? 15 : 100;
-  const pool = STARS.filter((st) => !onRoster(s, st.id) && starValue(st, s.idx) >= OFFER_MIN && starValue(st, s.idx) <= ceiling)
-    .filter((st) => {
-      const t = whereIs(s, st);
-      return t !== null && t !== s.teamId;
-    })
-    .map((st) => ({ st, r: hash(s.idx, s.teamId, s.history.length, salt, st.id) }))
-    .sort((a, b) => a.r - b.r)
-    .slice(0, n)
-    .map((x) => x.st);
-  return pool.sort((a, b) => starValue(b, s.idx) - starValue(a, s.idx));
-}
-
-export function offerLabel(s: GameState, st: Star): string {
-  const t = whereIs(s, st);
-  return `${st.name} (${st.pos}, ${t && TEAMS[t] ? teamLabel(t, s.idx) : 'free agent'})`;
+function freeAgency(s: GameState, st: Star): boolean {
+  if (contractOf(s, st.id, s.idx - 1).end !== s.idx - 1) return false;
+  const p = describeStar(st.id);
+  s.contracts ??= {};
+  s.contracts[st.id] = newDeal(p, s.idx);
+  const cost = resignCost(p, s.idx, false);
+  if (s.assets >= cost) {
+    s.assets = clamp(s.assets - cost);
+    s.news.push(`${st.name}'s contract ran out; he re-signed in July for ${cost} picks & cap.`);
+    return false;
+  }
+  const pool = Object.keys(TEAMS).filter((t) => t !== s.teamId);
+  const to = pool[Math.floor(hash('fa', s.idx, st.id) * pool.length)];
+  placeStar(s, st.id, to);
+  s.news.push(`${st.name}'s contract ran out and there was no cap room to keep him: he signed with ${teamLabel(to, s.idx)}.`);
+  return true;
 }
 
 // ---------------------------------------------------------------------------

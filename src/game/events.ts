@@ -4,7 +4,9 @@ import { ACT2_OFFSEASON } from './content/act2';
 import { ACT3_OFFSEASON } from './content/act3';
 import { ACT4_OFFSEASON } from './content/act4';
 import { MID_ACT1, MID_ACT2, MID_ACT3, MID_ACT4, MID_GENERIC } from './content/midseason';
-import { addCostar, arrivalsFor, hash, landingCast, names, offerLabel, relocate, starCost, starOffers, syncCast } from './league';
+import { arrivalsFor, hash, landingCast, names, placeStar, relocate, syncCast } from './league';
+import { depthBuyCost, depthSellValue } from './prices';
+import { market, reaction, saleOffers, type SaleOffer } from './trades';
 import { T, city, memo } from './memo';
 import { STAR_BY_ID, starValue, type Star } from './stars';
 import type { Choice, EventDef, GameState, Rng } from './types';
@@ -24,24 +26,10 @@ export function moveTeam(s: GameState, to: Landing, trust: number, why: string):
 // Standing memos: every offseason
 // ---------------------------------------------------------------------------
 
-/** A trade for a named star: picks scaled to his value, plus role players to match salary. */
-function starTrade(s: GameState, st: Star, trust: number, hint: string): Choice {
-  const v = starValue(st, s.idx);
-  const cost = starCost(v);
-  return {
-    id: `star_${st.id}`,
-    label: `Trade for ${offerLabel(s, st)}`,
-    hint: `${hint}; worth ${v} to the cast, costs ${cost} picks & cap`,
-    needAssets: cost,
-    run: (d: GameState) => {
-      d.assets = clamp(d.assets - cost);
-      // Matching his salary sends a couple of rotation players the other way.
-      d.depth = clamp(d.depth - 3);
-      d.trust = clamp(d.trust + trust);
-      addCostar(d, st, `Traded for ${st.name}.`);
-      return `The deal for ${st.name} is done. The back page calls it a heist; the draft board in your office is nearly empty.`;
-    },
-  };
+/** The star the market would sell this summer that fits best, for memo copy. */
+function bestTarget(s: GameState): string | undefined {
+  const top = market(s).filter((l) => l.status !== 'untouchable')[0];
+  return top ? `${STAR_BY_ID[top.id].name} (${teamLabel(top.teamId, s.idx)})` : undefined;
 }
 
 const roster: EventDef = {
@@ -52,24 +40,35 @@ const roster: EventDef = {
     const cast =
       s.cast >= 70 ? 'a championship-level supporting cast' : s.cast >= 55 ? 'a solid playoff rotation' : s.cast >= 40 ? 'a few useful pieces and a lot of filler' : 'almost nothing around him';
     const assets = s.assets >= 55 ? 'a full cupboard of picks and cap room' : s.assets >= 30 ? 'some picks and a little flexibility' : 'very little left to trade';
-    const offers = starOffers(s, 'roster', 2);
-    const market = offers.length
-      ? ` Two stars are gettable if we pay: ${names(offers.map((x) => x.name))}.`
-      : s.costars.length >= 3
-        ? ' We already carry three stars; there is no room or money for a fourth.'
+    const best = bestTarget(s);
+    const phones = s.costars.length >= 3
+      ? ' We carry three stars already, so any star deal has to send one back.'
+      : best
+        ? ` The phones are ringing: the best fit on the market is ${best}. The Trade Desk has the numbers on everyone.`
         : '';
-    return `Where we stand: ${cast}, and ${assets}. Contracts expire and legs get older, so the group gets worse every summer we do nothing.${market} Tell me which way to go.`;
+    return `Where we stand: ${cast}, and ${assets}. Contracts expire and legs get older, so the group gets worse every summer we do nothing.${phones} Tell me which way to go.`;
   },
   choices: (s) => {
     const act = actAt(s.idx).n;
+    const vets = depthBuyCost(6, false);
+    // Buying a star outright takes at least the cheapest asking price on the market; a full roster trades in swaps.
+    const full = s.costars.length >= 3;
+    const prices = market(s).filter((l) => l.status !== 'untouchable' && l.value >= 10).map((l) => l.price);
+    const entry = full || !prices.length ? 0 : Math.min(...prices);
     return [
-      ...starOffers(s, 'roster', 2).map((st) => starTrade(s, st, act === 1 ? 2 : 4, 'Big jump now')),
+      {
+        id: 'desk',
+        label: 'Go after a star: work the phones',
+        needAssets: entry || undefined,
+        hint: full ? 'Opens the Trade Desk; the roster is full, so think swaps' : `Opens the Trade Desk; the cheapest star costs about ${entry} picks & cap`,
+        outcome: 'The board in your office fills with names, prices and phone numbers. The Trade Desk is open: nothing happens until you make an offer.',
+      },
       {
         id: 'vets',
         label: 'Sign veterans who fit around him',
         hint: 'Modest upgrade, modest cost',
-        needAssets: 10,
-        effects: { cast: 6, assets: -10 },
+        needAssets: vets,
+        effects: { cast: 6, assets: -vets },
         outcome: 'Two shooters and a backup big sign on. Nobody throws a parade, but the rotation makes sense.',
       },
       {
@@ -131,24 +130,53 @@ const workload: EventDef = {
   ],
 };
 
-/** Act 2: he names the co-star he wants; you can pay for him, buy someone else, or say no. */
+/** The star he asks for in act 2: one of the best the market will actually sell, chosen per summer. */
+export function wantedStar(s: GameState): string | undefined {
+  const pool = market(s)
+    .filter((l) => l.status !== 'untouchable' && l.value >= 10)
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 4);
+  if (!pool.length) return undefined;
+  return pool.map((l) => ({ id: l.id, r: hash(s.idx, s.teamId, s.history.length, 'a2_star', l.id) })).sort((a, b) => a.r - b.r)[0].id;
+}
+
+function whereLabel(s: GameState, id: string): string {
+  const l = market(s).find((x) => x.id === id);
+  return l ? teamLabel(l.teamId, s.idx) : 'unattached';
+}
+
+/** Act 2: he names the co-star he wants; you go after him on the desk, buy role players, or say no. */
 const a2Star: EventDef = {
   id: 'a2_star',
   from: 'His camp',
   subject: () => 'He wants a second star',
   body: (s) => {
-    const [want, other] = starOffers(s, 'a2_star', 2);
-    if (!want) return 'He wants another star. We already carry three, and there is nobody left to buy without breaking the roster. He would still like to hear that you are trying.';
-    const alt = other ? ` ${other.name} is also available, but he is not the one he asked for.` : '';
-    return `He has a name in mind: ${offerLabel(s, want)}. Getting him means most of your picks. Not getting him means a conversation neither of you will enjoy.${alt}`;
+    const want = s.want ?? wantedStar(s);
+    if (!want) return 'He wants another star. Nobody worth having is for sale this summer. He would still like to hear that you are trying.';
+    const st = STAR_BY_ID[want];
+    const full = s.costars.length >= 3 ? ' We already carry three stars, so one of them would have to go the other way.' : '';
+    return `He has a name in mind: ${st.name} (${st.pos}, ${whereLabel(s, want)}). Getting him will take most of your picks or a player back; his card is on the Trade Desk. Coming back empty-handed means a conversation neither of you will enjoy.${full}`;
   },
   choices: (s) => {
-    // Pool memos show at most three replies: the stars on offer, then the cheaper fallbacks.
-    const [want, other] = starOffers(s, 'a2_star', 2);
-    const counter: Choice = { id: 'counter', label: 'Counter with role players', hint: 'Cheaper, less than he asked for', needAssets: 10, effects: { cast: 5, assets: -10, trust: -3 }, outcome: 'You bring in two rotation players. He is professional about it, which is not the same as pleased.' };
+    const want = s.want ?? wantedStar(s);
+    const vets = depthBuyCost(6, false);
+    const counter: Choice = { id: 'counter', label: 'Counter with role players', hint: 'Cheaper, less than he asked for', needAssets: vets, effects: { cast: 5, assets: -vets, trust: -3 }, outcome: 'You bring in two rotation players. He is professional about it, which is not the same as pleased.' };
     const plan: Choice = { id: 'plan', label: 'Ask him to trust the plan', hint: 'Keeps assets; costs goodwill', effects: { trust: -8, assets: 5 }, outcome: '"The plan," he repeats, slowly, as if testing how the words taste.' };
-    const stars = [want, other].filter((x): x is Star => !!x).map((st, i) => starTrade(s, st, i === 0 ? 8 : 2, i === 0 ? 'The one he asked for' : 'Not his first choice'));
-    return stars.length === 2 ? [...stars, plan] : [...stars, counter, plan];
+    if (!want) return [counter, plan];
+    const name = STAR_BY_ID[want].name;
+    // Buying him outright takes his asking price; with a full roster the deal has to be a swap.
+    const price = s.costars.length >= 3 ? 0 : market(s).find((l) => l.id === want)?.price ?? 0;
+    const pursue: Choice = {
+      id: 'pursue',
+      needAssets: price || undefined,
+      label: `Go and get ${name}`,
+      hint: 'Opens his card on the Trade Desk; land him and he is delighted, miss and he is not',
+      run: (d: GameState) => {
+        d.want = want;
+        return `You tell him you are on it. ${name}'s card is pinned to the top of the Trade Desk. Land him before the season ends and he will remember it; come back empty-handed and he will remember that too.`;
+      },
+    };
+    return [pursue, counter, plan];
   },
 };
 
@@ -159,13 +187,27 @@ function restless(s: GameState): Star | undefined {
     .sort((a, b) => b.first - a.first || a.id.localeCompare(b.id))[0];
 }
 
-/** Trade a co-star away; he lands on a team in the other conference, where he counts as a rival. */
-function tradeAway(s: GameState, st: Star, salt: string): string {
+/** The best of his sale offers of one kind (the same prices the Trade Desk shows). */
+function bestSale(s: GameState, st: Star, kind: 'assets' | 'depth'): SaleOffer | undefined {
+  const worth = (o: SaleOffer) => (kind === 'assets' ? -o.trade.assets : -o.trade.depth);
+  return saleOffers(s, st.id, 29)
+    .filter((o) => o.kind === kind && worth(o) > 0)
+    .sort((a, b) => worth(b) - worth(a))[0];
+}
+
+/** Trade a co-star away for a sale offer: he joins that team, where he counts as a rival. */
+function tradeAway(s: GameState, st: Star, offer: SaleOffer | undefined, fallback: { assets: number; depth: number }): string {
   const conf = TEAMS[s.teamId].conf;
   const pool = Object.values(TEAMS).filter((t) => t.conf !== conf).map((t) => t.id);
-  const to = pool[Math.floor(hash(s.idx, st.id, salt) * pool.length)];
+  const to = offer?.trade.teamId ?? pool[Math.floor(hash(s.idx, st.id) * pool.length)];
+  const assets = offer ? -offer.trade.assets : fallback.assets;
+  const depth = offer ? -offer.trade.depth : fallback.depth;
+  const r = reaction(s, { teamId: to, get: [], give: [st.id], assets: -assets, depth: -depth });
   s.costars = s.costars.filter((c) => c.id !== st.id);
-  s.starTeams[st.id] = to;
+  placeStar(s, st.id, to);
+  s.assets = clamp(s.assets + assets);
+  s.depth = clamp(s.depth + depth);
+  s.trust = clamp(s.trust + r.trust);
   s.news.push(`${st.name} was traded to ${teamLabel(to, s.idx)}.`);
   syncCast(s);
   return to;
@@ -186,30 +228,29 @@ const a3Costar: EventDef = {
   choices: (s) => {
     const st = restless(s);
     const v = st ? starValue(st, s.idx) : 0;
+    const picks = st ? bestSale(s, st, 'assets') : undefined;
+    const vets = st ? bestSale(s, st, 'depth') : undefined;
+    const pickGain = picks ? -picks.trade.assets : 15;
+    const vetGain = vets ? -vets.trade.depth : Math.round(v * 0.6);
     return [
       {
         id: 'picks',
         label: st ? `Trade ${st.name} for picks` : 'Trade him for picks',
-        hint: `Lose ${v} of cast; the cupboard fills`,
+        hint: `Lose ${v} of cast; ${picks ? teamLabel(picks.trade.teamId, s.idx) + ' pay' : 'about'} ${pickGain} picks & cap`,
         run: (d: GameState) => {
           if (!st) return;
-          d.assets = clamp(d.assets + 20);
-          const to = tradeAway(d, st, 'picks');
-          return `${st.name} goes to ${teamLabel(to, d.idx)} for three first-rounders. You will see him again in the playoffs.`;
+          const to = tradeAway(d, st, picks, { assets: pickGain, depth: 0 });
+          return `${st.name} goes to ${teamLabel(to, d.idx)} for a stack of picks. You will see him again in the playoffs.`;
         },
       },
       {
         id: 'vets',
         label: st ? `Trade ${st.name} for veterans` : 'Trade him for veterans',
-        hint: 'Stay competitive, a little older',
+        hint: `Stay competitive, a little older: about ${vetGain} depth back`,
         run: (d: GameState) => {
           if (!st) return;
-          // Two starters come back: most, not all, of what he was worth.
-          d.depth = clamp(d.depth + v * 0.6);
-          d.assets = clamp(d.assets + 4);
-          d.trust = clamp(d.trust + 3);
-          const to = tradeAway(d, st, 'vets');
-          return `${st.name} goes to ${teamLabel(to, d.idx)}. You get two starters back. The team is older and, for now, nearly as good.`;
+          const to = tradeAway(d, st, vets, { assets: 0, depth: vetGain });
+          return `${st.name} goes to ${teamLabel(to, d.idx)}. Rotation players come back. The team is older and, for now, nearly as good.`;
         },
       },
       {
@@ -316,10 +357,10 @@ const ACT_POOLS: Record<number, EventDef[]> = {
 // ---------------------------------------------------------------------------
 
 const MID_POOL: EventDef[] = [
-  memo('m_deadline', 'Assistant GM', 'Trade deadline, 48 hours out', 'Phones are busy. We can buy a rotation piece, sell one for picks, or sit on our hands.', [
-    { label: 'Buy', hint: 'Help now', needAssets: 15, fx: { assets: -15, cast: 6, trust: 2 }, out: 'A veteran wing joins in time for the road trip and hits four threes in his first game.' },
+  memo('m_deadline', 'Assistant GM', 'Trade deadline, 48 hours out', 'Phones are busy. We can buy a rotation piece, sell one for picks, or sit on our hands. For anything bigger, the Trade Desk is open until the deadline.', [
+    { label: 'Buy', hint: 'Help now, at deadline prices', needAssets: depthBuyCost(6, true), fx: { assets: -depthBuyCost(6, true), cast: 6, trust: 2 }, out: 'A veteran wing joins in time for the road trip and hits four threes in his first game.' },
     { label: 'Stand pat', fx: {}, out: 'The deadline passes. Your phone finally stops buzzing.' },
-    { label: 'Sell', hint: 'Picks for later; he is not amused', fx: { cast: -5, assets: 15, trust: -6 }, out: 'A starter is traded for a first-rounder. He hears about it during shootaround.' },
+    { label: 'Sell', hint: 'Picks for later; he is not amused', fx: { cast: -5, assets: depthSellValue(5, true), trust: -6 }, out: 'A starter is traded for a first-rounder. He hears about it during shootaround.' },
   ]),
   memo('m_ankle', 'Head Athletic Trainer', 'He rolled his ankle last night', 'It is a moderate sprain. He says he can play Friday. I would hold him out two weeks. You are the tiebreaker.', [
     { label: 'Sit him for two weeks', hint: 'Lose games, protect the body', fx: { rest: 7, wear: -3 }, out: 'The team goes 3–4 without him. He returns moving like himself.' },
