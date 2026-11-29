@@ -369,7 +369,7 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
         <p className="kicker">{c.p.profile.archetype}</p>
         <h3>{c.p.name}</h3>
         <p className="note">
-          {c.p.pos} · age {c.age} · {c.teamId && TEAMS[c.teamId] ? `${teamLabel(c.teamId, game.idx)}, ${c.seasonsWithTeam} ${c.seasonsWithTeam === 1 ? 'season' : 'seasons'}` : 'Out of the league'} · {c.trend}
+          {c.p.pos} · age {c.age} · {c.teamId && TEAMS[c.teamId] ? c.sinceBefore2003 ? `${teamLabel(c.teamId, game.idx)} since before 2003` : `${teamLabel(c.teamId, game.idx)}, ${c.seasonsWithTeam} ${c.seasonsWithTeam === 1 ? 'season' : 'seasons'}` : 'Out of the league'} · {c.trend}
         </p>
         {listing && (
           <p className="status-line">
@@ -664,6 +664,7 @@ function Confirm({ game, trade, back, confirm }: { game: GameState; trade: Trade
   const ev = evaluate(game, trade);
   const { before: b, after: a, reaction: r } = p;
   const ids = [...new Set([...b.roster.costars, ...a.roster.costars])];
+  const capped = [b.season.wins82, a.season.wins82, ...b.outlook.map((y) => y.wins82), ...a.outlook.map((y) => y.wins82)].some((w) => w >= WINS_CAP);
   const row = (label: string, x: string, y: string, better?: boolean | null) => (
     <tr>
       <th scope="row">{label}</th>
@@ -686,7 +687,7 @@ function Confirm({ game, trade, back, confirm }: { game: GameState; trade: Trade
         </thead>
         <tbody>
           {row('Supporting cast', `${b.cast}`, `${a.cast}`, a.cast === b.cast ? null : a.cast > b.cast)}
-          {row('Projected wins', `${b.season.wins}`, `${a.season.wins}`, a.season.wins === b.season.wins ? null : a.season.wins > b.season.wins)}
+          {row('Projected wins', winsLabel(b.season.wins, b.season.wins82), winsLabel(a.season.wins, a.season.wins82), a.season.wins === b.season.wins ? null : a.season.wins > b.season.wins)}
           {row('Playoff odds', pct(b.season.playoffOdds), pct(a.season.playoffOdds), sign(a.season.playoffOdds - b.season.playoffOdds))}
           {row('Title odds', pct(b.season.titleOdds), pct(a.season.titleOdds), sign(a.season.titleOdds - b.season.titleOdds))}
           {row('Picks & cap', `${game.assets}`, `${Math.max(0, Math.min(100, game.assets - trade.assets))}`)}
@@ -711,10 +712,11 @@ function Confirm({ game, trade, back, confirm }: { game: GameState; trade: Trade
         <tbody>
           {b.outlook.map((y, i) => {
             const z = a.outlook[i];
-            return row(seasonLabel(y.idx), `${y.cast} cast · ${Math.round(y.wins82)} W`, `${z.cast} cast · ${Math.round(z.wins82)} W`, z.cast === y.cast ? null : z.cast > y.cast);
+            return row(seasonLabel(y.idx), `${y.cast} cast · ${winsLabel(Math.round(y.wins82), y.wins82)} W`, `${z.cast} cast · ${winsLabel(Math.round(z.wins82), z.wins82)} W`, z.cast === y.cast ? null : z.cast > y.cast);
           })}
         </tbody>
       </table>
+      {capped && <p className="note">“+” marks a projection at the model’s ceiling of {WINS_CAP} wins (82-game scale): the team could be better still, so read the cast and title odds for the difference.</p>}
       <h4>Reactions</h4>
       <div className="reacts">
         <div>
@@ -741,6 +743,10 @@ function Confirm({ game, trade, back, confirm }: { game: GameState; trade: Trade
     </div>
   );
 }
+
+/** Expected wins are clamped at 70 (82-game scale), like the season simulator's own wins. */
+const WINS_CAP = 70;
+const winsLabel = (wins: number, wins82: number) => (wins82 >= WINS_CAP ? `${wins}+` : `${wins}`);
 
 const sign = (d: number) => (Math.abs(d) < 0.005 ? null : d > 0);
 

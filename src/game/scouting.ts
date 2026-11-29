@@ -114,21 +114,27 @@ export interface ScoutingCard extends PlayerReport {
   teamId: string | null;
   onYourTeam: boolean;
   seasonsWithTeam: number;
+  /** He was already with this team before 2003-04 (the stint data starts there), so the count is a minimum */
+  sinceBefore2003: boolean;
   deal: Deal;
   yearsLeft: number;
   expiring: boolean;
   tierLabel: string;
 }
 
-function seasonsWithTeam(s: GameState, id: string, teamId: string | null, idx: number): number {
-  if (!teamId) return 0;
+function seasonsWithTeam(s: GameState, id: string, teamId: string | null, idx: number): { n: number; before: boolean } {
+  if (!teamId) return { n: 0, before: false };
   const mine = s.costars.find((c) => c.id === id);
-  if (mine) return idx - mine.since + 1;
-  if (s.starTeams[id]) return idx - (s.movedAt?.[id] ?? idx) + 1;
+  if (mine) return { n: idx - mine.since + 1, before: false };
+  if (s.starTeams[id]) return { n: idx - (s.movedAt?.[id] ?? idx) + 1, before: false };
   const st = STAR_BY_ID[id];
   let n = 0;
-  for (let k = idx; k >= st.first && realTeam(st, k, s.teamId) === teamId; k--) n++;
-  return Math.max(1, n);
+  let k = idx;
+  for (; k >= st.first && realTeam(st, k, s.teamId) === teamId; k--) n++;
+  // Reaching 2003-04 on his first recorded stint, as a veteran who did not arrive that season,
+  // means he joined before the window starts.
+  const before = k < 0 && st.first === 0 && !st.draft2003 && !st.teams[0].mid;
+  return { n: Math.max(1, n), before };
 }
 
 /** A scouting card for a star in this timeline, fitted against his current roster. */
@@ -137,11 +143,13 @@ export function scoutingCard(s: GameState, id: string, idx = s.idx): ScoutingCar
   const others = s.costars.filter((c) => c.id !== id).map((c) => describeStar(c.id));
   const teamId = whereIs(s, STAR_BY_ID[id], idx);
   const deal = contractOf(s, id, idx);
+  const tenure = seasonsWithTeam(s, id, teamId, idx);
   return {
     ...playerReport(p, idx, others),
     teamId,
     onYourTeam: onRoster(s, id),
-    seasonsWithTeam: seasonsWithTeam(s, id, teamId, idx),
+    seasonsWithTeam: tenure.n,
+    sinceBefore2003: tenure.before,
     deal,
     yearsLeft: contractYearsLeft(s, id, idx),
     expiring: contractYearsLeft(s, id, idx) === 1,

@@ -51,6 +51,14 @@ describe('scouting', () => {
     }
   });
 
+  it('counts tenure from before 2003 only as "since before 2003"', () => {
+    const s = deskState(9, []);
+    expect(scoutingCard(s, 'kobe').sinceBefore2003).toBe(true);
+    const wade = scoutingCard(s, 'wade');
+    expect(wade.sinceBefore2003).toBe(false);
+    expect(wade.seasonsWithTeam).toBe(10);
+  });
+
   it('scores any described player, not only stars in STARS', () => {
     const prospect = fixture('prospect', { shooting: 8 });
     const r = playerReport(prospect, 9, []);
