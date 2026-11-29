@@ -11,11 +11,12 @@
 import { TEAMS, actAt, teamLabel } from './data';
 import { EVENTS } from './events';
 import { MAX_COSTARS, addCostar, contractOf, contractYearsLeft, names, onRoster, placeStar, rivalField, syncCast, whereIs, youthAt, type Rival } from './league';
-import { ageOf, describeStar, hash, newDeal, resignCost, valueAt, type Tier } from './players';
+import { ageOf, describeStar, hash, newDeal, resignCost, salaryTier, valueAt, type Tier } from './players';
 import { currentRoster, outlook, projectSeason, rosterFitsFor, scoutingCard, type OutlookYear, type Roster, type SeasonProjection } from './scouting';
 import { STARS, STAR_BY_ID, starValue } from './stars';
 import { depthBuyCost, depthSellValue, picksAndCap } from './prices';
-import type { GameState } from './types';
+import { agreeInPlace, budgetOverrun, chargeOverrun, currentMandate, payrollOf, syncOwner, type Overrun } from './owner';
+import type { GameState, TalksState, TeamTalks, TradeOffer } from './types';
 
 export { depthBuyCost, depthSellValue };
 
@@ -227,6 +228,8 @@ export interface Trade {
   give: string[];
   assets: number;
   depth: number;
+  /** Their overpaid contracts you absorb (salary dumps): they count against what they ask */
+  takeBack?: string[];
 }
 
 /** Role players coming back are worth this much depth per point of value they replace. */
@@ -283,6 +286,13 @@ export interface Evaluation {
   reasons: string[];
   /** What would close the gap, when there is one */
   close?: string;
+  /**
+   * What closing the gap takes, as they let on: picks & cap (or depth) between `lo`
+   * and `hi`. The range always contains the exact minimum; it is wide before any
+   * talks and narrows with each round and a warm talks meter. Adding `hi` is always
+   * a yes. `need` is the exact minimum (for simulations; the screen shows the range).
+   */
+  closeRange?: { kind: 'assets' | 'depth'; lo: number; hi: number; need: number };
   /** What one point of picks & cap, and of depth, is worth to them */
   perAsset: number;
   perDepth: number;
@@ -302,9 +312,14 @@ export function tradeProblems(s: GameState, t: Trade, ctx: Ctx = marketContext(s
     if (!onRoster(s, id)) p.push(`${STAR_BY_ID[id].name} is not on your roster.`);
     else if (win.acquired.includes(id)) p.push(`${STAR_BY_ID[id].name} arrived in this window and cannot be traded again until the next one.`);
   }
+  const takeBack = t.takeBack ?? [];
+  if (takeBack.length && t.get.length === 0) p.push('A contract comes back only as part of a deal for one of their players.');
+  for (const id of takeBack) {
+    if (t.get.includes(id) || dumpCredit(s, id, t.teamId, ctx) <= 0) p.push(`${STAR_BY_ID[id].name} is not a contract ${teamLabel(t.teamId, s.idx)} want to move.`);
+  }
   if (t.assets > s.assets) p.push(`You have ${picksAndCap(s.assets)}, not ${t.assets}.`);
   if (t.depth > s.depth) p.push(`You have ${s.depth} depth, not ${t.depth}.`);
-  if (s.costars.length - t.give.length + t.get.length > MAX_COSTARS) p.push(`The roster holds ${MAX_COSTARS} co-stars: send one back or pick fewer.`);
+  if (s.costars.length - t.give.length + t.get.length + takeBack.length > MAX_COSTARS) p.push(`The roster holds ${MAX_COSTARS} co-stars: send one back or pick fewer.`);
   if (t.teamId === s.teamId) p.push('That is your own team.');
   return p;
 }
@@ -323,31 +338,79 @@ export function evaluate(s: GameState, t: Trade, ctx: Ctx = marketContext(s)): E
   if (mode === 'rebuilding') reasons.push(`${teamLabel(t.teamId, s.idx)} are going nowhere: picks and young players count for more, veterans and role players for less.`);
   else if (mode === 'contending') reasons.push(`${teamLabel(t.teamId, s.idx)} are trying to win now: players who help this season count for more, picks for less.`);
   else reasons.push(`${teamLabel(t.teamId, s.idx)} are in the middle: they price everything at about face value.`);
-  let offered = Math.max(0, t.assets) * pref.assets + Math.max(0, t.depth) * pref.depth;
+  const base = (a: number, d: number) => Math.max(0, a) * pref.assets + Math.max(0, d) * pref.depth;
+  let offered = base(t.assets, t.depth);
+  let players = 0;
   for (const id of t.give) {
     const x = valueTo(s, id, t.teamId, ctx, needsRelief);
     offered += x.value * PLAYER_BACK;
+    players += x.value * PLAYER_BACK;
     reasons.push(...x.notes);
   }
   if (t.give.length === 0 && t.assets === 0 && t.depth > 0 && mode !== 'contending') reasons.push('Role players alone do little for them.');
   statuses.forEach((x, i) => reasons.push(`${STAR_BY_ID[t.get[i]].name}: ${x.reason}`));
-  const ask = t.get.reduce((a, id) => a + askingPrice(s, id, ctx), 0) + Math.max(0, -t.assets) + Math.max(0, -t.depth) / DEPTH_BACK;
+  const askGet = t.get.reduce((a, id) => a + askingPrice(s, id, ctx), 0);
+  // Salary dumps: taking an overpaid contract off their hands is worth a little to them (at most a quarter of the price).
+  let relief = 0;
+  for (const id of t.takeBack ?? []) {
+    const c = dumpCredit(s, id, t.teamId, ctx);
+    relief += c;
+    if (c > 0) reasons.push(`Taking ${STAR_BY_ID[id].name}'s contract (${contractOf(s, id, s.idx).tier}, ${contractYearsLeft(s, id, s.idx)} years) off their books is worth ${c} to them.`);
+  }
+  relief = Math.min(relief, askGet * 0.25);
+  const cold = isCold(s, t.teamId);
+  if (cold) reasons.push(`They went cold on you: everything costs ${Math.round((COLD_MULT - 1) * 100)}% more for the rest of the window.`);
+  const askFor = (a: number, d: number) => (askGet - relief + Math.max(0, -a) + Math.max(0, -d) / DEPTH_BACK) * (cold ? COLD_MULT : 1);
+  const ask = askFor(t.assets, t.depth);
   offered = Math.round(offered);
   const interest = ask > 0 ? offered / ask : offered > 0 ? 2 : 0;
   const accepted = interest >= 1;
   let close: string | undefined;
+  let closeRange: Evaluation['closeRange'];
   if (!accepted) {
     const gap = ask - offered;
     const freeAssets = s.assets - Math.max(0, t.assets);
     const freeDepth = s.depth - Math.max(0, t.depth);
-    const needAssets = Math.ceil(gap / pref.assets);
-    const needDepth = Math.ceil(gap / pref.depth);
-    if (needAssets <= freeAssets) close = `Add ${picksAndCap(needAssets)} to get it done.`;
-    else if (needDepth <= freeDepth) close = `Add ${needDepth} depth (role players) to get it done.`;
+    // The exact minimum, on the same arithmetic as the answer above.
+    const yes = (a: number, d: number) => {
+      const k = askFor(a, d);
+      const o = Math.round(base(a, d) + players);
+      return k > 0 ? o / k >= 1 : o > 0;
+    };
+    const minimum = (step: (n: number) => boolean, from: number) => {
+      let n = Math.max(1, from);
+      while (n > 1 && step(n - 1)) n--;
+      for (let guard = 0; guard < 400 && !step(n); guard++) n++;
+      return n;
+    };
+    const needAssets = minimum((n) => yes(t.assets + n, t.depth), Math.ceil(gap / pref.assets));
+    const needDepth = minimum((n) => yes(t.assets, t.depth + n), Math.ceil(gap / pref.depth));
+    const fuzz = (kind: 'assets' | 'depth', need: number) => {
+      const r = priceRange(s, t, need);
+      closeRange = { kind, need, ...r };
+      return r.lo === r.hi ? `${r.hi}` : `about ${r.lo}–${r.hi}`;
+    };
+    if (needAssets <= freeAssets) close = `Add ${fuzz('assets', needAssets)} picks & cap to get it done.`;
+    else if (needDepth <= freeDepth) close = `Add ${fuzz('depth', needDepth)} depth (role players) to get it done.`;
     else if (freeAssets + freeDepth > 0 && freeAssets * pref.assets + freeDepth * pref.depth >= gap) close = `Add your remaining picks & cap and some depth to get it done.`;
     else close = s.costars.length > t.give.length ? 'Only a co-star going the other way could close this gap.' : 'You do not have enough to close this gap.';
   }
-  return { valid: problems.length === 0, problems, ask: Math.round(ask), offered, interest, accepted, reasons, close, perAsset: pref.assets, perDepth: pref.depth };
+  return { valid: problems.length === 0, problems, ask: Math.round(ask), offered, interest, accepted, reasons, close, closeRange, perAsset: pref.assets, perDepth: pref.depth };
+}
+
+/**
+ * How precisely a team lets on what a deal takes: a range around the exact minimum
+ * `need`, deterministic for the save and the round of talks. Before any talks it is
+ * wide; each round, and a warm talks meter, narrows it; a cold team keeps it wide.
+ * The range always contains `need`, and its top is always enough.
+ */
+export function priceRange(s: GameState, t: Trade, need: number): { lo: number; hi: number } {
+  const tt = talksWith(s, t.teamId);
+  const frac = ((tt.cold ? 0.7 : 0.45) / (1 + tt.rounds)) * (1.3 - (0.3 * tt.mood) / 100);
+  const spread = Math.max(tt.cold ? 3 : tt.rounds ? 1 : 2, Math.ceil(need * frac));
+  const u = hash('price', s.career, windowKey(s), t.teamId, [...t.get].sort().join(','), tt.rounds);
+  const lo = Math.max(1, need - Math.round(u * spread));
+  return { lo, hi: Math.max(need, lo + spread) };
 }
 
 // ---------------------------------------------------------------------------
@@ -359,6 +422,8 @@ export interface Reaction {
   trustWhy: string[];
   patience: number;
   patienceWhy: string[];
+  /** The deal against the owner's mandate budget (its patience is included above) */
+  budget?: Overrun;
 }
 
 export const PAYROLL: Record<Tier, number> = { max: 3, 'near-max': 2, mid: 1, min: 0.5 };
@@ -411,7 +476,7 @@ export function reaction(s: GameState, t: Trade, castAfter?: number): Reaction {
   }
   trust = Math.max(-10, Math.min(10, trust));
   const before = payroll(s, s.costars.map((c) => c.id));
-  const afterIds = [...s.costars.map((c) => c.id).filter((id) => !t.give.includes(id)), ...t.get];
+  const afterIds = [...s.costars.map((c) => c.id).filter((id) => !t.give.includes(id)), ...t.get, ...(t.takeBack ?? [])];
   const after = payroll(s, afterIds);
   let patience = 0;
   const patienceWhy: string[] = [];
@@ -426,7 +491,11 @@ export function reaction(s: GameState, t: Trade, castAfter?: number): Reaction {
     patience = Math.ceil(-delta / 2);
     patienceWhy.push('Payroll relief: the owner likes the new number.');
   }
-  return { trust, trustWhy, patience, patienceWhy };
+  // The owner's mandate: payroll past its budget costs patience at the moment you add it.
+  const budget = budgetOverrun(s, payrollOf(s), payrollOf(s, afterIds, Math.max(0, Math.min(100, s.depth - t.depth))));
+  if (budget.patience) patience += budget.patience;
+  if (budget.line) patienceWhy.push(budget.line);
+  return { trust, trustWhy, patience, patienceWhy, budget };
 }
 
 // ---------------------------------------------------------------------------
@@ -445,7 +514,7 @@ export function rosterAfter(s: GameState, t: Trade): Roster {
   const moves: Record<string, string> = {};
   for (const id of t.give) moves[id] = t.teamId;
   return {
-    costars: [...s.costars.map((c) => c.id).filter((id) => !t.give.includes(id)), ...t.get],
+    costars: [...s.costars.map((c) => c.id).filter((id) => !t.give.includes(id)), ...t.get, ...(t.takeBack ?? [])],
     depth: Math.max(0, Math.min(100, s.depth - t.depth)),
     moves,
   };
@@ -461,6 +530,7 @@ function describe(s: GameState, t: Trade): string {
   if (t.get.length) back.push(names(t.get.map((id) => STAR_BY_ID[id].name)));
   if (t.assets < 0) back.push(`${picksAndCap(-t.assets)}`);
   if (t.depth < 0) back.push(`${-t.depth} depth in role players`);
+  if (t.takeBack?.length) back.push(`${names(t.takeBack.map((id) => STAR_BY_ID[id].name))}'s contract`);
   return `Traded ${names(parts) || 'nothing'} to ${team} for ${names(back) || 'nothing'}.`;
 }
 
@@ -486,16 +556,18 @@ export function applyTrade(prev: GameState, t: Trade): DealResult {
     s.costars = s.costars.filter((c) => c.id !== id);
     placeStar(s, id, t.teamId);
   }
-  for (const id of t.get) {
+  for (const id of [...t.get, ...(t.takeBack ?? [])]) {
     addCostar(s, STAR_BY_ID[id], '');
     s.news.pop();
     if (s.want === id) s.flags.push(`asked:${id}`);
   }
   s.trust = clamp(s.trust + r.trust);
   s.patience = clamp(s.patience + r.patience);
+  if (r.budget?.patience && s.owner) s.owner.overrun += -r.budget.patience;
   const line = describe(prev, t);
   s.news.push(line);
-  recordDeal(s, t.get);
+  recordDeal(s, [...t.get, ...(t.takeBack ?? [])]);
+  noteDeal(s, t);
   syncCast(s);
   return { state: s, ok: true, message: line };
 }
@@ -609,6 +681,7 @@ export function depthDeal(prev: GameState, points: number): DealResult {
   if (points > 0) {
     const cost = depthBuyCost(points, deadline);
     if (cost > s.assets) return { state: prev, ok: false, message: `That costs ${picksAndCap(cost)}; you have ${s.assets}.` };
+    chargeOverrun(s, depthOverrun(prev, points));
     s.assets = clamp(s.assets - cost);
     s.depth = clamp(s.depth + points);
     s.news.push(`Added ${points} depth in role players for ${picksAndCap(cost)}.`);
@@ -659,3 +732,490 @@ export function previewTrade(s: GameState, t: Trade, trials = 300): Preview {
 
 /** A card for every listing, convenient for the UI. */
 export { scoutingCard };
+
+// ---------------------------------------------------------------------------
+// The owner's budget on small deals
+// ---------------------------------------------------------------------------
+
+/** Buying role players against the mandate's budget (one unit of payroll per 15 depth). */
+export function depthOverrun(s: GameState, points: number): Overrun {
+  return budgetOverrun(s, payrollOf(s), payrollOf(s, undefined, Math.min(100, s.depth + Math.max(0, points))));
+}
+
+// ---------------------------------------------------------------------------
+// Salary dumps
+// ---------------------------------------------------------------------------
+
+/**
+ * What taking one of their contracts off their hands is worth to them: an overpaid
+ * player (his salary tier above what his value earns, two or more years left) on a
+ * team that is not contending. Zero when he is not a contract they want to move.
+ */
+export function dumpCredit(s: GameState, id: string, teamId: string, ctx: Ctx = marketContext(s)): number {
+  const st = STAR_BY_ID[id];
+  if (!st || onRoster(s, id) || whereIs(s, st) !== teamId || teamMode(s, teamId, ctx) === 'contending') return 0;
+  const v = starValue(st, s.idx);
+  if (v < 3 || v >= 10) return 0;
+  const deal = contractOf(s, id, s.idx);
+  if (deal.rookie || contractYearsLeft(s, id, s.idx) < 2) return 0;
+  const over = PAYROLL[deal.tier] - PAYROLL[salaryTier(v)];
+  return over >= 1 ? Math.min(4, 2 * over) : 0;
+}
+
+/** Their contracts they would like to move, most relief first. */
+export function dumpCandidates(s: GameState, teamId: string, ctx: Ctx = marketContext(s)): string[] {
+  return STARS.filter((st) => dumpCredit(s, st.id, teamId, ctx) > 0)
+    .sort((a, b) => dumpCredit(s, b.id, teamId, ctx) - dumpCredit(s, a.id, teamId, ctx) || a.id.localeCompare(b.id))
+    .map((st) => st.id);
+}
+
+// ---------------------------------------------------------------------------
+// Talks: counter-offers, the talks meter, cold teams
+// ---------------------------------------------------------------------------
+
+/** Proposals a team will hear from you per window before it stops countering. */
+export const MAX_ROUNDS = 3;
+/** An offer worth at least this share of their ask gets a counter; below it is a lowball. */
+export const COUNTER_BAND = 0.75;
+/** A cold team asks this much more for the rest of the window. */
+export const COLD_MULT = 1.15;
+export const MOOD = { counter: 25, lowball: 40, walk: 15, cold: 20 };
+
+export function emptyTalks(): TalksState {
+  return { key: '', teamId: '', teams: {}, offers: [], log: [] };
+}
+
+const freshTeam = (): TeamTalks => ({ rounds: 0, mood: 100, lowballs: 0, walks: 0, countered: 0, deals: 0, cold: false, counter: null, targets: [] });
+
+/** This window's talks, if they are current. */
+export function currentTalks(s: GameState): TalksState | null {
+  return s.talks && s.talks.key === windowKey(s) && s.talks.teamId === s.teamId && (s.phase === 'offseason' || s.phase === 'midseason') ? s.talks : null;
+}
+
+export function talksWith(s: GameState, teamId: string): TeamTalks {
+  return currentTalks(s)?.teams[teamId] ?? freshTeam();
+}
+
+export function isCold(s: GameState, teamId: string): boolean {
+  return talksWith(s, teamId).cold;
+}
+
+/** The draft state's talks with a team, created if needed (mutates). */
+function teamTalks(s: GameState, teamId: string): TeamTalks {
+  syncTalks(s);
+  return (s.talks.teams[teamId] ??= freshTeam());
+}
+
+function coolDown(s: GameState, teamId: string, tt: TeamTalks): void {
+  if (tt.cold) return;
+  if (tt.mood <= MOOD.cold || tt.lowballs >= 2 || tt.walks >= 2) {
+    tt.cold = true;
+    tt.counter = null;
+    s.talks.log.push(`${teamLabel(teamId, s.idx)} went cold on you: their asks are ${Math.round((COLD_MULT - 1) * 100)}% higher for the rest of the window.`);
+  }
+}
+
+function toOffer(s: GameState, t: Trade, pitch: string, tag: string): TradeOffer {
+  return { id: `${windowKey(s)}:${t.teamId}:${tag}`, teamId: t.teamId, get: [...t.get], give: [...t.give], assets: t.assets, depth: t.depth, takeBack: t.takeBack?.length ? [...t.takeBack] : undefined, pitch, status: 'open' };
+}
+
+export function offerTrade(o: TradeOffer): Trade {
+  return { teamId: o.teamId, get: [...o.get], give: [...o.give], assets: o.assets, depth: o.depth, takeBack: o.takeBack ? [...o.takeBack] : undefined };
+}
+
+export function sameTrade(a: Trade, b: Trade): boolean {
+  const k = (x: string[] = []) => [...x].sort().join(',');
+  return a.teamId === b.teamId && k(a.get) === k(b.get) && k(a.give) === k(b.give) && a.assets === b.assets && a.depth === b.depth && k(a.takeBack) === k(b.takeBack);
+}
+
+/** One line for a package: "Kyrie Irving and 6 picks & cap for Kevin Love". */
+export function tradeLine(_s: GameState, t: Trade): string {
+  const out = [...t.give.map((id) => STAR_BY_ID[id].name), t.assets > 0 ? picksAndCap(t.assets) : '', t.depth > 0 ? `${t.depth} depth` : ''].filter(Boolean);
+  const inn = [...t.get.map((id) => STAR_BY_ID[id].name), t.assets < 0 ? picksAndCap(-t.assets) : '', t.depth < 0 ? `${-t.depth} depth` : '', ...(t.takeBack ?? []).map((id) => `${STAR_BY_ID[id].name}'s contract`)].filter(Boolean);
+  return `${names(out) || 'nothing'} for ${names(inn) || 'cap space'}`;
+}
+
+const TIER_WORD: Record<Tier, string> = { max: 'max', 'near-max': 'near-max', mid: 'mid-level', min: 'minimum' };
+
+/**
+ * Their counter to an offer that is close (worth at least COUNTER_BAND of their ask),
+ * built from what they want: a rebuilding team asks for young players and picks, a
+ * contender for help now (role players), a team that needs relief asks you to take a
+ * contract back. Every counter is one they accept exactly as stated. Pure.
+ */
+export function counterOffer(s: GameState, t: Trade, ctx: Ctx = marketContext(s)): TradeOffer | null {
+  const ev = evaluate(s, t, ctx);
+  if (!ev.valid || ev.accepted) return null;
+  const mode = teamMode(s, t.teamId, ctx);
+  const label = `${teamLabel(t.teamId, s.idx)}'s front office`;
+  const ok = (x: Trade) => {
+    const e = evaluate(s, x, ctx);
+    return e.valid && e.accepted;
+  };
+  const gap = ev.ask - ev.offered;
+  const acquired = windowStatus(s).acquired;
+  const tries: Record<string, () => TradeOffer | null> = {
+    assets: () => {
+      const need = ev.closeRange?.kind === 'assets' ? ev.closeRange.need : Math.max(1, Math.ceil(gap / ev.perAsset) - 1);
+      for (let bump = 0; bump < 4; bump++) {
+        const x = { ...t, assets: t.assets + need + bump };
+        if (x.assets > s.assets) return null;
+        if (ok(x)) return toOffer(s, x, `${label}: add ${picksAndCap(x.assets - t.assets)} and it is done.`, 'c-assets');
+      }
+      return null;
+    },
+    depth: () => {
+      const need = Math.max(1, Math.ceil(gap / ev.perDepth) - 1);
+      for (let bump = 0; bump < 4; bump++) {
+        const x = { ...t, depth: t.depth + need + bump };
+        if (x.depth > s.depth) return null;
+        if (ok(x)) return toOffer(s, x, `${label}: ${mode === 'contending' ? 'they are trying to win now, so ' : ''}add ${x.depth - t.depth} depth in role players.`, 'c-depth');
+      }
+      return null;
+    },
+    swap: () => {
+      const spare = s.costars.map((c) => c.id).filter((id) => !t.give.includes(id) && !acquired.includes(id));
+      const worth = (id: string) => valueTo(s, id, t.teamId, ctx).value;
+      const byValue = (ids: string[]) => [...ids].sort((a, b) => worth(b) - worth(a));
+      if (t.give.length) {
+        // "We want X instead of Y": a co-star they value more than the one you offered.
+        const y = byValue(t.give)[t.give.length - 1];
+        for (const x of byValue(spare)) {
+          if (worth(x) <= worth(y)) break;
+          const offer = { ...t, give: [...t.give.filter((g) => g !== y), x] };
+          if (ok(offer)) return toOffer(s, offer, `${label}: they want ${STAR_BY_ID[x].name} instead of ${STAR_BY_ID[y].name}.`, 'c-swap');
+        }
+        return null;
+      }
+      // "We would rather have X than your picks": a young co-star, and as few picks as they still need.
+      if (mode !== 'rebuilding') return null;
+      for (const x of byValue(spare.filter((id) => ageOf(STAR_BY_ID[id], s.idx) <= 25))) {
+        const base = { ...t, give: [x] };
+        if (!ok(base)) continue;
+        let assets = t.assets;
+        while (assets > 0 && ok({ ...base, assets: assets - 1 })) assets--;
+        return toOffer(s, { ...base, assets }, `${label}: they would rather have ${STAR_BY_ID[x].name} than your picks.`, 'c-young');
+      }
+      return null;
+    },
+    takeBack: () => {
+      if (s.costars.length - t.give.length + t.get.length + (t.takeBack?.length ?? 0) >= MAX_COSTARS) return null;
+      for (const z of dumpCandidates(s, t.teamId, ctx)) {
+        if (t.get.includes(z) || t.takeBack?.includes(z)) continue;
+        const x = { ...t, takeBack: [...(t.takeBack ?? []), z] };
+        if (ok(x)) {
+          const d = contractOf(s, z, s.idx);
+          return toOffer(s, x, `${label}: they would do it if you take back ${STAR_BY_ID[z].name}'s contract (${TIER_WORD[d.tier]}, ${contractYearsLeft(s, z, s.idx)} years).`, 'c-takeback');
+        }
+      }
+      return null;
+    },
+  };
+  // Each team leads with the shape it wants: young players (rebuilding), help now (contending), relief (in the middle), then picks.
+  const order = mode === 'rebuilding' ? ['swap', 'assets', 'takeBack', 'depth'] : mode === 'contending' ? ['depth', 'swap', 'assets'] : ['takeBack', 'assets', 'depth', 'swap'];
+  for (const k of order) {
+    const c = tries[k]();
+    if (c) return c;
+  }
+  return null;
+}
+
+export interface ProposeResult {
+  state: GameState;
+  answer: 'yes' | 'counter' | 'no' | 'closed' | 'invalid';
+  counter: TradeOffer | null;
+  message: string;
+}
+
+/**
+ * Send an offer they would not take as it stands. Close offers get a counter (their
+ * talks meter drops a little); lowballs get a no (it drops a lot). Three proposals
+ * per team per window; two lowballs, two walk-outs or an empty meter make them cold.
+ * No dice: the answer depends only on the offer and the league.
+ */
+export function proposeTrade(prev: GameState, t: Trade): ProposeResult {
+  const ctx = marketContext(prev);
+  const ev = evaluate(prev, t, ctx);
+  const team = teamLabel(t.teamId, prev.idx);
+  if (!ev.valid) return { state: prev, answer: 'invalid', counter: null, message: ev.problems[0] };
+  if (ev.accepted) return { state: prev, answer: 'yes', counter: null, message: `${team} would take it as it stands: review the deal.` };
+  if (talksWith(prev, t.teamId).rounds >= MAX_ROUNDS) return { state: prev, answer: 'closed', counter: null, message: `${team} have heard ${MAX_ROUNDS} proposals from you this window and are done countering. An offer at their price still works.` };
+  const s = structuredClone(prev);
+  const tt = teamTalks(s, t.teamId);
+  tt.rounds += 1;
+  for (const id of t.get) if (!tt.targets.includes(id)) tt.targets.push(id);
+  const close = ev.interest >= COUNTER_BAND;
+  tt.mood = Math.max(0, tt.mood - (close ? MOOD.counter : MOOD.lowball));
+  if (!close) tt.lowballs += 1;
+  coolDown(s, t.teamId, tt);
+  const counter = close ? counterOffer(s, t, marketContext(s)) : null;
+  if (counter) {
+    tt.counter = counter;
+    tt.countered += 1;
+    s.talks.log.push(`You offered ${team} ${tradeLine(prev, t)}. They countered: ${tradeLine(prev, offerTrade(counter))}.`);
+    return { state: s, answer: 'counter', counter, message: counter.pitch };
+  }
+  tt.counter = null;
+  s.talks.log.push(`You offered ${team} ${tradeLine(prev, t)}. They said no${close ? '' : ': a lowball'}.`);
+  return { state: s, answer: 'no', counter: null, message: `${team} say no: your package is worth ${ev.offered} to them and they want ${ev.ask}.${close ? '' : ' That reads as a lowball.'} ${ev.close ?? ''}`.trim() };
+}
+
+/** Walk away from their counter: their talks meter drops; walking out twice makes them cold. */
+export function walkAway(prev: GameState, teamId: string): GameState {
+  if (!talksWith(prev, teamId).counter) return prev;
+  const s = structuredClone(prev);
+  const tt = teamTalks(s, teamId);
+  tt.counter = null;
+  tt.walks += 1;
+  tt.mood = Math.max(0, tt.mood - MOOD.walk);
+  s.talks.log.push(`You walked away from ${teamLabel(teamId, s.idx)}'s counter.`);
+  coolDown(s, teamId, tt);
+  return s;
+}
+
+/** A completed deal, in the window's log (mutates). */
+function noteDeal(s: GameState, t: Trade): void {
+  syncTalks(s);
+  const tt = teamTalks(s, t.teamId);
+  const took = !!tt.counter && sameTrade(offerTrade(tt.counter), t);
+  tt.deals += 1;
+  tt.counter = null;
+  const offer = s.talks.offers.find((o) => o.status === 'open' && sameTrade(offerTrade(o), t));
+  if (offer) offer.status = 'accepted';
+  s.talks.log.push(`${took ? 'Took their counter: ' : offer ? 'Accepted their offer: ' : 'Agreed: '}${tradeLine(s, t)} with ${teamLabel(t.teamId, s.idx)}.`);
+}
+
+// ---------------------------------------------------------------------------
+// Rival bidders and the deadline
+// ---------------------------------------------------------------------------
+
+export interface RivalBid {
+  /** The other bidder */
+  teamId: string;
+  /** Their offer, in picks & cap */
+  bid: number;
+  /** The range you are told (it narrows the more you talk to his team) */
+  lo: number;
+  hi: number;
+  /** Chance he is gone by the deadline if you are in talks for him and do not close this summer */
+  risk: number;
+}
+
+/** For a player on the block: another team's bid, as a range, and the risk of waiting. Deterministic from the save. */
+export function rivalBid(s: GameState, id: string, ctx: Ctx = marketContext(s)): RivalBid | null {
+  const st = STAR_BY_ID[id];
+  const home = whereIs(s, st);
+  if (!home || !TEAMS[home] || home === s.teamId || onRoster(s, id) || marketStatus(s, id, ctx).status !== 'block') return null;
+  const ask = askingPrice(s, id, ctx);
+  const x = hash('rivalbid', s.career, s.idx, id);
+  const bid = Math.max(1, Math.round(ask * (0.75 + 0.23 * x)));
+  const width = 0.3 / (1 + talksWith(s, home).rounds);
+  const teamId = Object.keys(TEAMS)
+    .filter((t) => t !== home && t !== s.teamId && teamMode(s, t, ctx) !== 'rebuilding')
+    .sort((a, b) => hash('rivalteam', s.career, s.idx, id, a) - hash('rivalteam', s.career, s.idx, id, b))[0];
+  if (!teamId) return null;
+  const risk = windowName(s) === 'summer' ? Math.round(Math.max(0.1, Math.min(0.5, 0.1 + 1.7 * (bid / ask - 0.75))) * 100) / 100 : 0;
+  return { teamId, bid, lo: Math.max(1, Math.round(bid * (1 - width))), hi: Math.round(bid * (1 + width)), risk };
+}
+
+// ---------------------------------------------------------------------------
+// Offers on your desk
+// ---------------------------------------------------------------------------
+
+/** Most offers other teams bring you in a window. */
+export const MAX_INCOMING = 3;
+/** Their offers are fair by their own model: interest between 1 and this (insults, rarely, up to INSULT_MAX). */
+export const FAIR_MAX = 1.3;
+export const INSULT_MAX = 1.7;
+
+/**
+ * This window's offers from other teams: 0 to 3, for your co-stars (a player back or
+ * picks), your role players (contenders, for picks) or your picks (a rebuilding team
+ * selling a veteran). Built from their needs and your surplus, priced so they would
+ * accept it (never a free lunch) and only rarely an insult. Deterministic from the save.
+ */
+export function buildIncoming(s: GameState): TradeOffer[] {
+  if (s.phase !== 'offseason' && s.phase !== 'midseason') return [];
+  const key = windowKey(s);
+  const h = (...k: (string | number)[]) => hash('incoming', s.career, key, s.teamId, ...k);
+  const n = Math.floor(h('n') * (MAX_INCOMING + 1));
+  if (n === 0) return [];
+  const ctx = marketContext(s);
+  const deadline = windowName(s) === 'deadline';
+  const teams = Object.keys(TEAMS).filter((t) => t !== s.teamId);
+  const cands: { o: TradeOffer; k: number; kind: string }[] = [];
+  const check = (t: Trade, insult: boolean) => {
+    const e = evaluate(s, t, ctx);
+    return e.valid && e.accepted && e.interest <= (insult ? INSULT_MAX : FAIR_MAX);
+  };
+  // 1. Bids for your co-stars: a player back (contenders and middle teams) or picks.
+  for (const c of s.costars) {
+    const id = c.id;
+    const bidders = teams
+      .map((t) => ({ t, v: valueTo(s, id, t, ctx, teamMode(s, t, ctx) === 'rebuilding').value }))
+      .sort((a, b) => b.v - a.v || h('bidder', id, a.t) - h('bidder', id, b.t))
+      .slice(0, 2);
+    for (const { t, v } of bidders) {
+      const mode = teamMode(s, t, ctx);
+      const insult = h('insult', id, t) < 0.12;
+      const f = insult ? 0.62 : 0.8 + 0.15 * h('f', id, t);
+      const cap = v * PLAYER_BACK;
+      const label = teamLabel(t, s.idx);
+      const who = STAR_BY_ID[id].name;
+      let made: Trade | null = null;
+      let pitch = '';
+      if (mode !== 'rebuilding') {
+        const back = STARS.filter((x) => !onRoster(s, x.id) && whereIs(s, x) === t && starValue(x, s.idx) >= MARKET_MIN && marketStatus(s, x.id, ctx).status !== 'untouchable')
+          .map((x) => ({ x, price: askingPrice(s, x.id, ctx) }))
+          .filter((o) => o.price <= cap * f && o.price >= cap * 0.4)
+          .sort((a, b) => b.price - a.price)[0];
+        if (back) {
+          const rest = Math.floor(cap * f - back.price);
+          made = { teamId: t, get: [back.x.id], give: [id], assets: rest >= 3 ? -rest : 0, depth: 0 };
+          pitch = `${label} want ${who} and offer ${back.x.name}${rest >= 3 ? ` and ${picksAndCap(rest)}` : ''}.`;
+        }
+      }
+      if (!made) {
+        const pay = Math.floor(cap * f);
+        if (pay < 4) continue;
+        made = { teamId: t, get: [], give: [id], assets: -pay, depth: 0 };
+        pitch = mode === 'rebuilding' ? `${label} are rebuilding and offer ${picksAndCap(pay)} for ${who}.` : `${label} offer ${picksAndCap(pay)} for ${who}.`;
+      }
+      // Trim what comes back until they would say yes (it always starts close).
+      for (let g = 0; g < 40 && !check(made, insult) && made.assets < 0; g++) made.assets += 1;
+      if (check(made, insult)) cands.push({ o: toOffer(s, made, pitch + (insult ? ' A low opening bid.' : ''), `in-${id}`), k: h('order', 'star', id, t), kind: 'star' });
+    }
+  }
+  // 2. A contender wants your role players for picks (more often at the deadline).
+  if (s.depth >= 30 && (deadline || h('depthroll') < 0.5)) {
+    const t = teams.filter((x) => teamMode(s, x, ctx) === 'contending').sort((a, b) => h('depthteam', a) - h('depthteam', b))[0];
+    if (t) {
+      const pts = 6 + Math.floor(h('depthpts') * 5);
+      const pay = Math.floor(pts * PREFS.contending.depth * (0.8 + 0.15 * h('depthf')));
+      const made: Trade = { teamId: t, get: [], give: [], assets: -pay, depth: pts };
+      if (pay >= 3 && check(made, false)) cands.push({ o: toOffer(s, made, `${teamLabel(t, s.idx)} are contending and want ${pts} depth in role players for ${picksAndCap(pay)}.`, 'in-depth'), k: h('order', 'depth'), kind: 'depth' });
+    }
+  }
+  // 3. A team going nowhere sells you a veteran for picks.
+  if (s.costars.length < MAX_COSTARS) {
+    const sale = market(s)
+      .filter((l) => l.status === 'block' && l.mode === 'rebuilding' && l.value >= 8 && l.age >= 28)
+      .sort((a, b) => h('sale', a.id) - h('sale', b.id))[0];
+    if (sale) {
+      const price = Math.ceil(sale.price * (1 + 0.08 * h('saleprice')));
+      const made: Trade = { teamId: sale.teamId, get: [sale.id], give: [], assets: price, depth: 0 };
+      if (price <= s.assets && check(made, false)) cands.push({ o: toOffer(s, made, `${teamLabel(sale.teamId, s.idx)} are going nowhere and will send you ${STAR_BY_ID[sale.id].name} for ${picksAndCap(price)}.`, `in-sale-${sale.id}`), k: h('order', 'sale', sale.id), kind: 'sale' });
+    }
+  }
+  // Up to n offers, one per team, spreading the kinds.
+  const out: TradeOffer[] = [];
+  const kinds: Record<string, number> = {};
+  for (const c of cands.sort((a, b) => a.k - b.k)) {
+    if (out.length >= n) break;
+    if (out.some((o) => o.teamId === c.o.teamId) || (kinds[c.kind] ?? 0) >= 2) continue;
+    kinds[c.kind] = (kinds[c.kind] ?? 0) + 1;
+    out.push(c.o);
+  }
+  return out;
+}
+
+export type OfferState = 'open' | 'waiting' | 'withdrawn' | 'accepted' | 'declined';
+
+/** Where an offer on your desk stands right now. */
+export function offerState(s: GameState, o: TradeOffer): { state: OfferState; reason?: string } {
+  if (o.status === 'accepted' || o.status === 'declined') return { state: o.status };
+  const win = windowStatus(s);
+  if (!win.open) return { state: 'waiting', reason: win.reason };
+  const e = evaluate(s, offerTrade(o));
+  if (!e.valid) return { state: 'withdrawn', reason: e.problems[0] };
+  if (!e.accepted) return { state: 'withdrawn', reason: 'Things have changed: they no longer want this deal.' };
+  return { state: 'open' };
+}
+
+/** Offers on your desk this window. */
+export function deskOffers(s: GameState): TradeOffer[] {
+  return currentTalks(s)?.offers ?? [];
+}
+
+export function declineOffer(prev: GameState, id: string): GameState {
+  const o = deskOffers(prev).find((x) => x.id === id);
+  if (!o || o.status !== 'open') return prev;
+  const s = structuredClone(prev);
+  const x = s.talks.offers.find((y) => y.id === id)!;
+  x.status = 'declined';
+  s.talks.log.push(`Declined ${teamLabel(x.teamId, s.idx)}'s offer (${tradeLine(s, offerTrade(x))}).`);
+  return s;
+}
+
+/** Accept an offer on your desk: the same deal as any other, with the same checks. */
+export function acceptOffer(prev: GameState, id: string): DealResult {
+  const o = deskOffers(prev).find((x) => x.id === id);
+  if (!o || o.status !== 'open') return { state: prev, ok: false, message: 'That offer is no longer on the table.' };
+  return applyTrade(prev, offerTrade(o));
+}
+
+// ---------------------------------------------------------------------------
+// Opening and closing a window
+// ---------------------------------------------------------------------------
+
+/** A new window (or a new team): fresh talks and this window's offers (mutates a draft). */
+export function syncTalks(s: GameState): void {
+  if (s.phase !== 'offseason' && s.phase !== 'midseason') return;
+  if (s.talks && s.talks.key === windowKey(s) && s.talks.teamId === s.teamId) return;
+  s.talks = { key: windowKey(s), teamId: s.teamId, teams: {}, offers: [], log: [] };
+  s.talks.offers = buildIncoming(s);
+}
+
+/** Keep the owner's mandate and the trade talks in step with the season and team (mutates). */
+export function syncOffice(s: GameState): void {
+  syncOwner(s);
+  syncTalks(s);
+}
+
+/**
+ * The window closes (mutates): players you were in talks for may be gone to a rival
+ * bidder by the deadline (summer only, from the save seed, at the risk shown), and
+ * the window's talks go into the season's moves. In the summer, terms not yet agreed
+ * with the owner stand as offered.
+ */
+export function closeOffice(s: GameState): void {
+  const tk = currentTalks(s);
+  const summer = windowName(s) === 'summer';
+  if (tk) {
+    if (summer) {
+      const ctx = marketContext(s);
+      for (const [teamId, tt] of Object.entries(tk.teams)) {
+        for (const id of tt.targets) {
+          const rb = rivalBid(s, id, ctx);
+          if (!rb || whereIs(s, STAR_BY_ID[id]) !== teamId) continue;
+          if (hash('rivallost', s.career, s.idx, id) < rb.risk) {
+            placeStar(s, id, rb.teamId);
+            const line = `${STAR_BY_ID[id].name} went to ${teamLabel(rb.teamId, s.idx)} for about ${picksAndCap(rb.bid)} before you closed (${Math.round(rb.risk * 100)}% risk).`;
+            tk.log.push(line);
+            s.news.push(line);
+          }
+        }
+      }
+    }
+    const teams = Object.entries(tk.teams);
+    const talked = teams.filter(([, t]) => t.rounds > 0).length;
+    const proposals = teams.reduce((a, [, t]) => a + t.rounds, 0);
+    const counters = teams.reduce((a, [, t]) => a + t.countered, 0);
+    const walked = teams.filter(([, t]) => t.walks > 0).map(([id]) => teamLabel(id, s.idx));
+    const cold = teams.filter(([, t]) => t.cold).map(([id]) => teamLabel(id, s.idx));
+    const took = tk.log.filter((l) => l.startsWith('Took their counter')).length;
+    const accepted = tk.offers.filter((o) => o.status === 'accepted').length;
+    const declined = tk.offers.filter((o) => o.status === 'declined').length;
+    const parts: string[] = [];
+    if (proposals) parts.push(`${proposals} ${proposals === 1 ? 'proposal' : 'proposals'} to ${talked} ${talked === 1 ? 'team' : 'teams'}, ${counters} ${counters === 1 ? 'counter' : 'counters'}${took ? ` (${took} taken)` : ''}`);
+    if (walked.length) parts.push(`walked away from ${names(walked)}`);
+    if (cold.length) parts.push(`${names(cold)} went cold`);
+    if (tk.offers.length) parts.push(`${tk.offers.length} ${tk.offers.length === 1 ? 'offer' : 'offers'} on your desk (${accepted} accepted, ${declined} declined)`);
+    if (parts.length) s.news.push(`${summer ? 'Summer' : 'Deadline'} talks: ${parts.join('; ')}.`);
+  }
+  if (summer && s.phase === 'offseason') {
+    syncOwner(s);
+    const m = currentMandate(s);
+    if (m && !m.agreed) agreeInPlace(s);
+  }
+}

@@ -16,6 +16,7 @@ import {
   faStatus,
   freeAgents,
   ownFreeAgents,
+  roleOverrun,
   roleProblems,
   rolePlayers,
   signRolePlayer,
@@ -227,6 +228,7 @@ function Home({ game, open, apply }: { game: GameState; open: (id: string) => vo
         <ul className="offers">
           {roles.map((p) => {
             const problems = roleProblems(game, p);
+            const over = p.signed ? null : roleOverrun(game, p);
             return (
               <li key={p.id}>
                 <span className="who">
@@ -235,11 +237,12 @@ function Home({ game, open, apply }: { game: GameState; open: (id: string) => vo
                     Age {p.age} · {p.kind === 'mle' ? 'mid-level exception' : 'minimum'} · grades: shooting {p.desc.profile.shooting}, defence {p.desc.profile.defence}
                   </small>
                   {!p.signed && problems.length > 0 && st.open && <small>{problems[0]}</small>}
+                  {over && over.patience < 0 && <small className="budget-line over">{over.line}</small>}
                 </span>
                 <span className="get">
                   <span>+{p.value} depth</span>
                   <button className="small" disabled={p.signed || problems.length > 0} onClick={() => apply(signRolePlayer(game, p.id))}>
-                    {p.signed ? 'Signed' : `Sign (${p.ask})`}
+                    {p.signed ? 'Signed' : `Sign (${p.ask})${over && over.patience < 0 ? ` · −${-over.patience} patience` : ''}`}
                   </button>
                 </span>
               </li>
@@ -478,6 +481,11 @@ function OfferBuilder({ game, offer, setOffer, back, apply }: { game: GameState;
             </tr>
           </tbody>
         </table>
+        {c.budget && c.budget.budget > 0 && (
+          <p className={`budget-line${c.budget.patience < 0 ? ' over' : ''}`}>
+            <b>The mandate's budget:</b> payroll {c.budget.before} → {c.budget.after} units against a ceiling of {c.budget.budget}. {c.budget.line ?? 'Within the budget: no cost.'}
+          </p>
+        )}
         <ul className="reasons">
           {[...c.trustWhy, ...c.patienceWhy].map((x) => (
             <li key={x}>{x}</li>

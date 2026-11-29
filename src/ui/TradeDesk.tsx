@@ -6,8 +6,19 @@ import { TIER_LABEL } from '../game/players';
 import { currentRoster, projectSeason, scoutingCard, teamNeeds, type ScoutingCard } from '../game/scouting';
 import { STAR_BY_ID, starValue } from '../game/stars';
 import {
+  MAX_ROUNDS,
   MAX_TRADES,
   MODE_LABEL,
+  currentTalks,
+  declineOffer,
+  deskOffers,
+  offerState,
+  offerTrade,
+  proposeTrade,
+  rivalBid,
+  talksWith,
+  tradeLine,
+  walkAway,
   STATUS_LABEL,
   applyTrade,
   depthBuyCost,
@@ -25,7 +36,7 @@ import {
   type Status,
   type Trade,
 } from '../game/trades';
-import type { GameState } from '../game/types';
+import type { GameState, TradeOffer } from '../game/types';
 
 type View = { kind: 'home' } | { kind: 'market' } | { kind: 'card'; id: string; from: 'home' | 'market' } | { kind: 'offer'; trade: Trade } | { kind: 'sell'; id: string } | { kind: 'confirm'; trade: Trade; back: View };
 
@@ -80,7 +91,9 @@ export function TradeDesk({ game, onChange, focus }: Props) {
         )}
       </div>
 
+      {view.kind === 'home' && <DeskOffers game={game} go={go} onChange={(s, m) => (s === game ? setFlash(m) : done(s, m))} />}
       {view.kind === 'home' && <Overview game={game} go={go} onChange={(s, m) => (s === game ? setFlash(m) : done(s, m))} />}
+      {view.kind === 'home' && <TalksLog game={game} />}
       {view.kind === 'market' && <Market game={game} open={(id) => go({ kind: 'card', id, from: 'market' })} />}
       {view.kind === 'card' && (
         <Card
@@ -94,7 +107,19 @@ export function TradeDesk({ game, onChange, focus }: Props) {
           sell={() => go({ kind: 'sell', id: view.id })}
         />
       )}
-      {view.kind === 'offer' && <Offer game={game} trade={view.trade} setTrade={(t) => setView({ kind: 'offer', trade: t })} review={(t) => go({ kind: 'confirm', trade: t, back: { kind: 'offer', trade: t } })} cancel={() => go({ kind: 'market' })} />}
+      {view.kind === 'offer' && (
+        <Offer
+          game={game}
+          trade={view.trade}
+          setTrade={(t) => setView({ kind: 'offer', trade: t })}
+          review={(t) => go({ kind: 'confirm', trade: t, back: { kind: 'offer', trade: t } })}
+          cancel={() => go({ kind: 'market' })}
+          talk={(next, message) => {
+            onChange(next);
+            setFlash(message);
+          }}
+        />
+      )}
       {view.kind === 'sell' && <Sell game={game} id={view.id} pick={(id) => setView({ kind: 'sell', id })} review={(t) => go({ kind: 'confirm', trade: t, back: { kind: 'sell', id: view.id } })} />}
       {view.kind === 'confirm' && (
         <Confirm
@@ -358,6 +383,7 @@ function StatusChip({ status }: { status: Status }) {
 function Card({ game, id, back, offer, sell }: { game: GameState; id: string; back: () => void; offer: (teamId: string) => void; sell: () => void }) {
   const c: ScoutingCard = useMemo(() => scoutingCard(game, id), [game, id]);
   const listing = market(game).find((l) => l.id === id);
+  const rb = listing?.status === 'block' ? rivalBid(game, id) : null;
   const win = windowStatus(game);
   const m = c.metrics;
   const maxProj = Math.max(1, ...c.projection.map((y) => y.high));
@@ -375,6 +401,12 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
         {listing && (
           <p className="status-line">
             <StatusChip status={listing.status} /> <span>{listing.reason}</span>
+          </p>
+        )}
+        {rb && (
+          <p className="rival">
+            Another team has offered about {rb.lo === rb.hi ? rb.bid : `${rb.lo}–${rb.hi}`} picks & cap{rb.lo !== rb.hi ? ' (the range narrows the more you talk to his team)' : ''}.
+            {rb.risk > 0 ? ` If you open talks for him and do not close this summer, there is a ${pct(rb.risk)} chance he is gone by the deadline.` : ''}
           </p>
         )}
       </header>
@@ -509,16 +541,20 @@ export function Bar({ value, max, bad }: { value: number; max: number; bad?: boo
 // Offer builder
 // ---------------------------------------------------------------------------
 
-function Offer({ game, trade, setTrade, review, cancel }: { game: GameState; trade: Trade; setTrade: (t: Trade) => void; review: (t: Trade) => void; cancel: () => void }) {
+function Offer({ game, trade, setTrade, review, cancel, talk }: { game: GameState; trade: Trade; setTrade: (t: Trade) => void; review: (t: Trade) => void; cancel: () => void; talk: (next: GameState, message: string) => void }) {
   const ev = evaluate(game, trade);
+  const tt = talksWith(game, trade.teamId);
+  const receiving = trade.give.length > 0 || trade.assets < 0 || trade.depth < 0;
   const all = useMemo(() => market(game), [game]);
   const mates = all.filter((l) => l.teamId === trade.teamId && l.status !== 'untouchable');
   const acquired = windowStatus(game).acquired;
   const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
   const fill = Math.min(1.5, ev.interest) / 1.5;
-  const gap = ev.ask - ev.offered;
-  const addAssets = Math.ceil(gap / ev.perAsset);
-  const canAdd = !ev.accepted && trade.assets + addAssets <= game.assets;
+  // The one-tap fix adds the top of the range they let on (always a yes); talking narrows the range.
+  const range = ev.closeRange;
+  const addAssets = range?.kind === 'assets' ? range.hi : 0;
+  const addDepth = range?.kind === 'depth' ? range.hi : 0;
+  const canAdd = !ev.accepted && ev.valid && ((addAssets > 0 && trade.assets + addAssets <= game.assets) || (addDepth > 0 && trade.depth + addDepth <= game.depth));
 
   return (
     <div className="card offer">
@@ -538,17 +574,17 @@ function Offer({ game, trade, setTrade, review, cancel }: { game: GameState; tra
         <legend>You send</legend>
         <label className="slider">
           <span>
-            Picks & cap <b className="num">{trade.assets}</b>
+            Picks & cap <b className="num">{Math.max(0, trade.assets)}</b>
             <small>of {game.assets}</small>
           </span>
-          <input type="range" min={0} max={game.assets} value={trade.assets} onChange={(e) => setTrade({ ...trade, assets: Number(e.target.value) })} />
+          <input type="range" min={0} max={game.assets} value={Math.max(0, trade.assets)} onChange={(e) => setTrade({ ...trade, assets: Number(e.target.value) })} />
         </label>
         <label className="slider">
           <span>
-            Depth <b className="num">{trade.depth}</b>
+            Depth <b className="num">{Math.max(0, trade.depth)}</b>
             <small>of {game.depth}</small>
           </span>
-          <input type="range" min={0} max={game.depth} value={trade.depth} onChange={(e) => setTrade({ ...trade, depth: Number(e.target.value) })} />
+          <input type="range" min={0} max={game.depth} value={Math.max(0, trade.depth)} onChange={(e) => setTrade({ ...trade, depth: Number(e.target.value) })} />
         </label>
         {game.costars.map((c) => {
           const frozen = acquired.includes(c.id);
@@ -563,6 +599,41 @@ function Offer({ game, trade, setTrade, review, cancel }: { game: GameState; tra
         })}
       </fieldset>
 
+      {(trade.takeBack?.length ?? 0) > 0 && (
+        <fieldset>
+          <legend>Contracts you take back</legend>
+          {trade.takeBack!.map((id) => (
+            <label key={id} className="check">
+              <input type="checkbox" checked onChange={() => setTrade({ ...trade, takeBack: trade.takeBack!.filter((x) => x !== id) })} />
+              <span>
+                {name(id)} <small>their salary dump: joins your roster and your payroll</small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {receiving && (
+        <fieldset>
+          <legend>They send back</legend>
+          <label className="slider">
+            <span>
+              Picks & cap <b className="num">{Math.max(0, -trade.assets)}</b>
+              <small>from them</small>
+            </span>
+            <input type="range" min={0} max={40} value={Math.max(0, -trade.assets)} onChange={(e) => setTrade({ ...trade, assets: -Number(e.target.value) })} />
+          </label>
+          <label className="slider">
+            <span>
+              Depth <b className="num">{Math.max(0, -trade.depth)}</b>
+              <small>role players from them</small>
+            </span>
+            <input type="range" min={0} max={20} value={Math.max(0, -trade.depth)} onChange={(e) => setTrade({ ...trade, depth: -Number(e.target.value) })} />
+          </label>
+        </fieldset>
+      )}
+
+      <TalksMeter game={game} teamId={trade.teamId} />
+
       <div className="interest">
         <div className="interest-head">
           <span>Their interest</span>
@@ -573,7 +644,9 @@ function Offer({ game, trade, setTrade, review, cancel }: { game: GameState; tra
           <b style={{ left: `${(1 / 1.5) * 100}%` }} />
         </span>
         <p className="note">
-          Your package is worth {ev.offered} to them; they want {ev.ask}.
+          {range && range.lo !== range.hi
+            ? `Your package is worth ${ev.offered} to them; they want about ${Math.round(ev.offered + (range.lo - 1) * (range.kind === 'assets' ? ev.perAsset : ev.perDepth))}–${Math.round(ev.offered + range.hi * (range.kind === 'assets' ? ev.perAsset : ev.perDepth))} (talk to them to learn the exact price).`
+            : `Your package is worth ${ev.offered} to them; they want ${ev.ask}.`}
         </p>
         <ul className="reasons">
           {ev.reasons.map((r) => (
@@ -588,16 +661,46 @@ function Offer({ game, trade, setTrade, review, cancel }: { game: GameState; tra
         ))}
       </div>
 
+      {tt.counter && (
+        <CounterPanel
+          game={game}
+          counter={tt.counter}
+          accept={() => review(offerTrade(tt.counter!))}
+          modify={() => setTrade(offerTrade(tt.counter!))}
+          walk={() => talk(walkAway(game, trade.teamId), `You walked away from ${teamLabel(trade.teamId, game.idx)}'s counter.`)}
+        />
+      )}
+
       <div className="actions">
         {canAdd && (
-          <button className="primary alt wide" onClick={() => setTrade({ ...trade, assets: trade.assets + addAssets })}>
-            Add {picksAndCap(addAssets)}
+          <button className="primary alt wide" onClick={() => setTrade(addAssets ? { ...trade, assets: trade.assets + addAssets } : { ...trade, depth: trade.depth + addDepth })}>
+            {addAssets ? `Add ${picksAndCap(addAssets)}` : `Add ${addDepth} depth`}
+            {range && range.lo !== range.hi && <small>The top of their range: sure to be enough. Talking to them finds the real price.</small>}
           </button>
         )}
         <button className="primary wide" disabled={!ev.valid || !ev.accepted} onClick={() => review(trade)}>
           Review the deal
           {(!ev.valid || !ev.accepted) && <small>{!ev.valid ? ev.problems[0] : 'They would say no as it stands'}</small>}
         </button>
+        {ev.valid && !ev.accepted && (
+          <button
+            className="primary alt wide"
+            disabled={tt.rounds >= MAX_ROUNDS}
+            onClick={() => {
+              const r = proposeTrade(game, trade);
+              talk(r.state, r.message);
+            }}
+          >
+            Send it anyway
+            <small>
+              {tt.rounds >= MAX_ROUNDS
+                ? `They have heard ${MAX_ROUNDS} proposals this window and are done countering`
+                : ev.interest >= 0.75
+                  ? 'Close enough for a counter-offer; their talks meter drops a little'
+                  : 'A lowball: expect a no, and their talks meter drops a lot'}
+            </small>
+          </button>
+        )}
         <button className="link" onClick={cancel}>
           Back to the market
         </button>
@@ -733,6 +836,11 @@ function Confirm({ game, trade, back, confirm }: { game: GameState; trade: Trade
           <ul>{r.patienceWhy.length ? r.patienceWhy.map((x) => <li key={x}>{x}</li>) : <li>The payroll barely moves.</li>}</ul>
         </div>
       </div>
+      {r.budget && r.budget.budget > 0 && (
+        <p className={`budget-line${r.budget.patience < 0 ? ' over' : ''}`}>
+          <b>The mandate's budget:</b> payroll {r.budget.before} → {r.budget.after} units against a ceiling of {r.budget.budget}. {r.budget.line ?? 'Within the budget: no cost.'}
+        </p>
+      )}
       <div className="actions">
         <button className="primary wide" disabled={!ev.valid || !ev.accepted} onClick={confirm}>
           Confirm the trade
@@ -753,7 +861,7 @@ const sign = (d: number) => (Math.abs(d) < 0.005 ? null : d > 0);
 
 function describeTrade(game: GameState, t: Trade): string {
   const out = [...t.give.map(name), t.assets > 0 ? `${picksAndCap(t.assets)}` : '', t.depth > 0 ? `${t.depth} depth` : ''].filter(Boolean);
-  const inn = [...t.get.map(name), t.assets < 0 ? `${picksAndCap(-t.assets)}` : '', t.depth < 0 ? `${-t.depth} depth` : ''].filter(Boolean);
+  const inn = [...t.get.map(name), t.assets < 0 ? `${picksAndCap(-t.assets)}` : '', t.depth < 0 ? `${-t.depth} depth` : '', ...(t.takeBack ?? []).map((id) => `${name(id)}'s contract`)].filter(Boolean);
   return `You send ${out.join(', ') || 'nothing'} to ${teamLabel(t.teamId, game.idx)} and get ${inn.join(', ') || 'cap space'}.`;
 }
 
@@ -791,7 +899,137 @@ function HowToRead() {
         <dd>Deals run 2 to 5 years. In a player's final year he is cheaper to get, but he can leave next summer: extend him early, or re-sign him in July at a higher price if you have the picks & cap.</dd>
         <dt>Limits</dt>
         <dd>Two completed deals per window (summer, deadline), at most three co-stars, and a player you trade for cannot be traded again in the same window.</dd>
+        <dt>Counter-offers</dt>
+        <dd>
+          Before you talk, a team only lets on roughly what a deal takes ("about 3–7 more"): the range always holds the real price, and the one-tap button adds its top, which is sure to be enough. Send an offer they would refuse and, if it is worth at least 75% of their ask, they counter with an exact price at or below that top, or with the shape they want: a young co-star (rebuilding teams), role players (contenders), taking back an overpaid contract (teams in the middle), else picks. Each round of talks, and a warm talks meter, narrows the range; a cold team keeps it wide. A counter is always a yes if you accept it unchanged in that round. Accept it, load it into the builder to change it, or walk away.
+        </dd>
+        <dt>Talks meter</dt>
+        <dd>
+          Their patience with you this window, from 100: −25 for each counter, −40 for a lowball (under 75% of their ask), −15 for walking away from a counter. At {20} or below, after two lowballs or after two walk-outs they go <b>cold</b>: everything costs 15% more with them until the window closes. Three proposals per team per window.
+        </dd>
+        <dt>Rival bids</dt>
+        <dd>A player on the block has another bidder. The card shows that bid as a range, which narrows the more you talk to his team. If you open talks for him and do not close in the summer, he may be gone by the deadline, at the risk shown (decided from the save, not at random on the day).</dd>
+        <dt>Offers on your desk</dt>
+        <dd>Up to three teams a window bring you proposals built from what they need and what you have spare. They are priced so they would say yes by their own model (never a free lunch, now and then a low opening bid). Review, counter or decline; the usual limits apply.</dd>
+        <dt>The mandate's budget</dt>
+        <dd>A deal that takes payroll past the owner's budget for the season costs patience at once (shown in the before/after). The Owner screen in the front office has the terms.</dd>
       </dl>
     </details>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Negotiation: the talks meter, counters, offers on your desk and the log
+// ---------------------------------------------------------------------------
+
+function TalksMeter({ game, teamId }: { game: GameState; teamId: string }) {
+  const tt = talksWith(game, teamId);
+  return (
+    <div className="talks">
+      <div className="interest-head">
+        <span>Talks with {teamLabel(teamId, game.idx)}</span>
+        <b className={tt.cold ? 'no' : ''}>{tt.cold ? 'Cold' : `${tt.mood} of 100`}</b>
+      </div>
+      <span className="imeter talkbar" aria-hidden="true">
+        <i className={tt.cold ? '' : tt.mood > 50 ? 'yes' : 'mid'} style={{ width: `${tt.mood}%` }} />
+      </span>
+      <small className="note">
+        Proposal {tt.rounds} of {MAX_ROUNDS} this window
+        {tt.lowballs ? ` · ${tt.lowballs} ${tt.lowballs === 1 ? 'lowball' : 'lowballs'}` : ''}
+        {tt.walks ? ` · walked away ${tt.walks === 1 ? 'once' : 'twice'}` : ''}
+        {tt.cold ? ': they went cold, so their asks are 15% higher until the window closes.' : '.'}
+      </small>
+    </div>
+  );
+}
+
+function CounterPanel({ game, counter, accept, modify, walk }: { game: GameState; counter: TradeOffer; accept: () => void; modify: () => void; walk: () => void }) {
+  const t = offerTrade(counter);
+  const ev = evaluate(game, t);
+  const live = ev.valid && ev.accepted;
+  return (
+    <div className="counter">
+      <p className="kicker">Their counter</p>
+      <p>{counter.pitch}</p>
+      <p className="note">{describeTrade(game, t)}</p>
+      {!live && <p className="problem">{ev.problems[0] ?? 'Things have changed: this counter no longer stands.'}</p>}
+      <div className="counter-actions">
+        <button className="small" disabled={!live} onClick={accept}>
+          Accept (review)
+        </button>
+        <button className="small" onClick={modify}>
+          Modify
+        </button>
+        <button className="small" onClick={walk}>
+          Walk away
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const OFFER_STATE: Record<string, string> = { open: 'Open', waiting: 'Waiting', withdrawn: 'Withdrawn', accepted: 'Accepted', declined: 'Declined' };
+
+function DeskOffers({ game, go, onChange }: { game: GameState; go: (v: View) => void; onChange: (s: GameState, message: string) => void }) {
+  const offers = deskOffers(game);
+  if (!offers.length) return null;
+  return (
+    <div className="card">
+      <h3>
+        Offers on your desk <span className="count">{offers.length}</span>
+      </h3>
+      <p className="note">Other teams' proposals this window, built from what they need and what you have spare. Each is priced so they would say yes by their own model. Model estimates, not real statistics.</p>
+      <ul className="offers">
+        {offers.map((o) => {
+          const st = offerState(game, o);
+          const t = offerTrade(o);
+          return (
+            <li key={o.id}>
+              <span className="who">
+                <b>{teamLabel(o.teamId, game.idx)}</b>
+                <small>{o.pitch}</small>
+                <small>{describeTrade(game, t)}</small>
+              </span>
+              {st.state === 'open' ? (
+                <span className="get">
+                  <button className="small" onClick={() => go({ kind: 'confirm', trade: t, back: { kind: 'home' } })}>
+                    Review
+                  </button>
+                  <button className="small" onClick={() => go({ kind: 'offer', trade: t })}>
+                    Counter
+                  </button>
+                  <button className="small" onClick={() => onChange(declineOffer(game, o.id), `You declined ${teamLabel(o.teamId, game.idx)}'s offer.`)}>
+                    Decline
+                  </button>
+                </span>
+              ) : (
+                <span className="get">
+                  <em className={`chip ${st.state === 'accepted' ? 'ok' : 'off'}`}>{OFFER_STATE[st.state]}</em>
+                  {st.reason && <small>{st.reason}</small>}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function TalksLog({ game }: { game: GameState }) {
+  const tk = currentTalks(game);
+  if (!tk || (!tk.log.length && !Object.keys(tk.teams).length)) return null;
+  const cold = Object.entries(tk.teams).filter(([, t]) => t.cold).map(([id]) => teamLabel(id, game.idx));
+  return (
+    <div className="card">
+      <h3>Negotiation log</h3>
+      {cold.length > 0 && <p className="note">Cold for the rest of the window: {cold.join(', ')}.</p>}
+      <ol className="talklog">
+        {tk.log.map((l, i) => (
+          <li key={i}>{l}</li>
+        ))}
+      </ol>
+      <p className="note">The window's talks go into the season's moves when it closes. Last counter: {Object.values(tk.teams).some((t) => t.counter) ? Object.entries(tk.teams).filter(([, t]) => t.counter).map(([id, t]) => `${teamLabel(id, game.idx)} (${tradeLine(game, offerTrade(t.counter!))})`).join('; ') : 'none standing'}.</p>
+    </div>
   );
 }
