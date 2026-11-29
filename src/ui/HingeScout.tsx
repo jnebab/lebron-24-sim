@@ -3,6 +3,7 @@ import { TEAMS, teamLabel, teamName } from '../game/data';
 import { hingeOptions } from '../game/events';
 import { landingView, stayView, type LandingView } from '../game/freeagency';
 import { rosterFits } from '../game/league';
+import { SYSTEMS, incumbentCoach } from '../game/coach';
 import { describeStar } from '../game/players';
 import { playerReport } from '../game/scouting';
 import { STAR_BY_ID, starValue } from '../game/stars';
@@ -67,6 +68,7 @@ function Destination({ v, game, stay, card, setCard }: { v: LandingView; game: G
           <dd>{v.assets}</dd>
         </div>
       </dl>
+      <CoachLine game={game} teamId={v.teamId} stay={stay} />
       {v.arrivals.length === 0 ? (
         <p className="note">No stars on the roster: role players and cap room.</p>
       ) : (
@@ -111,5 +113,16 @@ function MiniCard({ game, id, others }: { game: GameState; id: string; others: s
       <ProjectionBars rows={projectionRows(r.projection)} />
       <FitBlock fit={r.fit} value={r.metrics.value} title="Fit beside LeBron there" />
     </div>
+  );
+}
+
+/** The head coach waiting at a destination (your own when staying). */
+function CoachLine({ game, teamId, stay }: { game: GameState; teamId: string; stay: boolean }) {
+  const c = stay ? game.coach : incumbentCoach(game.career, teamId, game.idx);
+  const r = c.ratings;
+  return (
+    <p className="note coachline">
+      <b>Head coach:</b> {c.archetype.toLowerCase().replace(/^./, (x) => x.toUpperCase())}, {SYSTEMS[c.system].label.toLowerCase()} (offence {r.offence}, defence {r.defence}, stars {r.stars}, playoffs {r.playoffs}){stay ? `; relationship with LeBron ${c.rapport}` : '; you can replace him in the summer'}.
+    </p>
   );
 }

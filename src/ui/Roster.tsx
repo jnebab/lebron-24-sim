@@ -4,8 +4,9 @@ import { TIER_LABEL } from '../game/players';
 import { ProspectList } from './DraftRoom';
 import { STAR_BY_ID, starTrend, starValue } from '../game/stars';
 import type { GameState } from '../game/types';
+import { Rotation, RotationHowTo } from './Rotation';
 
-export function Roster({ game, onOpenDesk }: { game: GameState; onOpenDesk?: () => void }) {
+export function Roster({ game, onChange, onOpenDesk }: { game: GameState; onChange: (next: GameState) => void; onOpenDesk?: () => void }) {
   const idx = game.idx;
   const fits = rosterFits(game.costars.map((c) => c.id), idx);
   const conf = TEAMS[game.teamId].conf;
@@ -74,6 +75,9 @@ export function Roster({ game, onOpenDesk }: { game: GameState; onOpenDesk?: () 
           <p className="note">Nobody yet. The draft room opens every summer from 2004.</p>
         )}
       </div>
+
+      <Rotation game={game} onChange={onChange} />
+      <RotationHowTo />
 
       {onOpenDesk && (
         <button className="primary wide" onClick={onOpenDesk}>

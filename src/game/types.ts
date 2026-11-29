@@ -43,6 +43,12 @@ export interface SeasonRecord {
   beat?: string[];
   /** Co-stars who missed time this season, in the narrator's words */
   injuries?: string[];
+  /** The three checkpoint reports (about 20, 50 and 60 games) */
+  reports?: Checkpoint[];
+  /** Plan against actual: expected wins and games at tip-off, minutes target and minutes played */
+  plan?: { wins: number; games: number; minutes: number; actualMinutes: number };
+  /** The head coach that season (archetype) */
+  coach?: string;
 }
 
 /** 0 none, 1 first team, 2 second team, 3 third team */
@@ -150,6 +156,16 @@ export interface GameState {
   draft: DraftRoom | null;
   /** This summer's free-agency board */
   fa: FaRoom | null;
+  /** The head coach (every team he plays for has one) */
+  coach: Coach;
+  staff: Staff;
+  rotation: Rotation;
+  /** LeBron's minutes plan; null follows the trainer memo's preset (`workload`) */
+  minutes: MinutesPlan | null;
+  /** The season being played (set when it tips off, cleared at the recap) */
+  run: SeasonRun | null;
+  /** This season's checkpoint reports so far */
+  reports: Checkpoint[];
 }
 
 /**
@@ -290,4 +306,115 @@ export interface EventDef {
   when?: (s: GameState) => boolean;
   /** Marks a hinge season message */
   hinge?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// On the floor: the head coach, the rotation, the minutes plan and the season's checkpoints
+// ---------------------------------------------------------------------------
+
+/** How a coach wants to play. 'balanced' is the neutral system: it changes no fit weights. */
+export type CoachSystem = 'pace' | 'defence' | 'iso' | 'motion' | 'develop' | 'balanced';
+
+export type CoachTier = 'budget' | 'standard' | 'premium';
+
+/** A head coach. Always fictional and unnamed: described by archetype and background only. */
+export interface Coach {
+  id: string;
+  /** Short label, e.g. "Defence-first veteran" */
+  archetype: string;
+  /** One line of background, e.g. "won a title as an assistant" */
+  background: string;
+  age: number;
+  /** Seasons as an NBA head coach before this job */
+  experience: number;
+  system: CoachSystem;
+  /** 1-10 each; 5 is league average */
+  ratings: CoachRatings;
+  tier: CoachTier;
+  /** Last season index of his contract */
+  until: number;
+  /** Season index he took this job (the first season of this timeline for an incumbent) */
+  since: number;
+  teamId: string;
+  /** LeBron's relationship with him, 0-100 (50 neutral) */
+  rapport: number;
+}
+
+export interface CoachRatings {
+  offence: number;
+  defence: number;
+  development: number;
+  stars: number;
+  playoffs: number;
+}
+
+export interface Staff {
+  /** Window key ("5:summer", "5:deadline") of the last coaching change */
+  changed: string;
+  /** Coaching changes since the last season ended, for the recap */
+  news: string[];
+}
+
+export type Role = 'starter' | 'sixth' | 'reserve';
+export type Closing = 'offence' | 'balanced' | 'defence';
+export type Usage = 'lebron' | 'shared' | 'costar';
+export type StretchRest = 'play' | 'rest';
+
+export interface Rotation {
+  /** Auto: every co-star starts, the offence is shared, balanced closing, no named bench creator, prospects behind the rotation */
+  auto: boolean;
+  /** Roles by co-star id or prospect id (anyone missing gets his auto role) */
+  roles: Record<string, Role>;
+  closing: Closing;
+  usage: Usage;
+  /** Co-star id who runs the offence when LeBron sits ('' = by committee) */
+  bench: string;
+}
+
+/** LeBron's minutes plan: a nightly target and a rest policy for three stretches of the season. */
+export interface MinutesPlan {
+  target: 32 | 34 | 36 | 38 | 40;
+  /** Back-to-backs */
+  b2b: StretchRest;
+  /** The run after the All-Star break */
+  post: StretchRest;
+  /** The last two weeks */
+  last: StretchRest;
+}
+
+/** A season report at a checkpoint (about 20, 50 and 60 games in). Model estimates. */
+export interface Checkpoint {
+  /** Team games played at the checkpoint */
+  at: number;
+  wins: number;
+  losses: number;
+  /** Wins on an 82-game pace */
+  pace: number;
+  /** Conference seed if the season ended today */
+  seed: number;
+  lebron: { games: number; ppg: number; minutes: number; planMinutes: number; planGames: number };
+  ortg: number;
+  drtg: number;
+  lineups: string[];
+  /** Mood is 'content', 'wants more' or 'unhappy'; `was` is the previous report's when it changed */
+  costars: { id: string; form: string; health: string; mood: string; was?: string }[];
+  wear: string;
+  suggestions: string[];
+}
+
+/** The season in progress: its dice, drawn when it starts, and the stretch already played. */
+export interface SeasonRun {
+  idx: number;
+  /** Uniform dice: his injury (two), the season's luck, his scoring luck */
+  dice: [number, number, number, number];
+  /** Seed for co-star injuries this season */
+  injSeed: number;
+  /** Game numbers of the three checkpoints (scaled for short seasons) */
+  marks: [number, number, number];
+  /** Locked in by the deadline (games 1 to marks[1]) */
+  locked: { wins: number; games: number; points: number };
+  /** Mods at the start: a midseason memo's change lands on the games after the deadline */
+  modsAtStart: { wins: number; rest: number; ppg: number };
+  /** The plan at the start of the season: expected wins and games, minutes target */
+  plan: { wins: number; games: number; minutes: number };
 }

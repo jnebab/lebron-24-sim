@@ -4,6 +4,7 @@ import { ghostTotals, yourTotals } from '../game/engine';
 import type { GameState } from '../game/types';
 import { CompareTable } from './Ledger';
 import { Deltas } from './Meters';
+import { PlanVsActual, Reports, ReportsHowTo } from './SeasonReports';
 
 export function Recap({ game, onNext }: { game: GameState; onNext: () => void }) {
   const r = game.history[game.history.length - 1];
@@ -82,6 +83,16 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
               <li key={m}>{m}</li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {(r.reports?.length ?? 0) > 0 && (
+        <div className="card season-card">
+          <h3>The season</h3>
+          {r.coach && <p className="note">Head coach: {r.coach.toLowerCase().replace(/^./, (x) => x.toUpperCase())}.</p>}
+          <PlanVsActual h={r} />
+          <Reports reports={r.reports!} idx={r.idx} />
+          <ReportsHowTo />
         </div>
       )}
 

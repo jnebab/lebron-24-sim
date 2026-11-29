@@ -24,11 +24,13 @@ import {
   valueAt,
   type Deal,
   type Fit,
+  type FitMod,
   type Metrics,
   type PlayerDesc,
   type ProjectionYear,
 } from './players';
 import { STARS, STAR_BY_ID, realTeam, starTrend } from './stars';
+import { floorEffects, floorMod } from './rotation';
 import type { Conf, GameState, Rng } from './types';
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
@@ -237,9 +239,10 @@ export interface SeasonProjection {
 }
 
 /** Expected cast for a roster: depth plus each co-star's value, fit and availability. */
-export function expectedCast(s: GameState, r: Roster, idx = s.idx): number {
-  const fits = rosterFits(r.costars, idx);
-  return clamp(r.depth + (r.youth ?? youthAt(s, idx)) + r.costars.reduce((a, id) => a + valueAt(STAR_BY_ID[id], idx) * fits[id].mult * availability(describeStar(id), idx), 0), 0, 100);
+export function expectedCast(s: GameState, r: Roster, idx = s.idx, mod?: FitMod): number {
+  // `mod`: the coach's system and the rotation (see rotation.ts floorMod); none = the plain cast.
+  const fits = rosterFits(r.costars, idx, mod);
+  return clamp(r.depth * (mod?.depth ?? 1) + (r.youth ?? youthAt(s, idx, mod)) + r.costars.reduce((a, id) => a + valueAt(STAR_BY_ID[id], idx) * fits[id].mult * (mod?.minutes?.[id] ?? 1) * availability(describeStar(id), idx), 0), 0, 100);
 }
 
 /**
@@ -248,12 +251,15 @@ export function expectedCast(s: GameState, r: Roster, idx = s.idx): number {
  */
 export function projectSeason(s: GameState, r: Roster = currentRoster(s), trials = 300): SeasonProjection {
   const h = withRoster(s, r);
-  const exp = expectedCast(h, r);
+  // On the floor: the coach's system, the rotation and his ratings (neutral = the plain cast).
+  const mod = h.coach ? floorMod(h, r.costars) : undefined;
+  const exp = expectedCast(h, r, h.idx, mod);
   const { wins82, rating } = expectedWins82(h, exp);
+  const extra = h.coach ? floorEffects(h, r.costars).playoff : 0;
   const len = seasonLength(h.idx);
   const rivalsBy: Record<Conf, ReturnType<typeof conferenceRivals>> = { E: conferenceRivals(h, 'E'), W: conferenceRivals(h, 'W') };
-  const fits = rosterFits(r.costars, h.idx);
-  const pieces = r.costars.map((id) => ({ p: describeStar(id), v: valueAt(STAR_BY_ID[id], h.idx) * fits[id].mult }));
+  const fits = rosterFits(r.costars, h.idx, mod);
+  const pieces = r.costars.map((id) => ({ p: describeStar(id), v: valueAt(STAR_BY_ID[id], h.idx) * fits[id].mult * (mod?.minutes?.[id] ?? 1) }));
   const ovr = overall(h);
   const rng = throwaway(Math.floor(hash('odds', h.idx, h.teamId, r.costars.join(','), Math.round(r.depth), h.trust, h.wear) * 2 ** 31));
   const champs: Record<string, number> = {};
@@ -262,11 +268,11 @@ export function projectSeason(s: GameState, r: Roster = currentRoster(s), trials
   let titles = 0;
   const cutoff = playoffCutoff(h);
   for (let t = 0; t < trials; t++) {
-    let cast = r.depth;
+    let cast = r.depth * (mod?.depth ?? 1);
     for (const x of pieces) cast += x.v * (rng() < injuryRisk(x.p, h.idx) ? 1 - (0.15 + rng() * 0.4) : 1);
     const rt = teamRating(h, ovr, clamp(cast, 0, 100));
     const w = wins82 + (rt - rating) + (rng() * 8 - 4);
-    const res = playoffs(h, w >= cutoff ? playoffPower(h, rt) : null, rng, rivalsBy);
+    const res = playoffs(h, w >= cutoff ? playoffPower(h, rt, extra) : null, rng, rivalsBy);
     champs[res.champion] = (champs[res.champion] ?? 0) + 1;
     if (res.level >= 1) made++;
     if (res.level >= 4) finals++;

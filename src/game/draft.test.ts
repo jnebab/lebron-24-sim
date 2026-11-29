@@ -286,7 +286,7 @@ describe('careers with the draft and free agency', () => {
   });
 
   it('stays JSON-serialisable and deterministic, and records picks and signings in the season moves', () => {
-    expect(SAVE_VERSION).toBe(5);
+    expect(SAVE_VERSION).toBe(6);
     const a = play(5, 'history', savvy, { desk: frontOfficeDesk });
     const b = play(5, 'history', savvy, { desk: frontOfficeDesk });
     expect(JSON.parse(JSON.stringify(a))).toEqual(a);

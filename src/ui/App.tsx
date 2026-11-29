@@ -13,15 +13,17 @@ import { Title } from './Title';
 import { TradeDesk } from './TradeDesk';
 import { DraftRoom } from './DraftRoom';
 import { FreeAgency } from './FreeAgency';
+import { Coach } from './Coach';
 
 const SAVE_KEY = 'twentyfour-seasons.save';
 type Tab = 'desk' | 'roster' | 'ledger' | 'timeline' | 'awards';
-export type OfficeView = 'roster' | 'desk' | 'draft' | 'fa';
+export type OfficeView = 'roster' | 'desk' | 'draft' | 'fa' | 'coach';
 const OFFICE_VIEWS: [OfficeView, string, string][] = [
   ['roster', 'Roster', 'Roster'],
   ['desk', 'Trade desk', 'Trades'],
   ['draft', 'Draft room', 'Draft'],
   ['fa', 'Free agency', 'Signings'],
+  ['coach', 'Head coach', 'Coach'],
 ];
 
 function load(): GameState | null {
@@ -132,10 +134,11 @@ export function App() {
                 </button>
               ))}
             </nav>
-            {rosterView === 'roster' && <Roster game={game} onOpenDesk={deskAvailable ? () => openDesk() : undefined} />}
+            {rosterView === 'roster' && <Roster game={game} onChange={setGame} onOpenDesk={deskAvailable ? () => openDesk() : undefined} />}
             {rosterView === 'desk' && <TradeDesk key={`${game.idx}:${game.phase}:${deskFocus ?? ''}`} game={game} onChange={setGame} focus={deskFocus} />}
             {rosterView === 'draft' && <DraftRoom key={`${game.idx}:${game.phase}:${game.teamId}`} game={game} onChange={setGame} />}
             {rosterView === 'fa' && <FreeAgency key={`${game.idx}:${game.phase}:${game.teamId}`} game={game} onChange={setGame} />}
+            {rosterView === 'coach' && <Coach key={`${game.idx}:${game.phase}:${game.teamId}`} game={game} onChange={setGame} />}
           </section>
         )}
         {tab === 'ledger' && <Ledger game={game} />}

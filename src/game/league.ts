@@ -5,7 +5,9 @@
  */
 import { picksAndCap } from './prices';
 import { TEAMS, teamLabel, type Landing } from './data';
-import { dealAt, describeStar, fitFor, hash, newDeal, resignCost, type Deal, type Fit, type PlayerDesc } from './players';
+import { dealAt, describeStar, fitFor, hash, newDeal, resignCost, type Deal, type Fit, type FitMod, type PlayerDesc } from './players';
+import { incumbentCoach } from './coach';
+import { roleResignFactor } from './rotation';
 import { STARS, STAR_BY_ID, realTeam, starValue, supportBonus, type Star } from './stars';
 import type { Conf, GameState, Prospect } from './types';
 
@@ -45,15 +47,15 @@ export function costarValue(s: GameState, id: string, idx = s.idx): number {
 }
 
 /** Fit of each named co-star beside LeBron and the others (by star id). */
-export function rosterFits(ids: string[], idx: number): Record<string, Fit> {
+export function rosterFits(ids: string[], idx: number, mod?: FitMod): Record<string, Fit> {
   const group = ids.map(describeStar);
-  return Object.fromEntries(group.map((p) => [p.id, fitFor(p, group, idx)]));
+  return Object.fromEntries(group.map((p) => [p.id, fitFor(p, group, idx, mod)]));
 }
 
 /** What a group of co-stars adds to the cast: each one's value times his fit. */
-export function starsContribution(ids: string[], idx: number): number {
-  const fits = rosterFits(ids, idx);
-  return ids.reduce((a, id) => a + starValue(STAR_BY_ID[id], idx) * fits[id].mult, 0);
+export function starsContribution(ids: string[], idx: number, mod?: FitMod): number {
+  const fits = rosterFits(ids, idx, mod);
+  return ids.reduce((a, id) => a + starValue(STAR_BY_ID[id], idx) * fits[id].mult * (mod?.minutes?.[id] ?? 1), 0);
 }
 
 /** Share of a developing player's value that reaches the floor: rookies play bench minutes behind the rotation. */
@@ -75,8 +77,8 @@ export function prospectValue(p: Prospect, idx: number): number {
 }
 
 /** What the players you drafted add to the cast in season `idx` (they develop along their own curves). */
-export function youthAt(s: Pick<GameState, 'prospects'>, idx: number): number {
-  return (s.prospects ?? []).reduce((a, p) => a + prospectValue(p, idx), 0);
+export function youthAt(s: Pick<GameState, 'prospects'>, idx: number, mod?: FitMod): number {
+  return (s.prospects ?? []).reduce((a, p) => a + prospectValue(p, idx) * (mod?.youth?.[p.id] ?? 1), 0);
 }
 
 /** The cast meter: role players, the prospects you drafted, and what each named co-star adds this season (his value times his fit). */
@@ -148,6 +150,8 @@ export function relocate(s: GameState, to: Landing): string[] {
   s.teamId = to.teamId;
   s.depth = to.depth;
   s.assets = to.assets;
+  // The new team has its own head coach.
+  s.coach = incumbentCoach(s.career, to.teamId, s.idx);
   const arriving = arrivalsFor(s, to.teamId);
   for (const st of arriving) s.costars.push({ id: st.id, since: s.idx });
   if (arriving.length) s.news.push(`Joined ${names(arriving.map((x) => x.name))} in ${TEAMS[to.teamId].city}.`);
@@ -223,7 +227,8 @@ export function walkTo(s: GameState, id: string): string {
 export function resolveOwnFreeAgent(s: GameState, id: string, keep: boolean): boolean {
   const st = STAR_BY_ID[id];
   const p = describeStar(id);
-  const cost = resignCost(p, s.idx, false);
+  // A co-star unhappy with his role last season asks for more to stay.
+  const cost = Math.round(resignCost(p, s.idx, false) * roleResignFactor(s, id));
   if (s.fa) s.fa.pending = s.fa.pending.filter((x) => x !== id);
   if (keep && s.assets >= cost) {
     s.assets = clamp(s.assets - cost);

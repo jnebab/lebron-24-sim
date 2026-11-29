@@ -26,6 +26,8 @@ import { currentRoster, projectSeason, type SeasonProjection } from './scouting'
 import { STARS, STAR_BY_ID, starTrend, starValue, type Pos } from './stars';
 import { MARKET_MIN, PAYROLL, extend, expiringCostars, extensionCost, marketContext, teamMode } from './trades';
 import type { FaBid, FaRoom, GameState } from './types';
+import { AUTO_ROTATION, roleResignFactor } from './rotation';
+import { incumbentCoach } from './coach';
 
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -240,7 +242,7 @@ const TRIALS = 120;
 
 /** projectSeason with a small cache: the same roster in the same state is asked about many times on the board. */
 export function cachedProjection(s: GameState, costars: string[], depth: number): SeasonProjection {
-  const key = [s.career, s.idx, s.teamId, s.trust, s.wear, s.workload, JSON.stringify(s.mods), JSON.stringify(s.starTeams), costars.join(','), depth, (s.prospects ?? []).map((p) => p.id + p.deal.end).join(',')].join('|');
+  const key = [s.career, s.idx, s.teamId, s.trust, s.wear, s.workload, JSON.stringify(s.mods), s.coach?.id, JSON.stringify(s.rotation), JSON.stringify(s.minutes), JSON.stringify(s.starTeams), costars.join(','), depth, (s.prospects ?? []).map((p) => p.id + p.deal.end).join(',')].join('|');
   let hit = projCache.get(key);
   if (!hit) {
     if (projCache.size > 400) projCache.clear();
@@ -462,7 +464,7 @@ export function ownFreeAgents(s: GameState): OwnFreeAgent[] {
   for (const id of r.pending) {
     if (onRoster(s, id)) {
       const p = describeStar(id);
-      out.push({ id, kind: 'costar', name: p.name, value: starValue(p, s.idx), nextValue: starValue(p, s.idx + 1), age: ageOf(p, s.idx), cost: resignCost(p, s.idx, false), deal: newDeal(p, s.idx), walksTo: walkTo(s, id) });
+      out.push({ id, kind: 'costar', name: p.name, value: starValue(p, s.idx), nextValue: starValue(p, s.idx + 1), age: ageOf(p, s.idx), cost: Math.round(resignCost(p, s.idx, false) * roleResignFactor(s, id)), deal: newDeal(p, s.idx), walksTo: walkTo(s, id) });
       continue;
     }
     const pr = s.prospects.find((x) => x.id === id);
@@ -524,7 +526,8 @@ export interface LandingView {
 
 /** What he would walk into at a destination: its stars, depth and picks, and the coming season there. Read-only. */
 export function landingView(s: GameState, d: Landing, trials = 200): LandingView {
-  const h: GameState = { ...s, teamId: d.teamId, costars: [], prospects: [], starTeams: { ...s.starTeams } };
+  // Its own head coach and an auto rotation are waiting there.
+  const h: GameState = { ...s, teamId: d.teamId, costars: [], prospects: [], starTeams: { ...s.starTeams }, coach: incumbentCoach(s.career, d.teamId, s.idx), rotation: { ...AUTO_ROTATION, roles: {} } };
   for (const c of s.costars) h.starTeams[c.id] = s.teamId;
   const arrivals = arrivalsFor(h, d.teamId).map((x) => x.id);
   const season = projectSeason(h, { costars: arrivals, depth: d.depth }, trials);

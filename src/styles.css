@@ -399,3 +399,46 @@ button.small:disabled { opacity: 0.5; }
 .hdest-head .num { font-weight: 700; }
 .minicard { display: grid; gap: 8px; padding: 4px 0 12px; }
 .colhead { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-top: 2px; }
+
+/* On the floor: head coach, rotation, minutes plan, season reports */
+.flash.warn { border-left-color: var(--bad); }
+.rotation h4 { margin-top: 6px; }
+.rot-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.rot-list li { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.rot-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.rot-head .who, .rot-head .val { display: grid; min-width: 0; gap: 1px; }
+.rot-head .val { text-align: right; justify-items: end; flex: none; max-width: 55%; }
+.rot-head small, .rot-list .why { color: var(--muted); font-size: 13px; }
+.rot-head .val b { font-size: 17px; }
+.mood { font-weight: 600; }
+.mood.content { color: var(--good); }
+.mood.wants-more { color: var(--gold); }
+.mood.unhappy { color: var(--bad); }
+.pick select { font: inherit; font-size: 15px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 6px; width: 100%; min-width: 0; min-height: 40px; }
+.stretches { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.stretches li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 9.5em); gap: 8px; align-items: center; }
+.stretches .lbl small { display: block; color: var(--muted); font-size: 12px; }
+.seg.small button { min-height: 36px; }
+.kpis dd .sub { font: 400 12px var(--sans); color: var(--muted); }
+.season-card { gap: 12px; }
+.reports { display: grid; gap: 10px; }
+.report { display: grid; gap: 8px; }
+.report-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-family: var(--serif); font-size: 16px; }
+.report-head .num { font-weight: 700; }
+.report h4 { margin-top: 2px; }
+.report-fold { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--bg); }
+.report-fold summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.report-fold[open] summary { margin-bottom: 8px; }
+.cs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.cs-list small { display: block; color: var(--muted); font-size: 13px; }
+.says { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; }
+.coachline { font-size: 13px; }
+.scard .facts dd { font-size: 15px; }
+.minicard .scard { display: grid; gap: 10px; }
+.minicard .scard section { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+@media (max-width: 420px) {
+  .stretches li { grid-template-columns: 1fr; gap: 4px; }
+  .seg.office button { font-size: 12px; padding: 8px 1px; }
+}
+.seg.small.targets button { flex: 1 1 0; }
+.mlist .minicard li { border-bottom: 0; }

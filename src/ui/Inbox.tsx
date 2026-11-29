@@ -9,6 +9,7 @@ import { MAX_BIDS, faStatus, freeAgents, ownFreeAgents } from '../game/freeagenc
 import { HingeScout } from './HingeScout';
 import type { GameState } from '../game/types';
 import { Deltas } from './Meters';
+import { FloorCards } from './FloorCards';
 
 interface Props {
   game: GameState;
@@ -16,8 +17,8 @@ interface Props {
   onNext: () => void;
   /** Open the trade desk (offered in the summer and at the deadline) */
   onOpenDesk?: () => void;
-  /** Open the draft room or the free-agency board (summer) */
-  onOpenOffice?: (view: 'draft' | 'fa') => void;
+  /** Open the draft room or the free-agency board (summer), the head coach or the rotation */
+  onOpenOffice?: (view: 'draft' | 'fa' | 'coach' | 'roster') => void;
 }
 
 export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Props) {
@@ -101,6 +102,7 @@ export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Prop
       )}
 
       {summer && onOpenOffice && <OfficeCards game={game} open={onOpenOffice} />}
+      {onOpenOffice && <FloorCards game={game} open={onOpenOffice} />}
 
       <button className="primary wide" disabled={!done} onClick={onNext}>
         {summer ? 'Start the season' : 'Play out the season'}
