@@ -23,6 +23,7 @@ import {
   type Ask,
 } from '../game/owner';
 import type { GameState, Target } from '../game/types';
+import { Flash, Fold, StickyAction } from './kit';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const signed = (n: number, digits = 0) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(digits)}`;
@@ -74,11 +75,7 @@ export function Owner({ game, onChange }: { game: GameState; onChange: (next: Ga
         <p className="note">
           {teamLabel(game.teamId, game.idx)}, {summer ? `summer of ${FIRST_YEAR + game.idx}` : seasonLabel(game.idx)}. The owner is a fictional role: {prof.label.toLowerCase()}.
         </p>
-        {flash && (
-          <p className="flash" role="status">
-            {flash}
-          </p>
-        )}
+        <Flash msg={flash} />
         {m && v ? (
           <>
             <dl className="kpis">
@@ -128,18 +125,16 @@ export function Owner({ game, onChange }: { game: GameState; onChange: (next: Ga
       {canAsk && <Negotiate game={game} onChange={onChange} setFlash={setFlash} />}
 
       {m && m.log.length > 0 && (
-        <div className="card">
-          <h3>This summer's talks</h3>
+        <Fold id="owner.talks" className="card" level={3} open title="This summer's talks" summary={`${m.log.length} ${m.log.length === 1 ? 'entry' : 'entries'}`}>
           <ul className="reasons">
             {m.log.map((l, i) => (
               <li key={i}>{l}</li>
             ))}
           </ul>
-        </div>
+        </Fold>
       )}
 
-      <div className="card">
-        <h3>The owner</h3>
+      <Fold id="owner.profile" className="card" level={3} title="The owner" summary={`${prof.label} · ceiling ${budgetShort(prof.budget)}`}>
         <p>
           <b>{prof.label}.</b> {prof.blurb}
         </p>
@@ -176,11 +171,10 @@ export function Owner({ game, onChange }: { game: GameState; onChange: (next: Ga
           </tbody>
         </table>
         {(game.owner?.bonus ?? 0) > 0 && <p className="note">You met a stretch target last season: this year's budget is {game.owner.bonus} unit looser.</p>}
-      </div>
+      </Fold>
 
       {history.length > 0 && (
-        <div className="card scroll">
-          <h3>Verdicts</h3>
+        <Fold id="owner.verdicts" className="card" level={3} title="Verdicts" summary={`${history.filter((h) => h.met).length} met, ${history.filter((h) => !h.met).length} missed`}>
           <ul className="verdicts">
             {history.map((h) => (
               <li key={h.idx}>
@@ -194,7 +188,7 @@ export function Owner({ game, onChange }: { game: GameState; onChange: (next: Ga
               </li>
             ))}
           </ul>
-        </div>
+        </Fold>
       )}
 
       <HowToRead />
@@ -216,6 +210,7 @@ function Negotiate({ game, onChange, setFlash }: { game: GameState; onChange: (s
   const left = MAX_ASKS - (currentMandate(game)?.rounds ?? 0);
 
   return (
+    <>
     <div className="card offer">
       <h3>Negotiate</h3>
       <p className="note">
@@ -332,29 +327,28 @@ function Negotiate({ game, onChange, setFlash }: { game: GameState; onChange: (s
           Base target this act: {TARGET_SHORT[base.target]}. A missed level costs about {PER_LEVEL} patience before his weighting.
         </p>
       </div>
-      <div className="actions">
-        <button
-          className="primary wide"
-          disabled={a.problems.length > 0}
-          onClick={() => {
-            const r = proposeMandate(game, ask);
-            onChange(r.state);
-            setFlash(r.message);
-            window.scrollTo({ top: 0 });
-          }}
-        >
-          Put it to the owner
-          <small>{a.problems.length ? a.problems[0] : a.answer === 'yes' ? 'He agrees and the terms bind for the season' : a.answer === 'counter' ? 'His counter becomes the terms on the table' : 'He says no: −1 patience, his terms stand'}</small>
-        </button>
-      </div>
     </div>
+    <StickyAction className="actions">
+      <button
+        className="primary wide"
+        disabled={a.problems.length > 0}
+        onClick={() => {
+          const r = proposeMandate(game, ask);
+          onChange(r.state);
+          setFlash(r.message);
+        }}
+      >
+        Put it to the owner
+        <small>{a.problems.length ? a.problems[0] : a.answer === 'yes' ? 'He agrees and the terms bind for the season' : a.answer === 'counter' ? 'His counter becomes the terms on the table' : 'He says no: −1 patience, his terms stand'}</small>
+      </button>
+    </StickyAction>
+    </>
   );
 }
 
 function HowToRead() {
   return (
-    <details className="card howto">
-      <summary>How to read this</summary>
+    <Fold id="glossary" openWide={false} className="card howto" title="How to read this">
       <p className="note">Every number here is the game's own model, not a real statistic. Owners are fictional roles.</p>
       <dl>
         <dt>Target</dt>
@@ -380,6 +374,6 @@ function HowToRead() {
         <dt>Profiles</dt>
         <dd>Fixed by market: big markets have an impatient big spender or a meddler; smaller ones a patient owner or a frugal one. Each has its own ceiling, overrun price, weights and neutral.</dd>
       </dl>
-    </details>
+    </Fold>
   );
 }

@@ -37,8 +37,14 @@ import {
   type Trade,
 } from '../game/trades';
 import type { GameState, TradeOffer } from '../game/types';
+import { BackButton, Flash, Fold, StickyAction } from './kit';
+import { useNavView } from './nav';
 
-type View = { kind: 'home' } | { kind: 'market' } | { kind: 'card'; id: string; from: 'home' | 'market' } | { kind: 'offer'; trade: Trade } | { kind: 'sell'; id: string } | { kind: 'confirm'; trade: Trade; back: View };
+type View = { kind: 'home' } | { kind: 'market' } | { kind: 'card'; id: string; from: 'home' | 'market' } | { kind: 'offer'; trade: Trade } | { kind: 'sell'; id: string } | { kind: 'confirm'; trade: Trade };
+type Push = (v: View, opener?: string) => void;
+const HOME: View = { kind: 'home' };
+/** Views that share a scroll position: a card per player, an offer per team; segments by name. */
+const viewKey = (v: View) => (v.kind === 'card' ? `card:${v.id}` : v.kind === 'offer' ? `offer:${v.trade.teamId}` : v.kind);
 
 interface Props {
   game: GameState;
@@ -52,16 +58,13 @@ const signed = (n: number, digits = 0) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${
 const name = (id: string) => STAR_BY_ID[id].name;
 
 export function TradeDesk({ game, onChange, focus }: Props) {
-  const [view, setView] = useState<View>(focus ? { kind: 'card', id: focus, from: 'home' } : { kind: 'home' });
+  const nav = useNavView<View>('desk', HOME, viewKey, focus ? { kind: 'card', id: focus, from: 'home' } : undefined);
+  const view = nav.view;
   const [flash, setFlash] = useState<string | null>(null);
-  const go = (v: View) => {
-    setView(v);
-    window.scrollTo({ top: 0 });
-  };
   const done = (next: GameState, message: string) => {
     onChange(next);
     setFlash(message);
-    go({ kind: 'home' });
+    if (view.kind !== 'home') nav.reset(HOME, true);
   };
   const win = windowStatus(game);
 
@@ -74,58 +77,59 @@ export function TradeDesk({ game, onChange, focus }: Props) {
         </div>
         {!win.open && <p className="note">{win.reason}</p>}
         <nav className="seg" aria-label="Trade desk">
-          <button className={view.kind === 'home' ? 'on' : ''} onClick={() => go({ kind: 'home' })}>
+          <button className={view.kind === 'home' ? 'on' : ''} aria-current={view.kind === 'home' ? 'page' : undefined} onClick={() => nav.reset(HOME)}>
             Overview
           </button>
-          <button className={view.kind === 'market' || (view.kind === 'card' && view.from === 'market') ? 'on' : ''} onClick={() => go({ kind: 'market' })}>
+          <button
+            className={view.kind === 'market' || (view.kind === 'card' && view.from === 'market') ? 'on' : ''}
+            aria-current={view.kind === 'market' ? 'page' : undefined}
+            onClick={() => nav.reset({ kind: 'market' })}
+          >
             Market
           </button>
-          <button className={view.kind === 'sell' ? 'on' : ''} disabled={!game.costars.length} onClick={() => go({ kind: 'sell', id: game.costars[0]?.id })}>
+          <button className={view.kind === 'sell' ? 'on' : ''} aria-current={view.kind === 'sell' ? 'page' : undefined} disabled={!game.costars.length} onClick={() => nav.reset({ kind: 'sell', id: game.costars[0]?.id })}>
             Sell
           </button>
         </nav>
-        {flash && (
-          <p className="flash" role="status">
-            {flash}
-          </p>
-        )}
+        <Flash msg={flash} />
       </div>
 
-      {view.kind === 'home' && <DeskOffers game={game} go={go} onChange={(s, m) => (s === game ? setFlash(m) : done(s, m))} />}
-      {view.kind === 'home' && <Overview game={game} go={go} onChange={(s, m) => (s === game ? setFlash(m) : done(s, m))} />}
+      {view.kind === 'home' && <DeskOffers game={game} push={nav.push} onChange={(s, m) => (s === game ? setFlash(m) : done(s, m))} />}
+      {view.kind === 'home' && <Overview game={game} push={nav.push} onChange={(s, m) => (s === game ? setFlash(m) : done(s, m))} />}
       {view.kind === 'home' && <TalksLog game={game} />}
-      {view.kind === 'market' && <Market game={game} open={(id) => go({ kind: 'card', id, from: 'market' })} />}
+      {view.kind === 'market' && <Market game={game} open={(id) => nav.push({ kind: 'card', id, from: 'market' }, `m:${id}`)} />}
       {view.kind === 'card' && (
         <Card
           game={game}
           id={view.id}
-          back={() => go({ kind: view.from })}
+          back={nav.back}
           offer={(teamId) => {
             const price = market(game).find((l) => l.id === view.id)?.price ?? 0;
-            go({ kind: 'offer', trade: { teamId, get: [view.id], give: [], assets: Math.min(price, game.assets), depth: 0 } });
+            nav.push({ kind: 'offer', trade: { teamId, get: [view.id], give: [], assets: Math.min(price, game.assets), depth: 0 } });
           }}
-          sell={() => go({ kind: 'sell', id: view.id })}
+          sell={() => nav.reset({ kind: 'sell', id: view.id })}
         />
       )}
       {view.kind === 'offer' && (
         <Offer
           game={game}
           trade={view.trade}
-          setTrade={(t) => setView({ kind: 'offer', trade: t })}
-          review={(t) => go({ kind: 'confirm', trade: t, back: { kind: 'offer', trade: t } })}
-          cancel={() => go({ kind: 'market' })}
+          setTrade={(t) => nav.replace({ kind: 'offer', trade: t })}
+          review={(t) => nav.push({ kind: 'confirm', trade: t })}
+          back={nav.back}
+          cancel={() => nav.reset({ kind: 'market' })}
           talk={(next, message) => {
             onChange(next);
             setFlash(message);
           }}
         />
       )}
-      {view.kind === 'sell' && <Sell game={game} id={view.id} pick={(id) => setView({ kind: 'sell', id })} review={(t) => go({ kind: 'confirm', trade: t, back: { kind: 'sell', id: view.id } })} />}
+      {view.kind === 'sell' && <Sell game={game} id={view.id} pick={(id) => nav.replace({ kind: 'sell', id })} review={(t) => nav.push({ kind: 'confirm', trade: t })} />}
       {view.kind === 'confirm' && (
         <Confirm
           game={game}
           trade={view.trade}
-          back={() => go(view.back)}
+          back={nav.back}
           confirm={() => {
             const r = applyTrade(game, view.trade);
             if (r.ok) done(r.state, r.message);
@@ -142,7 +146,7 @@ export function TradeDesk({ game, onChange, focus }: Props) {
 // Overview: needs, projection, rivals, your roster and role players
 // ---------------------------------------------------------------------------
 
-function Overview({ game, go, onChange }: { game: GameState; go: (v: View) => void; onChange: (s: GameState, message: string) => void }) {
+function Overview({ game, push, onChange }: { game: GameState; push: Push; onChange: (s: GameState, message: string) => void }) {
   const proj = useMemo(() => projectSeason(game, currentRoster(game), 300), [game]);
   const needs = teamNeeds(game);
   const win = windowStatus(game);
@@ -156,7 +160,7 @@ function Overview({ game, go, onChange }: { game: GameState; go: (v: View) => vo
   return (
     <>
       {want && (
-        <button className="card want" onClick={() => go({ kind: 'card', id: want, from: 'home' })}>
+        <button className="card want" data-nav={`w:${want}`} onClick={() => push({ kind: 'card', id: want, from: 'home' }, `w:${want}`)}>
           <span className="kicker">He asked for</span>
           <b>{name(want)}</b>
           <small>Land him before the season ends and he will remember it. Tap for his card.</small>
@@ -184,7 +188,7 @@ function Overview({ game, go, onChange }: { game: GameState; go: (v: View) => vo
             <dd>{pct(proj.titleOdds)}</dd>
           </div>
         </dl>
-        <h4>What the roster lacks</h4>
+        <Fold id="desk.needs" title="What the roster lacks" summary={needsSummary(needs)}>
         <ul className="needs">
           {needs.map((n) => (
             <li key={n.key} className={n.lacking ? 'lack' : ''}>
@@ -195,7 +199,8 @@ function Overview({ game, go, onChange }: { game: GameState; go: (v: View) => vo
             </li>
           ))}
         </ul>
-        <h4>Top rivals</h4>
+        </Fold>
+        <Fold id="desk.rivals" title="Top rivals" summary={proj.rivals[0] ? `${teamLabel(proj.rivals[0].teamId, game.idx)} ${proj.rivals[0].wins} W, ${pct(proj.rivals[0].titleOdds)} title` : ''}>
         <ul className="rivals-proj">
           {proj.rivals.map((r) => (
             <li key={r.teamId}>
@@ -209,6 +214,7 @@ function Overview({ game, go, onChange }: { game: GameState; go: (v: View) => vo
             </li>
           ))}
         </ul>
+        </Fold>
       </div>
 
       <div className="card">
@@ -222,7 +228,7 @@ function Overview({ game, go, onChange }: { game: GameState; go: (v: View) => vo
             const cost = extensionCost(game, c.id);
             return (
               <li key={c.id}>
-                <button className="row" onClick={() => go({ kind: 'card', id: c.id, from: 'home' })}>
+                <button className="row" data-nav={`r:${c.id}`} onClick={() => push({ kind: 'card', id: c.id, from: 'home' }, `r:${c.id}`)}>
                   <span className="who">
                     <b>{card.p.name}</b>
                     <small>
@@ -285,6 +291,11 @@ function Overview({ game, go, onChange }: { game: GameState; go: (v: View) => vo
       </div>
     </>
   );
+}
+
+function needsSummary(needs: ReturnType<typeof teamNeeds>): string {
+  const lack = needs.filter((n) => n.lacking);
+  return lack.length ? `Lacking: ${lack.map((n) => n.label.toLowerCase()).join(', ')}` : 'Nothing badly lacking';
 }
 
 function acquiredNote(game: GameState, id: string): string {
@@ -355,7 +366,7 @@ function Market({ game, open }: { game: GameState; open: (id: string) => void })
 
 function MarketRow({ l, idx, onClick }: { l: Listing; idx: number; onClick: () => void }) {
   return (
-    <button className="row" onClick={onClick}>
+    <button className="row" data-nav={`m:${l.id}`} onClick={onClick}>
       <span className="who">
         <b>{name(l.id)}</b>
         <small>
@@ -389,9 +400,7 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
   const maxProj = Math.max(1, ...c.projection.map((y) => y.high));
   return (
     <article className="card scard">
-      <button className="link back" onClick={back}>
-        ← Back
-      </button>
+      <BackButton onClick={back} />
       <header>
         <p className="kicker">{c.p.profile.archetype}</p>
         <h3>{c.p.name}</h3>
@@ -411,8 +420,7 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
         )}
       </header>
 
-      <section>
-        <h4>Contract</h4>
+      <Fold id="scout.contract" className="sec" title="Contract" summary={`${c.yearsLeft} ${c.yearsLeft === 1 ? 'year' : 'years'} left · ${c.tierLabel}${listing && listing.status !== 'untouchable' ? ` · asks ${listing.price} picks` : ''}`}>
         <dl className="facts">
           <div>
             <dt>Years left</dt>
@@ -435,10 +443,9 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
         </dl>
         {c.expiring && c.deal.rookie && <p className="note">Last year of his rookie deal: restricted free agency follows, so his team can match any offer and prices him as a long-term piece. On your roster, he re-signs or extends like anyone else.</p>}
         {c.expiring && !c.deal.rookie && <p className="note">Final year of his deal: cheaper to get, but he can leave next summer unless you extend him (cheaper now) or re-sign him in July.</p>}
-      </section>
+      </Fold>
 
-      <section>
-        <h4>Advanced metrics</h4>
+      <Fold id="scout.metrics" className="sec" title="Advanced metrics" summary={metricsSummary(m)}>
         <p className="note model">Model estimates for this timeline, not real statistics.</p>
         <dl className="metrics">
           <Metric label="Impact per 100" value={signed(m.impact.total, 1)} sub={`Off ${signed(m.impact.off, 1)} · Def ${signed(m.impact.def, 1)}`} />
@@ -457,10 +464,9 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
             </li>
           ))}
         </ul>
-      </section>
+      </Fold>
 
-      <section>
-        <h4>Projection</h4>
+      <Fold id="scout.projection" className="sec" title="Projection" summary={projSummary(c.projection)}>
         <ul className="proj">
           {c.projection.map((y) => (
             <li key={y.idx}>
@@ -480,10 +486,9 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
             </li>
           ))}
         </ul>
-      </section>
+      </Fold>
 
-      <section>
-        <h4>Fit beside LeBron{c.onYourTeam ? '' : ' and your co-stars'}</h4>
+      <Fold id="scout.fit" className="sec" title={`Fit beside LeBron${c.onYourTeam ? '' : ' and your co-stars'}`} summary={`Fit ×${c.fit.mult.toFixed(2)} · +${c.adjusted.toFixed(1)} to the cast`}>
         <ul className="fit">
           {c.fit.parts.map((p) => (
             <li key={p.key}>
@@ -497,9 +502,9 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
           Value {m.value} × fit {c.fit.mult.toFixed(2)} = <b>+{c.adjusted.toFixed(1)}</b> to the cast
           {!c.onYourTeam && game.costars.length >= MAX_COSTARS ? ' (your roster is full: one co-star would have to go back)' : ''}
         </p>
-      </section>
+      </Fold>
 
-      <div className="actions">
+      <StickyAction className="actions">
         {c.onYourTeam ? (
           <button className="primary wide" disabled={!win.open} onClick={sell}>
             Shop him to other teams
@@ -512,9 +517,20 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
           <p className="note">{listing ? 'His team will not discuss him.' : 'Not available.'}</p>
         )}
         {!win.open && <p className="note">{win.reason}</p>}
-      </div>
+      </StickyAction>
     </article>
   );
+}
+
+export function metricsSummary(m: ScoutingCard['metrics']): string {
+  return `Impact ${signed(m.impact.total, 1)} · ${m.winsAdded.toFixed(1)} wins added · risk ${m.riskGrade}`;
+}
+
+export function projSummary(p: { idx: number; mid: number }[]): string {
+  if (!p.length) return '';
+  const a = p[0];
+  const b = p[p.length - 1];
+  return p.length > 1 ? `${a.mid.toFixed(1)} now → ${b.mid.toFixed(1)} in ${seasonLabel(b.idx)}` : `${a.mid.toFixed(1)} this season`;
 }
 
 export function Metric({ label, value, sub }: { label: string; value: string; sub: string }) {
@@ -541,7 +557,7 @@ export function Bar({ value, max, bad }: { value: number; max: number; bad?: boo
 // Offer builder
 // ---------------------------------------------------------------------------
 
-function Offer({ game, trade, setTrade, review, cancel, talk }: { game: GameState; trade: Trade; setTrade: (t: Trade) => void; review: (t: Trade) => void; cancel: () => void; talk: (next: GameState, message: string) => void }) {
+function Offer({ game, trade, setTrade, review, back, cancel, talk }: { game: GameState; trade: Trade; setTrade: (t: Trade) => void; review: (t: Trade) => void; back: () => void; cancel: () => void; talk: (next: GameState, message: string) => void }) {
   const ev = evaluate(game, trade);
   const tt = talksWith(game, trade.teamId);
   const receiving = trade.give.length > 0 || trade.assets < 0 || trade.depth < 0;
@@ -558,6 +574,7 @@ function Offer({ game, trade, setTrade, review, cancel, talk }: { game: GameStat
 
   return (
     <div className="card offer">
+      <BackButton onClick={back} />
       <h3>Offer to {teamLabel(trade.teamId, game.idx)}</h3>
       <fieldset>
         <legend>You get</legend>
@@ -671,17 +688,19 @@ function Offer({ game, trade, setTrade, review, cancel, talk }: { game: GameStat
         />
       )}
 
-      <div className="actions">
-        {canAdd && (
-          <button className="primary alt wide" onClick={() => setTrade(addAssets ? { ...trade, assets: trade.assets + addAssets } : { ...trade, depth: trade.depth + addDepth })}>
+      {/* One primary sticks above the tab bar: the one-tap fix while they would say no, else the review. */}
+      <StickyAction className="actions">
+        {canAdd ? (
+          <button className="primary wide" onClick={() => setTrade(addAssets ? { ...trade, assets: trade.assets + addAssets } : { ...trade, depth: trade.depth + addDepth })}>
             {addAssets ? `Add ${picksAndCap(addAssets)}` : `Add ${addDepth} depth`}
-            {range && range.lo !== range.hi && <small>The top of their range: sure to be enough. Talking to them finds the real price.</small>}
+            <small>{range && range.lo !== range.hi ? 'The top of their range: sure to be enough. Talking to them finds the real price.' : 'Enough for a yes; then review the deal.'}</small>
           </button>
+        ) : (
+          <ReviewButton ev={ev} onClick={() => review(trade)} />
         )}
-        <button className="primary wide" disabled={!ev.valid || !ev.accepted} onClick={() => review(trade)}>
-          Review the deal
-          {(!ev.valid || !ev.accepted) && <small>{!ev.valid ? ev.problems[0] : 'They would say no as it stands'}</small>}
-        </button>
+      </StickyAction>
+      <div className="actions">
+        {canAdd && <ReviewButton ev={ev} onClick={() => review(trade)} />}
         {ev.valid && !ev.accepted && (
           <button
             className="primary alt wide"
@@ -706,6 +725,15 @@ function Offer({ game, trade, setTrade, review, cancel, talk }: { game: GameStat
         </button>
       </div>
     </div>
+  );
+}
+
+function ReviewButton({ ev, onClick }: { ev: ReturnType<typeof evaluate>; onClick: () => void }) {
+  return (
+    <button className="primary wide" disabled={!ev.valid || !ev.accepted} onClick={onClick}>
+      Review the deal
+      {(!ev.valid || !ev.accepted) && <small>{!ev.valid ? ev.problems[0] : 'They would say no as it stands'}</small>}
+    </button>
   );
 }
 
@@ -778,6 +806,7 @@ function Confirm({ game, trade, back, confirm }: { game: GameState; trade: Trade
   );
   return (
     <div className="card confirm">
+      <BackButton onClick={back} />
       <h3>Before and after</h3>
       <p className="note">{describeTrade(game, trade)}</p>
       <p className="note model">Model estimates for this timeline, not real statistics.</p>
@@ -841,14 +870,12 @@ function Confirm({ game, trade, back, confirm }: { game: GameState; trade: Trade
           <b>The mandate's budget:</b> payroll {r.budget.before} → {r.budget.after} units against a ceiling of {r.budget.budget}. {r.budget.line ?? 'Within the budget: no cost.'}
         </p>
       )}
-      <div className="actions">
+      <StickyAction className="actions">
         <button className="primary wide" disabled={!ev.valid || !ev.accepted} onClick={confirm}>
           Confirm the trade
+          {(!ev.valid || !ev.accepted) && <small>{!ev.valid ? ev.problems[0] : 'They would no longer say yes'}</small>}
         </button>
-        <button className="link" onClick={back}>
-          Back
-        </button>
-      </div>
+      </StickyAction>
     </div>
   );
 }
@@ -871,8 +898,7 @@ function describeTrade(game: GameState, t: Trade): string {
 
 function HowToRead() {
   return (
-    <details className="card howto">
-      <summary>How to read this</summary>
+    <Fold id="glossary" openWide={false} className="card howto" title="How to read this">
       <p className="note">Every number here is the game's own model for this timeline, not a real statistic.</p>
       <dl>
         <dt>Value</dt>
@@ -914,7 +940,7 @@ function HowToRead() {
         <dt>The mandate's budget</dt>
         <dd>A deal that takes payroll past the owner's budget for the season costs patience at once (shown in the before/after). The Owner screen in the front office has the terms.</dd>
       </dl>
-    </details>
+    </Fold>
   );
 }
 
@@ -970,7 +996,7 @@ function CounterPanel({ game, counter, accept, modify, walk }: { game: GameState
 
 const OFFER_STATE: Record<string, string> = { open: 'Open', waiting: 'Waiting', withdrawn: 'Withdrawn', accepted: 'Accepted', declined: 'Declined' };
 
-function DeskOffers({ game, go, onChange }: { game: GameState; go: (v: View) => void; onChange: (s: GameState, message: string) => void }) {
+function DeskOffers({ game, push, onChange }: { game: GameState; push: Push; onChange: (s: GameState, message: string) => void }) {
   const offers = deskOffers(game);
   if (!offers.length) return null;
   return (
@@ -992,10 +1018,10 @@ function DeskOffers({ game, go, onChange }: { game: GameState; go: (v: View) => 
               </span>
               {st.state === 'open' ? (
                 <span className="get">
-                  <button className="small" onClick={() => go({ kind: 'confirm', trade: t, back: { kind: 'home' } })}>
+                  <button className="small" data-nav={`o:${o.id}`} onClick={() => push({ kind: 'confirm', trade: t }, `o:${o.id}`)}>
                     Review
                   </button>
-                  <button className="small" onClick={() => go({ kind: 'offer', trade: t })}>
+                  <button className="small" onClick={() => push({ kind: 'offer', trade: t }, `o:${o.id}`)}>
                     Counter
                   </button>
                   <button className="small" onClick={() => onChange(declineOffer(game, o.id), `You declined ${teamLabel(o.teamId, game.idx)}'s offer.`)}>
@@ -1021,8 +1047,7 @@ function TalksLog({ game }: { game: GameState }) {
   if (!tk || (!tk.log.length && !Object.keys(tk.teams).length)) return null;
   const cold = Object.entries(tk.teams).filter(([, t]) => t.cold).map(([id]) => teamLabel(id, game.idx));
   return (
-    <div className="card">
-      <h3>Negotiation log</h3>
+    <Fold id="desk.log" className="card" level={3} title="Negotiation log" summary={`${tk.log.length} ${tk.log.length === 1 ? 'entry' : 'entries'}${cold.length ? ` · cold: ${cold.join(', ')}` : ''}`}>
       {cold.length > 0 && <p className="note">Cold for the rest of the window: {cold.join(', ')}.</p>}
       <ol className="talklog">
         {tk.log.map((l, i) => (
@@ -1030,6 +1055,6 @@ function TalksLog({ game }: { game: GameState }) {
         ))}
       </ol>
       <p className="note">The window's talks go into the season's moves when it closes. Last counter: {Object.values(tk.teams).some((t) => t.counter) ? Object.entries(tk.teams).filter(([, t]) => t.counter).map(([id, t]) => `${teamLabel(id, game.idx)} (${tradeLine(game, offerTrade(t.counter!))})`).join('; ') : 'none standing'}.</p>
-    </div>
+    </Fold>
   );
 }

@@ -1,5 +1,5 @@
 import { picksAndCap } from '../game/prices';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FIRST_YEAR, actAt, seasonLabel } from '../game/data';
 import { inboxDone, isLocked } from '../game/engine';
 import { EVENTS } from '../game/events';
@@ -10,6 +10,7 @@ import { HingeScout } from './HingeScout';
 import type { GameState } from '../game/types';
 import { Deltas } from './Meters';
 import { FloorCards } from './FloorCards';
+import { StickyAction } from './kit';
 
 interface Props {
   game: GameState;
@@ -32,6 +33,19 @@ export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Prop
   const done = inboxDone(game);
   const left = game.inbox.filter((i) => !i.resolved).length;
 
+  // When the open message changes after a reply or a tap, bring its top into view (under the sticky header).
+  const items = useRef(new Map<string, HTMLLIElement>());
+  const shown = useRef(openId);
+  useEffect(() => {
+    if (shown.current === openId) return;
+    shown.current = openId;
+    const el = openId ? items.current.get(openId) : null;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const top = document.querySelector('header.top')?.getBoundingClientRect().bottom ?? 0;
+    if (r.top < Math.max(0, top) || r.top > window.innerHeight * 0.6) el.scrollIntoView({ block: 'start' });
+  }, [openId]);
+
   return (
     <section>
       {summer && game.idx === act.from && (
@@ -49,7 +63,13 @@ export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Prop
           const locked = isLocked(game, item.id);
           const open = item.id === openId;
           return (
-            <li key={item.id} className={`msg${open ? ' open' : ''}${item.resolved ? ' done' : ''}${locked ? ' locked' : ''}`}>
+            <li
+              key={item.id}
+              ref={(el) => {
+                if (el) items.current.set(item.id, el);
+                else items.current.delete(item.id);
+              }}
+              className={`msg${open ? ' open' : ''}${item.resolved ? ' done' : ''}${locked ? ' locked' : ''}`}>
               <button className="msg-head" disabled={locked} aria-expanded={open} onClick={() => setPicked(item.id)}>
                 <span className="from">
                   {ev.from}
@@ -111,10 +131,12 @@ export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Prop
       {summer && onOpenOffice && <OfficeCards game={game} open={onOpenOffice} />}
       {onOpenOffice && <FloorCards game={game} open={onOpenOffice} />}
 
-      <button className="primary wide" disabled={!done} onClick={onNext}>
-        {summer ? 'Start the season' : 'Play out the season'}
-        {!done && <small>{left} {left === 1 ? 'message' : 'messages'} still to answer</small>}
-      </button>
+      <StickyAction>
+        <button className="primary wide" disabled={!done} onClick={onNext}>
+          {summer ? 'Start the season' : 'Play out the season'}
+          {!done && <small>{left} {left === 1 ? 'message' : 'messages'} still to answer</small>}
+        </button>
+      </StickyAction>
     </section>
   );
 }

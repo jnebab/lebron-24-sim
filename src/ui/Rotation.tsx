@@ -30,6 +30,7 @@ import { describeStar } from '../game/players';
 import { STAR_BY_ID } from '../game/stars';
 import type { Closing, GameState, MinutesPlan, Role, Rotation as RotationT, StretchRest, Usage } from '../game/types';
 import { pct, signed } from './ScoutBody';
+import { Fold } from './kit';
 
 interface Props {
   game: GameState;
@@ -162,16 +163,17 @@ export function Rotation({ game, onChange }: Props) {
         </nav>
         <ClosingNote game={game} />
 
-        <h4>What it does (model)</h4>
-        {fx.lines.length ? (
-          <ul className="reasons">
-            {fx.lines.map((l) => (
-              <li key={l}>{l}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="note">Nothing beyond the cast: an average coach and the auto rotation are the neutral baseline.</p>
-        )}
+        <Fold id="rotation.effects" title="What it does (model)" summary={fx.lines.length ? `${fx.lines.length} ${fx.lines.length === 1 ? 'effect' : 'effects'} on the season` : 'Neutral baseline'}>
+          {fx.lines.length ? (
+            <ul className="reasons">
+              {fx.lines.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="note">Nothing beyond the cast: an average coach and the auto rotation are the neutral baseline.</p>
+          )}
+        </Fold>
       </div>
       <MinutesCard game={game} onChange={onChange} editable={editable} />
     </>
@@ -295,8 +297,7 @@ function MinutesCard({ game, onChange, editable }: { game: GameState; onChange: 
 /** Glossary for the rotation and the minutes plan. */
 export function RotationHowTo() {
   return (
-    <details className="card howto">
-      <summary>How to read the rotation</summary>
+    <Fold id="glossary" openWide={false} className="card howto" title="How to read the rotation">
       <p className="note">Every number is the game's own model for this timeline, not a real statistic.</p>
       <dl>
         <dt>Auto and Custom</dt>
@@ -316,6 +317,6 @@ export function RotationHowTo() {
         <dt>Minutes plan</dt>
         <dd>His nightly target (32 to 40) and rest by stretch. More minutes win more games now and add wear and injury risk. The trainer memo's answers are presets: heavy (40, plays everything), standard (36, rests the last two weeks), managed (32, rests back-to-backs and the last two weeks). From 2023–24 MVP and All-NBA need 65 games.</dd>
       </dl>
-    </details>
+    </Fold>
   );
 }

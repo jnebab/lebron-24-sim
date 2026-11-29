@@ -22,22 +22,39 @@ import { STAR_BY_ID } from '../game/stars';
 import type { Coach as CoachT, CoachRatings, GameState } from '../game/types';
 import { Bar } from './TradeDesk';
 import { pct, signed } from './ScoutBody';
+import { BackButton, Flash, Fold, Sheet, StickyAction } from './kit';
+import { useNavView } from './nav';
 
 interface Props {
   game: GameState;
   onChange: (next: GameState) => void;
 }
 
-/** The head coach: the incumbent, his system against this roster, and this window's candidates. */
+type View = { kind: 'home' } | { kind: 'cand'; id: string };
+const HOME: View = { kind: 'home' };
+
+/** The head coach: the incumbent, his system against this roster, and this window's candidates (each a pushed card). */
 export function Coach({ game, onChange }: Props) {
-  const [open, setOpen] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<string | null>(null);
+  const nav = useNavView<View>('coach', HOME, (v) => (v.kind === 'cand' ? `cand:${v.id}` : v.kind));
+  const [asking, setAsking] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const st = staffStatus(game);
   const win = staffWindow(game);
   const pool = useMemo(() => (win ? candidates(game) : []), [game, win]);
   const hot = hotSeat(game);
   const c = game.coach;
+  const view = nav.view;
+  const x = view.kind === 'cand' ? pool.find((p) => p.id === view.id) : undefined;
+  const cost = x ? changeCost(game, x) : null;
+
+  const hire = () => {
+    if (!x) return;
+    const r = hireCoach(game, x.id);
+    setFlash(r.message);
+    setAsking(false);
+    if (r.ok) onChange(r.state);
+    nav.reset(HOME, true);
+  };
 
   return (
     <section className="desk">
@@ -52,85 +69,73 @@ export function Coach({ game, onChange }: Props) {
             Hot seat: {hot.why} {game.phase === 'offseason' ? 'Keeping him costs 3 owner patience when the season starts; replacing him this summer earns 4 back.' : ''}
           </p>
         )}
-        {flash && (
-          <p className="flash" role="status">
-            {flash}
-          </p>
-        )}
+        <Flash msg={flash} />
       </div>
 
-      <CoachCard game={game} c={c} current />
+      {x && cost ? (
+        <article className="card cand">
+          <BackButton onClick={nav.back}>Back to the candidates</BackButton>
+          <CoachCard game={game} c={x} />
+          <StickyAction className="actions">
+            <button className="primary wide" disabled={!st.open || cost.assets > game.assets} onClick={() => setAsking(true)}>
+              Hire him
+              <small>{cost.assets > game.assets ? `Needs ${cost.assets} picks & cap (you have ${game.assets})` : st.open ? `Costs ${cost.assets} picks & cap, ${signed(cost.patience)} owner patience, ${signed(cost.trust)} trust` : st.reason}</small>
+            </button>
+          </StickyAction>
+          <Sheet open={asking} title="Fire and hire?" onClose={() => setAsking(false)}>
+            <p className="note">
+              Replace the {c.archetype.toLowerCase()} with this {x.archetype.toLowerCase()}? {cost.assets} picks & cap, {signed(cost.patience)} owner patience, {signed(cost.trust)} trust.
+            </p>
+            <div className="sheet-actions">
+              <button className="primary wide" disabled={!st.open || cost.assets > game.assets} onClick={hire}>
+                Confirm: fire and hire
+              </button>
+              <button className="primary alt wide" data-autofocus onClick={() => setAsking(false)}>
+                Keep the current coach
+              </button>
+            </div>
+          </Sheet>
+        </article>
+      ) : (
+        <>
+          <CoachCard game={game} c={c} current />
 
-      <div className="card">
-        <h3>
-          Candidates <span className="count">{win ? (win === 'summer' ? `${pool.length} available this summer` : `${pool.length} available at the deadline`) : 'between windows'}</span>
-        </h3>
-        {!win ? (
-          <p className="note">Candidates are available in the summer and, once a season, at the trade deadline.</p>
-        ) : (
-          <ul className="mlist">
-            {pool.map((x) => {
-              const cost = changeCost(game, x);
-              const op = lebronOpinion(game, x);
-              return (
-                <li key={x.id}>
-                  <button className="row" aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}>
-                    <span className="who">
-                      <b>{x.archetype}</b>
-                      <small>
-                        {SYSTEMS[x.system].label} · age {x.age} · {TIER_LABEL[x.tier]}
-                      </small>
-                    </span>
-                    <span className="val">
-                      <b className="num">{avg(x.ratings).toFixed(1)}</b>
-                      <small>
-                        {cost.assets} pts · LeBron {op.score > 0 ? '+' : ''}
-                        {op.score}
-                      </small>
-                    </span>
-                  </button>
-                  {open === x.id && (
-                    <div className="minicard">
-                      <CoachCard game={game} c={x} />
-                      <div className="actions">
-                        {confirm === x.id ? (
-                          <>
-                            <p className="note">
-                              Replace the {c.archetype.toLowerCase()} with this {x.archetype.toLowerCase()}? {cost.assets} picks & cap, {signed(cost.patience)} owner patience, {signed(cost.trust)} trust.
-                            </p>
-                            <button
-                              className="primary wide"
-                              disabled={!st.open || cost.assets > game.assets}
-                              onClick={() => {
-                                const r = hireCoach(game, x.id);
-                                setFlash(r.message);
-                                setConfirm(null);
-                                setOpen(null);
-                                if (r.ok) onChange(r.state);
-                                window.scrollTo({ top: 0 });
-                              }}
-                            >
-                              Confirm: fire and hire
-                            </button>
-                            <button className="link" onClick={() => setConfirm(null)}>
-                              Keep the current coach
-                            </button>
-                          </>
-                        ) : (
-                          <button className="primary wide alt" disabled={!st.open || cost.assets > game.assets} onClick={() => setConfirm(x.id)}>
-                            Hire him
-                            <small>{cost.assets > game.assets ? `Needs ${cost.assets} picks & cap (you have ${game.assets})` : st.open ? `Costs ${cost.assets} picks & cap` : st.reason}</small>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+          <div className="card">
+            <h3>
+              Candidates <span className="count">{win ? (win === 'summer' ? `${pool.length} available this summer` : `${pool.length} available at the deadline`) : 'between windows'}</span>
+            </h3>
+            {!win ? (
+              <p className="note">Candidates are available in the summer and, once a season, at the trade deadline.</p>
+            ) : (
+              <ul className="mlist">
+                {pool.map((p) => {
+                  const pc = changeCost(game, p);
+                  const op = lebronOpinion(game, p);
+                  return (
+                    <li key={p.id}>
+                      <button className="row" data-nav={`c:${p.id}`} onClick={() => nav.push({ kind: 'cand', id: p.id }, `c:${p.id}`)}>
+                        <span className="who">
+                          <b>{p.archetype}</b>
+                          <small>
+                            {SYSTEMS[p.system].label} · age {p.age} · {TIER_LABEL[p.tier]}
+                          </small>
+                        </span>
+                        <span className="val">
+                          <b className="num">{avg(p.ratings).toFixed(1)}</b>
+                          <small>
+                            {pc.assets} pts · LeBron {op.score > 0 ? '+' : op.score < 0 ? '−' : ''}
+                            {Math.abs(op.score)}
+                          </small>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
       <HowToRead />
     </section>
   );
@@ -162,7 +167,7 @@ function CoachCard({ game, c, current = false }: { game: GameState; c: CoachT; c
         {current && <p className="kicker">Your head coach</p>}
         <h3>{c.archetype}</h3>
         <p className="note">
-          A {c.age}-year-old {c.background}. {c.experience ? `${c.experience} ${c.experience === 1 ? 'season' : 'seasons'} as a head coach before this job.` : 'His first NBA head job.'}
+          A {c.age}-year-old {c.background.replace(/^an? /, '')}. {c.experience ? `${c.experience} ${c.experience === 1 ? 'season' : 'seasons'} as a head coach before this job.` : 'His first NBA head job.'}
         </p>
       </header>
       <dl className="facts">
@@ -201,8 +206,7 @@ function CoachCard({ game, c, current = false }: { game: GameState; c: CoachT; c
           ))}
         </ul>
       </section>
-      <section>
-        <h4>Ratings</h4>
+      <Fold id="coach.ratings" className="sec" title="Ratings" summary={`Average ${avg(c.ratings).toFixed(1)} · offence ${c.ratings.offence}, defence ${c.ratings.defence}, stars ${c.ratings.stars}`}>
         <ul className="grades">
           {(Object.keys(RATING_LABEL) as (keyof CoachRatings)[]).map((k) => (
             <li key={k}>
@@ -215,9 +219,14 @@ function CoachCard({ game, c, current = false }: { game: GameState; c: CoachT; c
         <p className="note model">
           Model effects: {signed(fx.wins, 1)} regular-season wins, {signed(fx.playoff, 1)} playoff series strength, {signed((fx.wear - 1) * 100)}% wear, prospects ×{fx.youth.toFixed(2)}.
         </p>
-      </section>
-      <section>
-        <h4>{current ? 'His system and this roster' : 'This roster in his system'}</h4>
+      </Fold>
+      <Fold
+        id={current ? 'coach.mine' : 'coach.roster'}
+        className="sec"
+        open={!current}
+        title={current ? 'His system and this roster' : 'This roster in his system'}
+        summary={current ? `Cast on the floor ${castNow} (neutral ${castNeutral}) · ${before.wins} projected wins` : `Cast ${castNow} → ${castWith} · wins ${before.wins} → ${after.wins}`}
+      >
         <table className="ba">
           <thead>
             <tr>
@@ -260,9 +269,8 @@ function CoachCard({ game, c, current = false }: { game: GameState; c: CoachT; c
             Projected: {before.wins} wins, {pct(before.playoffOdds)} playoffs, {pct(before.titleOdds)} title (model, current roster and rotation).
           </p>
         )}
-      </section>
-      <section>
-        <h4>Reactions</h4>
+      </Fold>
+      <Fold id="coach.reactions" className="sec" title="Reactions" summary={`LeBron: ${op.label.toLowerCase()} · owner: ${cost ? `${signed(cost.patience)} patience` : hotSeatLine(game).toLowerCase()}`}>
         <div className="reacts">
           <div>
             <p>
@@ -291,7 +299,7 @@ function CoachCard({ game, c, current = false }: { game: GameState; c: CoachT; c
             )}
           </div>
         </div>
-      </section>
+      </Fold>
     </div>
   );
 }
@@ -305,8 +313,7 @@ function hotSeatLine(game: GameState): string {
 
 function HowToRead() {
   return (
-    <details className="card howto">
-      <summary>How to read this</summary>
+    <Fold id="glossary" openWide={false} className="card howto" title="How to read this">
       <p className="note">Every coach here is fictional and every number is the game's own model for this timeline, not a real statistic.</p>
       <dl>
         <dt>System</dt>
@@ -326,6 +333,6 @@ function HowToRead() {
         <dt>Hot seat</dt>
         <dd>After a bad season the owner wants a new coach: keeping him costs 3 patience when the season starts, replacing him in the summer earns 4 back.</dd>
       </dl>
-    </details>
+    </Fold>
   );
 }
