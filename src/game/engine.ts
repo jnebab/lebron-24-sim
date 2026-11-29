@@ -1,11 +1,14 @@
 import { seasonAwards } from './awards';
-import { GHOST, LOTTERY, OVR_CURVE, PPG_CURVE, SEASONS, TEAMS, actAt, ageAt, seasonLength, teamLabel } from './data';
+import { GHOST, LOTTERY, OVR_CURVE, SEASONS, TEAMS, actAt, ageAt, seasonLength, teamLabel } from './data';
 import { EVENTS, MIDSEASON_HINGE, OFFSEASON_HINGE, actPoolIds, midPoolIds } from './events';
 import { arrivalsFor, conferenceRivals, names, onRoster, placeStar, rosterFits, rosterTurnover, syncCast, type Rival } from './league';
 import { describeStar, seasonInjury } from './players';
 import { closeDraft, developProspects, openDraft } from './draft';
 import { closeFreeAgency, openFa } from './freeagency';
 import { STARS } from './stars';
+import { hotSeat, incumbentCoach, openStaff, seasonRapport } from './coach';
+import { AUTO_ROTATION, developmentStep, effectiveWorkload, floorCast, floorEffects, minutesPlan, planTerms } from './rotation';
+import { finalWhistle, tipOff } from './season';
 import { STAR_BY_ID, starValue } from './stars';
 import { closeOffice, emptyTalks, syncOffice } from './trades';
 import { newOwner, ownerVerdict } from './owner';
@@ -66,6 +69,22 @@ function applyEffects(s: GameState, fx: Effects): void {
 // Setup and inbox
 // ---------------------------------------------------------------------------
 
+/**
+ * Fills in anything a version-6 save from before the coach and rotation (or before
+ * the owner's mandate) lacks, with the defaults a new career would have. Mutates and returns it.
+ */
+export function repairSave(s: GameState): GameState {
+  s.coach ??= incumbentCoach(s.career, s.teamId, s.idx);
+  s.staff ??= { changed: '', news: [] };
+  s.rotation ??= { ...AUTO_ROTATION, roles: {} };
+  if (s.minutes === undefined) s.minutes = null;
+  if (s.run === undefined) s.run = null;
+  s.reports ??= [];
+  s.owner ??= newOwner();
+  s.talks ??= emptyTalks();
+  return s;
+}
+
 export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
   const s: GameState = {
     version: SAVE_VERSION,
@@ -99,6 +118,12 @@ export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
     prospects: [],
     draft: null,
     fa: null,
+    coach: incumbentCoach(seed | 0, 'CLE', 0),
+    staff: { changed: '', news: [] },
+    rotation: { ...AUTO_ROTATION, roles: {} },
+    minutes: null,
+    run: null,
+    reports: [],
     owner: newOwner(),
     talks: emptyTalks(),
   };
@@ -121,6 +146,7 @@ export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
   s.assets = pick.assets;
   s.patience = pick.patience;
   s.stints.push({ teamId: pick.teamId, fromIdx: 0 });
+  s.coach = incumbentCoach(s.career, pick.teamId, 0);
   if (pick.teamId !== 'CLE') {
     // The team that won the lottery takes him; the player it really drafted in 2003 goes to Cleveland.
     const swapped = STARS.filter((st) => st.draft2003 === pick.teamId);
@@ -152,8 +178,12 @@ function buildOffseason(s: GameState): void {
   openFa(s);
   if (s.idx > 0) {
     rosterTurnover(s);
+    developmentStep(s);
     developProspects(s);
   }
+  openStaff(s);
+  s.run = null;
+  s.reports = [];
   openDraft(s);
   const ids: string[] = [];
   const hinge = OFFSEASON_HINGE[s.idx];
@@ -197,6 +227,8 @@ export function choose(prev: GameState, itemId: string, choiceId: string): GameS
   const before = snapshot(s);
   if (choice.effects) applyEffects(s, choice.effects);
   const custom = choice.run?.(s, rngFor(s));
+  // The trainer memo picks one of the minutes plan's presets.
+  if (itemId === 'workload') s.minutes = null;
   syncCast(s);
   item.resolved = { choiceId, label: choice.label, outcome: custom || choice.outcome || '', deltas: diff(before, s) };
   syncOffice(s);
@@ -213,6 +245,9 @@ export function advance(prev: GameState): GameState {
     closeFreeAgency(s);
     closeOffice(s);
     syncCast(s);
+    // Tip-off first (at deadline prices), so the deadline memo can read the record so far.
+    s.phase = 'midseason';
+    startSeason(s);
     buildMidseason(s);
   }
   else if (s.phase === 'midseason') {
@@ -250,9 +285,11 @@ export function teamRating(s: Pick<GameState, 'cast' | 'trust'>, ovr: number, ca
 /** Games he plans to sit, and his injury risk, for a season (used by the sim and by projections). */
 export function availabilityPlan(s: GameState): { planned: number; risk: number } {
   const age = ageAt(s.idx);
-  const planned = s.workload === 'heavy' ? 0 : s.workload === 'standard' ? 3 : 10;
-  const risk = (2 + s.wear * 0.13 + Math.max(0, age - 34) * 1.1) * (s.workload === 'managed' ? 0.7 : s.workload === 'heavy' ? 1.2 : 1);
-  return { planned, risk };
+  // The minutes plan (the trainer memo's preset unless you set your own) and the coach's star management.
+  const terms = planTerms(minutesPlan(s));
+  const coachRisk = s.coach ? floorEffects(s).riskMult : 1;
+  const risk = (2 + s.wear * 0.13 + Math.max(0, age - 34) * 1.1) * terms.risk * coachRisk;
+  return { planned: terms.planned, risk };
 }
 
 /** Wins needed (82-game scale) to make the playoffs in his conference. */
@@ -261,8 +298,9 @@ export function playoffCutoff(s: GameState): number {
 }
 
 /** Playoff strength for a regular-season rating. */
-export function playoffPower(s: GameState, rating: number): number {
-  return rating + s.mods.wins * 0.5 + (overall(s) - 85) * 0.25;
+export function playoffPower(s: GameState, rating: number, floor = s.coach ? floorEffects(s).playoff : 0): number {
+  // `floor`: the coach's playoff adjustments and the closing lineup (0 when neutral).
+  return rating + s.mods.wins * 0.5 + (overall(s) - 85) * 0.25 + floor;
 }
 
 /**
@@ -270,17 +308,18 @@ export function playoffPower(s: GameState, rating: number): number {
  * the season simulator's formula with its dice replaced by their averages.
  * `cast` defaults to the cast meter (pass a hypothetical one to compare rosters).
  */
-export function expectedWins82(s: GameState, cast = s.cast): { wins82: number; rating: number } {
+export function expectedWins82(s: GameState, cast = s.coach ? floorCast(s) : s.cast): { wins82: number; rating: number; games: number } {
   const len = seasonLength(s.idx);
   const ovr = overall(s);
   const { planned, risk } = availabilityPlan(s);
   // Mean of risk * (0.2 + U * 1.7) * (8% chance of 2.5x).
   const missed = Math.round((planned + risk * 1.05 * 1.12 + s.mods.rest) * (len / 82));
   const games = clamp(len - missed, 20, len);
-  const minutes = s.workload === 'heavy' ? 2 : s.workload === 'managed' ? -2.5 : 0;
+  const minutes = planTerms(minutesPlan(s)).wins;
+  const floor = s.coach ? floorEffects(s).wins : 0;
   const rating = teamRating(s, ovr, cast);
   const absence = (len - games) * ((ovr - 74) / 60) * (82 / len);
-  return { wins82: clamp(rating + minutes + s.mods.wins - absence, 12, 70), rating };
+  return { wins82: clamp(rating + minutes + floor + s.mods.wins - absence, 12, 70), rating, games };
 }
 
 const ROUND_NAMES = ['first round', 'second round', 'conference finals', 'Finals'];
@@ -370,9 +409,25 @@ export function costarInjuries(s: GameState, seed: number): { loss: number; line
   return { loss, lines };
 }
 
+/**
+ * Tip-off (mutates the draft state): the season's dice are drawn and it is played
+ * to the trade deadline, which writes the 20-game and deadline reports. An owner
+ * who wanted a new coach after a bad year, and did not get one, loses a little patience.
+ */
+function startSeason(s: GameState): void {
+  if (s.coach && s.coach.teamId !== s.teamId) s.coach = incumbentCoach(s.career, s.teamId, s.idx);
+  const hot = s.coach ? hotSeat(s) : { hot: false, why: '' };
+  if (hot.hot && s.coach.since < s.idx) {
+    s.patience = clamp(s.patience - 3);
+    s.news.push('The owner wanted a new head coach after last season; keeping him cost you some patience.');
+  }
+  const len = seasonLength(s.idx);
+  const exp = expectedWins82(s);
+  tipOff(s, rngFor(s), { wins: Math.round((exp.wins82 / 82) * len), games: exp.games });
+}
+
 function simulateSeason(s: GameState): void {
-  const injuries = costarInjuries(s, s.seed);
-  const seasonCast = Math.max(0, s.cast - injuries.loss);
+  if (!s.run || s.run.idx !== s.idx) startSeason(s);
   const rng = rngFor(s);
   const before = snapshot(s);
   const len = seasonLength(s.idx);
@@ -380,21 +435,10 @@ function simulateSeason(s: GameState): void {
   const act = actAt(s.idx).n;
   const ovr = overall(s);
 
-  // Availability
-  const { planned, risk } = availabilityPlan(s);
-  const injured = risk * (0.2 + rng() * 1.7) * (rng() < 0.08 ? 2.5 : 1);
-  const missed = Math.round((planned + injured + s.mods.rest) * (len / 82));
-  const games = clamp(len - missed, 20, len);
-
-  // Regular season
-  const minutes = s.workload === 'heavy' ? 2 : s.workload === 'managed' ? -2.5 : 0;
-  const rating = teamRating(s, ovr, seasonCast);
-  const absence = (len - games) * ((ovr - 74) / 60) * (82 / len);
-  const wins82 = clamp(rating + minutes + s.mods.wins - absence + (rng() * 8 - 4), 12, 70);
-  const wins = Math.round((wins82 / 82) * len);
-
-  const ppg = Math.max(8, Math.round((PPG_CURVE[s.idx] + (58 - seasonCast) * 0.06 + (s.workload === 'heavy' ? 1.5 : s.workload === 'managed' ? -1.5 : 0) + s.mods.ppg - Math.max(0, s.wear - 55) * 0.05 + (rng() * 2.4 - 1.2)) * 10) / 10);
-  const points = Math.round(ppg * games);
+  // The regular season: the stretch to the deadline was played at tip-off; the rest follows the team as it is now.
+  const fin = finalWhistle(s);
+  const { line, wins, games, ppg, points, wins82 } = fin;
+  const rating = line.rating;
 
   // Playoffs
   const conf = TEAMS[s.teamId].conf;
@@ -418,8 +462,10 @@ function simulateSeason(s: GameState): void {
     }
     delete s.want;
   }
-  const load = s.workload === 'heavy' ? 5.5 : s.workload === 'standard' ? 3.5 : 1.5;
-  s.wear = clamp(s.wear + load * (games / len) + level * 0.3 - 2);
+  const plan = minutesPlan(s);
+  // Wear: the minutes plan's load, usage, and the coach's star management (the old numbers when neutral).
+  s.wear = clamp(s.wear + line.load * line.wearMult * (games / len) + level * 0.3 - 2);
+  if (s.coach) seasonRapport(s, level, plan.target >= 38);
   // Contracts expire and role players age; deep benches are expensive to keep together.
   // Champions get poached and paid: each title costs extra role players, which keeps
   // a sensible front office from stacking eight or more rings in a row.
@@ -442,11 +488,12 @@ function simulateSeason(s: GameState): void {
     wins82,
     ovr,
     wear: before.wear,
-    workload: s.workload,
+    workload: effectiveWorkload(s),
     mvp,
     fmvp,
   });
 
+  const run = s.run!;
   const record: SeasonRecord = {
     idx: s.idx,
     teamId: s.teamId,
@@ -463,12 +510,18 @@ function simulateSeason(s: GameState): void {
     champion,
     moves: s.news,
     beat,
-    injuries: injuries.lines,
+    injuries: line.injuryLines,
+    reports: [...s.reports.slice(0, 2), fin.sixty],
+    plan: { ...run.plan, actualMinutes: fin.actualMinutes },
+    coach: s.coach?.archetype,
   };
   s.news = [];
+  if (s.staff) s.staff = { ...s.staff, news: [] };
   s.history.push(record);
   s.phase = 'recap';
   s.inbox = [];
+  s.run = null;
+  s.reports = [];
 }
 
 /**

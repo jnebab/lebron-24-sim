@@ -5,6 +5,7 @@ import { TARGET_LABEL, budgetLabel, ownerProfile, resultFor, resultLine } from '
 import type { GameState } from '../game/types';
 import { CompareTable } from './Ledger';
 import { Deltas } from './Meters';
+import { PlanVsActual, Reports, ReportsHowTo } from './SeasonReports';
 
 export function Recap({ game, onNext }: { game: GameState; onNext: () => void }) {
   const r = game.history[game.history.length - 1];
@@ -99,6 +100,16 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
             {verdict.kind === 'stretch' ? ', a stretch promise you made' : verdict.kind === 'retool' ? ', a retool year' : verdict.kind === 'plan' ? ', year one of a two-year plan' : ''}. {ownerProfile(verdict.teamId).label} owner: {verdict.patience >= 0 ? '+' : '−'}
             {Math.abs(verdict.patience)} patience on the result{verdict.overrun ? `, after −${verdict.overrun} for going over the budget during the year` : ''}.
           </p>
+        </div>
+      )}
+
+      {(r.reports?.length ?? 0) > 0 && (
+        <div className="card season-card">
+          <h3>The season</h3>
+          {r.coach && <p className="note">Head coach: {r.coach.toLowerCase().replace(/^./, (x) => x.toUpperCase())}.</p>}
+          <PlanVsActual h={r} />
+          <Reports reports={r.reports!} idx={r.idx} />
+          <ReportsHowTo />
         </div>
       )}
 

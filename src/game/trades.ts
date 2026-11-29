@@ -10,9 +10,10 @@
  */
 import { TEAMS, actAt, teamLabel } from './data';
 import { EVENTS } from './events';
-import { MAX_COSTARS, addCostar, contractOf, contractYearsLeft, names, onRoster, placeStar, rivalField, syncCast, whereIs, youthAt, type Rival } from './league';
-import { ageOf, describeStar, hash, newDeal, resignCost, salaryTier, valueAt, type Tier } from './players';
-import { currentRoster, outlook, projectSeason, rosterFitsFor, scoutingCard, type OutlookYear, type Roster, type SeasonProjection } from './scouting';
+import { MAX_COSTARS, addCostar, contractOf, contractYearsLeft, names, onRoster, placeStar, rivalField, syncCast, whereIs, type Rival } from './league';
+import { ageOf, describeStar, hash, newDeal, resignCost, salaryTier, type Tier } from './players';
+import { currentRoster, outlook, projectSeason, scoutingCard, type OutlookYear, type Roster, type SeasonProjection } from './scouting';
+import { floorRosterCast, floorRosterFits } from './rotation';
 import { STARS, STAR_BY_ID, starValue } from './stars';
 import { depthBuyCost, depthSellValue, picksAndCap } from './prices';
 import { agreeInPlace, budgetOverrun, chargeOverrun, currentMandate, payrollOf, syncOwner, type Overrun } from './owner';
@@ -191,7 +192,8 @@ export function market(s: GameState): Listing[] {
     const v = starValue(st, s.idx);
     if (!team || !TEAMS[team] || team === s.teamId || v < MARKET_MIN) continue;
     const info = marketStatus(s, st.id, ctx);
-    const fit = rosterFitsFor(st.id, mine, s.idx);
+    // Fit on the floor: the coach's system and the rotation (neutral = the plain fit).
+    const fit = floorRosterFits(s, [...mine, st.id])[st.id];
     const deal = contractOf(s, st.id, s.idx);
     out.push({
       id: st.id,
@@ -470,7 +472,7 @@ export function reaction(s: GameState, t: Trade, castAfter?: number): Reaction {
       trustWhy.push(`He liked playing with ${st.name}.`);
     }
   }
-  if (castAfter !== undefined && act >= 2 && castAfter < s.cast - 4) {
+  if (castAfter !== undefined && act >= 2 && castAfter < projectCast(s, currentRoster(s)) - 4) {
     trust -= 3;
     trustWhy.push('He sees the team getting worse in the middle of his prime.');
   }
@@ -572,13 +574,13 @@ export function applyTrade(prev: GameState, t: Trade): DealResult {
   return { state: s, ok: true, message: line };
 }
 
+/** The supporting cast for a roster as the coach and rotation use it (the floor; the plain cast when neutral). */
 export function projectCast(s: GameState, r: Roster): number {
-  const fits = rosterFitsAll(r.costars, s.idx);
-  return Math.round(Math.max(0, Math.min(100, r.depth + (r.youth ?? youthAt(s, s.idx)) + r.costars.reduce((a, id) => a + valueAt(STAR_BY_ID[id], s.idx) * fits[id], 0))));
+  return Math.round(Math.max(0, Math.min(100, floorRosterCast(s, r))));
 }
 
-function rosterFitsAll(ids: string[], idx: number): Record<string, number> {
-  return Object.fromEntries(ids.map((id) => [id, rosterFitsFor(id, ids, idx).mult]));
+function rosterFitsAll(s: GameState, ids: string[]): Record<string, number> {
+  return Object.fromEntries(Object.entries(floorRosterFits(s, ids)).map(([id, f]) => [id, f.mult]));
 }
 
 // ---------------------------------------------------------------------------
@@ -717,7 +719,7 @@ export interface Preview {
 }
 
 function side(s: GameState, r: Roster, trials: number): Side {
-  return { roster: r, cast: projectCast(s, r), fits: rosterFitsAll(r.costars, s.idx), season: projectSeason(s, r, trials), outlook: outlook(s, r, 3) };
+  return { roster: r, cast: projectCast(s, r), fits: rosterFitsAll(s, r.costars), season: projectSeason(s, r, trials), outlook: outlook(s, r, 3) };
 }
 
 /** Before/after for a deal: cast, fit, wins, title odds, three-year outlook and both reactions. Never touches the save's rng. */

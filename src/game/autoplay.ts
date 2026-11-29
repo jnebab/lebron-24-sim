@@ -14,8 +14,11 @@ import { rosterFitsFor } from './scouting';
 import { availableAt, bestAvailable, draftPlayer, draftStatus, pickValue, prospectView, reportCost, scout, sellPick, tradeUp, tradeUpEval, valueScore } from './draft';
 import { OFFER_TIERS, SIGN_COST, capSheet, decideOwn, faStatus, freeAgents, ownFreeAgents, rolePlayers, signRolePlayer, signingChance, submitBid, type FreeAgent, type Offer, type Pitch } from './freeagency';
 import { hash } from './players';
+import type { Choice, Coach, GameState, Rotation } from './types';
+import { candidates, changeCost, coachEffects, hireCoach, staffStatus } from './coach';
+import { floorCast, moodOf, profileScores } from './rotation';
+import { describeStar } from './players';
 import { mandatePick, workOffers } from './autoOffice';
-import type { Choice, GameState } from './types';
 
 export type Policy = (s: GameState, itemId: string, choices: Choice[]) => number;
 export type DeskPolicy = (s: GameState) => GameState;
@@ -166,6 +169,7 @@ function extendWorthKeeping(s: GameState, minValue: number, reserve: number): Ga
  * good-fit star it can afford outright when there is room and a reason to.
  */
 export const sensibleDesk: DeskPolicy = (s) => {
+  s = sensibleStaff(s);
   if (!windowStatus(s).open) return s;
   s = workOffers(s, 'sensible');
   s = extendWorthKeeping(s, 8, 5);
@@ -186,7 +190,7 @@ export const sensibleDesk: DeskPolicy = (s) => {
  * asking price without weighing fit or age. `firstDesk` takes the top of the market
  * list as it is sorted on screen; `randomDesk` takes any of them.
  */
-export const randomDesk: DeskPolicy = (s) => unskilledDesk(workOffers(s, 'scatter'), (st, n) => Math.abs(st.seed) % n);
+export const randomDesk: DeskPolicy = (s) => unskilledDesk(workOffers(randomStaff(s), 'scatter'), (st, n) => Math.abs(st.seed) % n);
 export const firstDesk: DeskPolicy = (s) => unskilledDesk(workOffers(s, 'first'), () => 0);
 
 function unskilledDesk(s: GameState, pickIndex: (s: GameState, n: number) => number): GameState {
@@ -241,6 +245,7 @@ function rosterCast(s: GameState, ids: string[], depth: number, idx = s.idx): nu
  * per point spent (including swaps when the roster is full), and shops at the deadline.
  */
 export const savvyDesk: DeskPolicy = (s) => {
+  s = sensibleStaff(s, true);
   if (!windowStatus(s).open) return s;
   s = workOffers(s, 'savvy');
   s = extendWorthKeeping(s, 7, 0);
@@ -472,3 +477,88 @@ export const frontOffice: OfficePolicy = (s) => {
 
 /** Trade-savvy desk plus the whole front office. */
 export const frontOfficeDesk: DeskPolicy = withOffice(savvyDesk, frontOffice);
+
+// ---------------------------------------------------------------------------
+// The head coach and the rotation
+// ---------------------------------------------------------------------------
+
+/** Switch for the balance report: with staff work off, every policy keeps the coach and the auto rotation it is given. */
+export const STAFF = { enabled: true };
+
+/** A coach's worth to this roster, in wins (82-game scale): his system's floor cast, his ratings, his playoff edge. */
+export function coachWorth(s: GameState, c: Coach): number {
+  const cast = floorCast(s, s.costars.map((x) => x.id), s.depth, c, s.rotation);
+  const fx = coachEffects(c);
+  return cast * 0.42 + fx.wins + fx.playoff * 1.5;
+}
+
+/**
+ * A sensible rotation: start from auto; a second ball-dominant creator becomes the
+ * sixth man when it helps and he will not be unhappy; the best creator runs the
+ * second unit; the closing group leans to what the roster does best.
+ */
+export function sensibleRotation(s: GameState): Rotation {
+  const ids = s.costars.map((c) => c.id);
+  const rot: Rotation = { auto: false, roles: Object.fromEntries(ids.map((id) => [id, 'starter' as const])), closing: 'balanced', usage: 'shared', bench: '' };
+  const dom = ids.filter((id) => describeStar(id).profile.ballNeed >= 7).sort((a, b) => starValue(STAR_BY_ID[a], s.idx) - starValue(STAR_BY_ID[b], s.idx));
+  if (dom.length >= 2) {
+    const alt: Rotation = { ...rot, roles: { ...rot.roles, [dom[0]]: 'sixth' } };
+    if (floorCast(s, ids, s.depth, s.coach, alt) > floorCast(s, ids, s.depth, s.coach, rot) && moodOf(s, dom[0], alt).mood === 'content') rot.roles = alt.roles;
+  }
+  const creator = ids.filter((id) => describeStar(id).profile.creation >= 7).sort((a, b) => describeStar(b).profile.creation - describeStar(a).profile.creation)[0];
+  if (creator) rot.bench = creator;
+  const { off, def } = profileScores(s, ids, rot);
+  if (Math.abs(off - def) * 0.25 - 0.25 > 0.05) rot.closing = off > def ? 'offence' : 'defence';
+  return rot;
+}
+
+/**
+ * Sensible staff work: in the summer, replace the coach when a candidate is clearly
+ * worth more to this roster than he costs (an obvious system mismatch, or a much
+ * better coach the budget allows); every window, a sensible rotation. `savvy` reads
+ * the market a little more keenly.
+ */
+export function sensibleStaff(s: GameState, savvy = false): GameState {
+  if (!STAFF.enabled) return s;
+  if (s.phase !== 'offseason' && s.phase !== 'midseason') return s;
+  if (s.phase === 'offseason' && staffStatus(s).open) {
+    const now = coachWorth(s, s.coach);
+    const reserve = savvy ? 4 : 6;
+    let best: { id: string; gain: number } | null = null;
+    for (const c of candidates(s)) {
+      const cost = changeCost(s, c);
+      if (cost.assets > s.assets - reserve) continue;
+      const gain = coachWorth(s, c) - now - cost.assets * 0.22 + cost.patience * (s.patience < 35 ? 0.25 : 0.08) + cost.trust * 0.25;
+      if (gain > (savvy ? 1 : 1.2) && (!best || gain > best.gain)) best = { id: c.id, gain };
+    }
+    if (best) {
+      const r = hireCoach(s, best.id);
+      if (r.ok) s = r.state;
+    }
+  }
+  const rot = sensibleRotation(s);
+  if (JSON.stringify(rot) === JSON.stringify(s.rotation)) return s;
+  s = structuredClone(s);
+  s.rotation = rot;
+  return s;
+}
+
+/** Random-ish staff work, for the scatter policy: now and then a new coach from the pool, now and then a random usage split. */
+export function randomStaff(s: GameState): GameState {
+  if (!STAFF.enabled) return s;
+  if (s.phase !== 'offseason') return s;
+  const r = (k: string) => hash('scatter-staff', s.career, s.idx, k);
+  if (staffStatus(s).open && r('hire') < 0.25) {
+    const pool = candidates(s).filter((c) => changeCost(s, c).assets <= s.assets);
+    if (pool.length) {
+      const res = hireCoach(s, pool[Math.floor(r('who') * pool.length)].id);
+      if (res.ok) s = res.state;
+    }
+  }
+  if (r('rot') < 0.3) {
+    s = structuredClone(s);
+    const usages: Rotation['usage'][] = ['lebron', 'shared', 'costar'];
+    s.rotation = { auto: false, roles: {}, closing: 'balanced', usage: usages[Math.floor(r('usage') * 3)], bench: '' };
+  }
+  return s;
+}
