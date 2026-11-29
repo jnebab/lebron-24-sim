@@ -5,6 +5,7 @@ import { TARGET_LABEL, budgetLabel, ownerProfile, resultFor, resultLine } from '
 import type { GameState } from '../game/types';
 import { CompareTable } from './Ledger';
 import { Deltas } from './Meters';
+import { Fold, StickyAction } from './kit';
 import { PlanVsActual, Reports, ReportsHowTo } from './SeasonReports';
 
 export function Recap({ game, onNext }: { game: GameState; onNext: () => void }) {
@@ -108,7 +109,9 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
           <h3>The season</h3>
           {r.coach && <p className="note">Head coach: {r.coach.toLowerCase().replace(/^./, (x) => x.toUpperCase())}.</p>}
           <PlanVsActual h={r} />
-          <Reports reports={r.reports!} idx={r.idx} />
+          <Fold id="season.reports" title="The checkpoint reports" summary={reportsSummary(r)}>
+            <Reports reports={r.reports!} idx={r.idx} />
+          </Fold>
           <ReportsHowTo />
         </div>
       )}
@@ -130,9 +133,17 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
         <Deltas deltas={r.deltas} />
       </div>
 
-      <button className="primary wide" onClick={onNext}>
-        {last ? 'See the career retrospective' : `On to the summer of ${FIRST_YEAR + r.idx + 1}`}
-      </button>
+      <StickyAction>
+        <button className="primary wide" onClick={onNext}>
+          {last ? 'See the career retrospective' : `On to the summer of ${FIRST_YEAR + r.idx + 1}`}
+        </button>
+      </StickyAction>
     </section>
   );
+}
+
+function reportsSummary(r: { reports?: { wins: number; losses: number; seed: number }[] }): string {
+  const n = r.reports?.length ?? 0;
+  const last = r.reports?.[n - 1];
+  return last ? `${n} ${n === 1 ? 'report' : 'reports'} · last: ${last.wins}–${last.losses}, seed ${last.seed}` : '';
 }

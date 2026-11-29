@@ -2,6 +2,7 @@ import { seasonLength } from '../game/data';
 import { AWARD_ERA, AWARD_GAMES } from '../game/rotation';
 import { STAR_BY_ID } from '../game/stars';
 import type { Checkpoint, SeasonRecord } from '../game/types';
+import { Fold } from './kit';
 
 const TITLES: Record<number, string> = { 0: 'The 20-game report', 1: 'The deadline report', 2: 'The 60-game report' };
 
@@ -123,8 +124,7 @@ const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}
 
 export function ReportsHowTo() {
   return (
-    <details className="howto">
-      <summary>How to read the reports</summary>
+    <Fold id="glossary" openWide={false} className="howto" title="How to read the reports">
       <dl>
         <dt>Checkpoints</dt>
         <dd>Reports at about 20 games, at the trade deadline (about 50) and at about 60, scaled for short seasons. The first two arrive with the deadline inbox; the third with the season review.</dd>
@@ -137,6 +137,6 @@ export function ReportsHowTo() {
         <dt>What the data says</dt>
         <dd>Two or three suggestions with the model's number behind each, most valuable first. Suggestions, not orders.</dd>
       </dl>
-    </details>
+    </Fold>
   );
 }

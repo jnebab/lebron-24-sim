@@ -1,12 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SEASONS, actAt, seasonLabel, teamName } from '../game/data';
 import { SAVE_VERSION, advance, choose, newGame, repairSave } from '../game/engine';
+import { hotSeat, staffStatus } from '../game/coach';
+import { draftStatus } from '../game/draft';
+import { faStatus, ownFreeAgents } from '../game/freeagency';
+import { currentMandate, defaultMandate } from '../game/owner';
+import { deskOffers, offerState, windowStatus } from '../game/trades';
 import type { GameState } from '../game/types';
 import { Awards } from './Awards';
 import { Finale } from './Finale';
 import { Inbox } from './Inbox';
+import { Icon, Sheet, TopButton } from './kit';
 import { Ledger, Timeline } from './Ledger';
-import { Meters } from './Meters';
+import { Meters, MetersCompact } from './Meters';
+import { popToRoot, unwindNav } from './nav';
+import { reducedMotion } from './phone';
 import { Recap } from './Recap';
 import { Roster } from './Roster';
 import { Title } from './Title';
@@ -38,11 +46,34 @@ function load(): GameState | null {
   }
 }
 
+/** Something to act on in each office view (a dot on its chip; the reason goes to screen readers). */
+function officeDots(game: GameState): Partial<Record<OfficeView, string>> {
+  const out: Partial<Record<OfficeView, string>> = {};
+  const live = game.phase === 'offseason' || game.phase === 'midseason';
+  if (!live) return out;
+  if (windowStatus(game).open && deskOffers(game).some((o) => offerState(game, o).state === 'open')) out.desk = 'Offers waiting on your desk';
+  const d = draftStatus(game);
+  if (d.open && d.room?.slot && !d.room.done) out.draft = 'Your pick is still to make';
+  if (faStatus(game).open && ownFreeAgents(game).length > 0) out.fa = 'Free agents of yours to decide on';
+  if (game.phase === 'offseason') {
+    const m = currentMandate(game) ?? defaultMandate(game);
+    if (m && !m.agreed) out.owner = 'The mandate is not agreed';
+  }
+  if (hotSeat(game).hot && staffStatus(game).open) out.coach = 'Your coach is on the hot seat';
+  return out;
+}
+
 export function App() {
   const [game, setGame] = useState<GameState | null>(load);
   const [tab, setTab] = useState<Tab>('desk');
   const [rosterView, setRosterView] = useState<OfficeView>('roster');
   const [deskFocus, setDeskFocus] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [more, setMore] = useState(false);
+  const memo = useRef(new Map<string, number>());
+  const restore = useRef<number | null>(null);
+  const officeNav = useRef<HTMLElement>(null);
+  const screen = tab === 'roster' ? `office:${rosterView}` : tab;
 
   useEffect(() => {
     try {
@@ -53,66 +84,121 @@ export function App() {
     }
   }, [game]);
 
+  // A reload that landed on a pushed card: start from the screen's root.
+  useEffect(() => unwindNav(), []);
+
+  // Each tab and office view comes back where it was left.
+  useLayoutEffect(() => {
+    if (restore.current === null) return;
+    window.scrollTo(0, restore.current);
+    restore.current = null;
+  }, [screen, game?.idx, game?.phase]);
+
+  // The active office chip stays in view in the scrolling row.
+  useEffect(() => {
+    const nav = officeNav.current;
+    const b = nav?.querySelector<HTMLElement>('button.on');
+    if (!nav || !b || nav.scrollWidth <= nav.clientWidth) return;
+    if (b.offsetLeft < nav.scrollLeft + 8) nav.scrollLeft = b.offsetLeft - 16;
+    else if (b.offsetLeft + b.offsetWidth > nav.scrollLeft + nav.clientWidth - 8) nav.scrollLeft = b.offsetLeft + b.offsetWidth - nav.clientWidth + 16;
+  }, [screen]);
+
   if (!game) return <Title onStart={(mode) => setGame(newGame(mode, Date.now() % 2147483647))} />;
+
+  /** Switch screens. `top`: a genuinely new screen (opened from a card in the inbox), not a return to one. */
+  const show = (t: Tab, v: OfficeView = rosterView, top = false) => {
+    const next = t === 'roster' ? `office:${v}` : t;
+    setMore(false);
+    if (next === screen && !top) {
+      // Tapping the tab you are on: back to its root, then to the top (as iOS does).
+      if (!popToRoot()) window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+      return;
+    }
+    memo.current.set(screen, window.scrollY);
+    unwindNav();
+    restore.current = top ? 0 : memo.current.get(next) ?? 0;
+    setTab(t);
+    if (t === 'roster') setRosterView(v);
+  };
 
   const step = () => {
     setGame(advance(game));
     setDeskFocus(null);
+    memo.current.clear();
+    unwindNav();
     window.scrollTo({ top: 0 });
   };
   const openDesk = (focus: string | null = null) => {
     setDeskFocus(focus);
-    setRosterView('desk');
-    setTab('roster');
-    window.scrollTo({ top: 0 });
+    show('roster', 'desk', true);
   };
-  const openOffice = (view: OfficeView) => {
-    setRosterView(view);
-    setTab('roster');
-    window.scrollTo({ top: 0 });
-  };
+  const openOffice = (view: OfficeView) => show('roster', view, true);
   const deskAvailable = game.phase === 'offseason' || game.phase === 'midseason';
   const restart = () => {
-    if (game.phase === 'finale' || window.confirm('Abandon this career and start over?')) {
-      setGame(null);
-      setTab('desk');
-    }
+    setAsking(false);
+    unwindNav();
+    memo.current.clear();
+    setGame(null);
+    setTab('desk');
   };
+  const askRestart = () => (game.phase === 'finale' ? restart() : setAsking(true));
 
   const act = actAt(game.idx);
-  // [id, label, short label for narrow screens]
-  const desk = game.phase === 'recap' ? ['Front page', 'Paper'] : game.phase === 'finale' ? ['Retrospective', 'Career'] : ['Inbox', 'Inbox'];
-  const tabs: [Tab, string, string][] = [
-    ['desk', desk[0], desk[1]],
-    ['roster', 'Front office', 'Office'],
-    ['ledger', 'Ledger', 'Ledger'],
-    ['timeline', 'Timeline', 'Timeline'],
-    ['awards', 'Awards', 'Awards'],
+  const live = game.phase === 'offseason' || game.phase === 'midseason';
+  const toAnswer = live ? game.inbox.filter((i) => !i.resolved).length : 0;
+  const dots = officeDots(game);
+  // [id, label, short label for narrow screens, icon]
+  const desk = game.phase === 'recap' ? ['Front page', 'Paper', 'paper'] : game.phase === 'finale' ? ['Retrospective', 'Career', 'star'] : ['Inbox', 'Inbox', 'inbox'];
+  const tabs: [Tab, string, string, Parameters<typeof Icon>[0]['name']][] = [
+    ['desk', desk[0], desk[1], desk[2]],
+    ['roster', 'Front office', 'Office', 'office'],
+    ['ledger', 'Ledger', 'Ledger', 'ledger'],
+    ['timeline', 'Timeline', 'Timeline', 'timeline'],
+    ['awards', 'Awards', 'Awards', 'awards'],
   ];
 
   return (
     <div className="app">
-      <header className="top">
-        <div className="top-row">
-          <span className="wordmark">24 Seasons</span>
-          <button className="link" onClick={restart}>
-            New career
-          </button>
-        </div>
-        <div className="where">
-          <strong>{teamName(game.teamId)}</strong>
-          <span>
-            Year {game.idx + 1} of {SEASONS} · {seasonLabel(game.idx)}
+      <header className={`top${more ? ' open' : ''}`}>
+        {/* Phones: one compact line under the Dynamic Island; tap for the full header. */}
+        <button className="top-bar" aria-expanded={more} aria-controls="top-more" onClick={() => setMore(!more)}>
+          <span className="tb-where">
+            <b>{teamName(game.teamId)}</b> · {seasonLabel(game.idx)} · Year {game.idx + 1}/{SEASONS}
           </span>
-          <span className="act">
-            Act {act.n}: {act.name}
+          {game.phase !== 'finale' && <MetersCompact game={game} />}
+          <span className="tb-more" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18">
+              <path d="m6 9.5 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </span>
+          <span className="sr">{more ? 'Hide' : 'Show'} the meters in full, the mandate and the menu</span>
+        </button>
+        <div className="top-more" id="top-more">
+          <div className="top-row">
+            <span className="wordmark">24 Seasons</span>
+            <button className="link restart" onClick={askRestart}>
+              New career
+            </button>
+          </div>
+          <div className="where">
+            <strong>{teamName(game.teamId)}</strong>
+            <span>
+              Year {game.idx + 1} of {SEASONS} · {seasonLabel(game.idx)}
+            </span>
+            <span className="act">
+              Act {act.n}: {act.name}
+            </span>
+          </div>
+          {game.phase !== 'finale' && <Meters game={game} />}
+          {live && <MandateLine game={game} onOpen={() => openOffice('owner')} />}
         </div>
-        {game.phase !== 'finale' && <Meters game={game} />}
-        {(game.phase === 'offseason' || game.phase === 'midseason') && <MandateLine game={game} onOpen={() => openOffice('owner')} />}
-        <nav className="tabs" aria-label="Views">
-          {tabs.map(([id, label, short]) => (
-            <button key={id} className={tab === id ? 'on' : ''} aria-current={tab === id} onClick={() => setTab(id)}>
+      </header>
+
+      <nav className="tabs" aria-label="Views">
+        {tabs.map(([id, label, short, icon]) => (
+          <button key={id} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => show(id)}>
+            <Icon name={icon} />
+            <span className="tab-label">
               {label === short ? (
                 label
               ) : (
@@ -121,19 +207,35 @@ export function App() {
                   <span className="short">{short}</span>
                 </>
               )}
-            </button>
-          ))}
-        </nav>
-      </header>
+            </span>
+            {id === 'desk' && toAnswer > 0 && (
+              <span className="badge" aria-label={`, ${toAnswer} to answer`}>
+                {toAnswer}
+              </span>
+            )}
+          </button>
+        ))}
+      </nav>
 
       <main>
         {tab === 'roster' && (
           <section>
-            <nav className="seg office" aria-label="Front office">
+            <nav className="seg office" aria-label="Front office" ref={officeNav}>
               {OFFICE_VIEWS.map(([id, long, short]) => (
-                <button key={id} className={rosterView === id ? 'on' : ''} aria-current={rosterView === id} onClick={() => setRosterView(id)}>
+                <button
+                  key={id}
+                  className={rosterView === id ? 'on' : ''}
+                  aria-current={rosterView === id ? 'page' : undefined}
+                  aria-describedby={dots[id] ? `dot-${id}` : undefined}
+                  onClick={() => show('roster', id)}
+                >
                   <span className="long">{long}</span>
                   <span className="short">{short}</span>
+                  {dots[id] && (
+                    <span className="dot" id={`dot-${id}`} aria-hidden="true">
+                      <span className="sr">{dots[id]}</span>
+                    </span>
+                  )}
                 </button>
               ))}
             </nav>
@@ -152,7 +254,7 @@ export function App() {
           (game.phase === 'recap' ? (
             <Recap game={game} onNext={step} />
           ) : game.phase === 'finale' ? (
-            <Finale game={game} onRestart={restart} />
+            <Finale game={game} onRestart={askRestart} />
           ) : (
             <Inbox
               game={game}
@@ -170,6 +272,22 @@ export function App() {
       </main>
 
       <footer className="fine">An unofficial fan-made alternate history. Not affiliated with the NBA, its teams or any player. Every message and quote is fiction.</footer>
+
+      <TopButton />
+      <Sheet open={asking} title="Abandon this career?" onClose={() => setAsking(false)}>
+        <p className="note">
+          {teamName(game.teamId)}, year {game.idx + 1} of {SEASONS}. Starting over replaces this save; it cannot be undone.
+        </p>
+        <div className="sheet-actions">
+          <button className="primary wide" data-autofocus onClick={() => setAsking(false)}>
+            Keep playing
+          </button>
+          <button className="primary alt wide danger" onClick={restart}>
+            Abandon it and start over
+          </button>
+        </div>
+      </Sheet>
     </div>
   );
 }
+

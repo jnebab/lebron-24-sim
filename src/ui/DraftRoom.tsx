@@ -34,8 +34,13 @@ import { MAX_COSTARS, YOUTH_SHARE, prospectValue } from '../game/league';
 import { STAR_BY_ID } from '../game/stars';
 import type { GameState } from '../game/types';
 import { FitBlock, MetricsBlock, ProjectionBars, pct, signed } from './ScoutBody';
+import { BackButton, Flash, Fold, StickyAction } from './kit';
+import { useNavView } from './nav';
+import { metricsSummary } from './TradeDesk';
 
 type View = { kind: 'home' } | { kind: 'card'; id: string } | { kind: 'up' };
+const HOME: View = { kind: 'home' };
+const viewKey = (v: View) => (v.kind === 'card' ? `card:${v.id}` : v.kind);
 
 interface Props {
   game: GameState;
@@ -45,16 +50,13 @@ interface Props {
 const ordinal = (n: number) => `No. ${n}`;
 
 export function DraftRoom({ game, onChange }: Props) {
-  const [view, setView] = useState<View>({ kind: 'home' });
+  const nav = useNavView<View>('draft', HOME, viewKey);
+  const view = nav.view;
   const [flash, setFlash] = useState<string | null>(null);
-  const go = (v: View) => {
-    setView(v);
-    window.scrollTo({ top: 0 });
-  };
   const apply = (r: { state: GameState; ok: boolean; message: string }, home = false) => {
     if (r.ok) onChange(r.state);
     setFlash(r.message);
-    if (home && r.ok) go({ kind: 'home' });
+    if (home && r.ok) nav.reset(HOME, true);
   };
   const st = draftStatus(game);
   const room = st.room;
@@ -80,16 +82,12 @@ export function DraftRoom({ game, onChange }: Props) {
             {room.reports >= FREE_REPORTS ? `; more cost ${picksAndCap(REPORT_COST)} each` : `, then ${picksAndCap(REPORT_COST)} each`}. Pick trades: {MAX_PICK_MOVES - room.moves} of {MAX_PICK_MOVES} left.
           </p>
         )}
-        {flash && (
-          <p className="flash" role="status">
-            {flash}
-          </p>
-        )}
+        <Flash msg={flash} />
       </div>
 
-      {view.kind === 'home' && room && <Home game={game} open={(id) => go({ kind: 'card', id })} up={() => go({ kind: 'up' })} apply={apply} />}
-      {view.kind === 'card' && <ProspectCard game={game} id={view.id} back={() => go({ kind: 'home' })} apply={apply} />}
-      {view.kind === 'up' && <TradeUp game={game} back={() => go({ kind: 'home' })} apply={(r) => apply(r, true)} />}
+      {view.kind === 'home' && room && <Home game={game} open={(id) => nav.push({ kind: 'card', id }, `p:${id}`)} up={() => nav.push({ kind: 'up' }, 'up')} apply={apply} />}
+      {view.kind === 'card' && <ProspectCard game={game} id={view.id} back={nav.back} apply={apply} />}
+      {view.kind === 'up' && <TradeUp game={game} back={nav.back} apply={(r) => apply(r, true)} />}
       {view.kind === 'home' && <Prospects game={game} />}
       <HowToRead />
     </section>
@@ -121,8 +119,7 @@ function Home({ game, open, up, apply }: { game: GameState; open: (id: string) =
   return (
     <>
       {room.done ? (
-        <div className="card">
-          <h3>How the first round went</h3>
+        <Fold id="draft.order" className="card" level={3} open title="How the first round went" summary={`${order.length} picks`}>
           <p className="note">Real stars went where history sent them unless you took them; the rest of the class is the game's own.</p>
           <ol className="draft-order">
             {order.map((p) => {
@@ -137,7 +134,7 @@ function Home({ game, open, up, apply }: { game: GameState; open: (id: string) =
               );
             })}
           </ol>
-        </div>
+        </Fold>
       ) : (
         <Decisions game={game} up={up} apply={apply} />
       )}
@@ -195,7 +192,7 @@ function BoardRow({ v, game, available, onClick }: { v: ProspectView; game: Game
   const room = draftStatus(game).room;
   const gone = room?.slot && !room.done && !available;
   return (
-    <button className="row" onClick={onClick}>
+    <button className="row" data-nav={`p:${e.id}`} onClick={onClick}>
       <span className="who">
         <b>{e.star ? e.title : e.desc.profile.archetype}</b>
         <small>
@@ -250,7 +247,7 @@ function Decisions({ game, up, apply }: { game: GameState; up: () => void; apply
           </span>
           <span className="get">
             <span />
-            <button className="small" disabled={!st.open || !movesLeft || room.slot <= 1} onClick={up}>
+            <button className="small" data-nav="up" disabled={!st.open || !movesLeft || room.slot <= 1} onClick={up}>
               Build an offer
             </button>
           </span>
@@ -314,9 +311,7 @@ function ProspectCard({ game, id, back, apply }: { game: GameState; id: string; 
 
   return (
     <article className="card scard">
-      <button className="link back" onClick={back}>
-        ← Back to the board
-      </button>
+      <BackButton onClick={back}>Back to the board</BackButton>
       <header>
         <p className="kicker">{e.desc.profile.archetype}</p>
         <h3>{isStar ? e.title : e.title}</h3>
@@ -332,8 +327,7 @@ function ProspectCard({ game, id, back, apply }: { game: GameState; id: string; 
         </p>
       </header>
 
-      <section>
-        <h4>Value projection</h4>
+      <Fold id="prospect.value" className="sec" open title="Value projection" summary={`Peak ${v.peak.likely.toFixed(1)} · ${v.peak.floor.toFixed(0)}–${v.peak.ceiling.toFixed(0)} · bust ${pct(v.bust)}`}>
         <p className="note model">What he adds to the cast, floor to ceiling. Model estimates, not real statistics.</p>
         <dl className="facts">
           <div>
@@ -360,10 +354,9 @@ function ProspectCard({ game, id, back, apply }: { game: GameState; id: string; 
           {v.ceilingBand ? <b>{v.ceilingBand}. </b> : 'A second report reveals his true ceiling band. '}
           {v.medical ?? 'Medical file not yet reviewed: a first report covers it.'}
         </p>
-      </section>
+      </Fold>
 
-      <section>
-        <h4>Skills (scouting ranges)</h4>
+      <Fold id="prospect.skills" className="sec" title="Skills (scouting ranges)" summary={skillsSummary(v.grades)}>
         <ul className="grades">
           {v.grades.map((g) => (
             <li key={g.key}>
@@ -378,20 +371,18 @@ function ProspectCard({ game, id, back, apply }: { game: GameState; id: string; 
             </li>
           ))}
         </ul>
-      </section>
+      </Fold>
 
-      <section>
-        <h4>Metrics at his likely peak ({seasonLabel(Math.max(game.idx, e.desc.from))})</h4>
+      <Fold id="scout.metrics" className="sec" title={`Metrics at his likely peak (${seasonLabel(Math.max(game.idx, e.desc.from))})`} summary={metricsSummary(v.metrics)}>
         <MetricsBlock m={v.metrics} games={v.level > 0} />
-      </section>
+      </Fold>
 
-      <section>
-        <FitBlock fit={v.fit} value={v.peak.likely} title="Fit beside LeBron at his peak" />
+      <Fold id="scout.fit" className="sec" title="Fit beside LeBron at his peak" summary={`Fit ×${v.fit.mult.toFixed(2)} · +${(v.peak.likely * v.fit.mult).toFixed(1)} to the cast`}>
+        <FitBlock fit={v.fit} value={v.peak.likely} />
         {isStar && <p className="note">{costarNow ? 'Value enough to join as a co-star from day one, and a co-star slot is free.' : game.costars.length >= MAX_COSTARS ? 'All three co-star slots are taken: he would develop on the bench and add to the cast as a prospect until one opens.' : 'He would develop as a prospect and join the co-stars once his value is high enough.'}</p>}
-      </section>
+      </Fold>
 
-      <section>
-        <h4>Contract and the market</h4>
+      <Fold id="scout.contract" className="sec" title="Contract and the market" summary={`Rookie deal through ${seasonLabel(v.rookie.through)} · goes at ${ordinal(v.projected)}`}>
         <dl className="facts">
           <div>
             <dt>Rookie deal</dt>
@@ -416,17 +407,21 @@ function ProspectCard({ game, id, back, apply }: { game: GameState; id: string; 
           Rookie scale: four cheap years (half a payroll unit), then restricted free agency, where you can match any offer.{' '}
           {mySlot && v.projected < mySlot ? `He is projected to go before you: moving up to ${ordinal(v.projected)} would take about ${picksAndCap(toReach)}.` : mySlot && available ? 'He should be there at your pick.' : ''}
         </p>
-      </section>
+      </Fold>
 
       <div className="actions">
         <button className="primary alt wide" disabled={!st.open || v.level >= MAX_REPORTS || cost > game.assets} onClick={() => apply(scout(game, id))}>
           {v.level >= MAX_REPORTS ? 'Fully scouted' : `Commission a ${v.level ? 'second ' : ''}report`}
           <small>{v.level >= MAX_REPORTS ? 'Nothing more to learn before the draft' : cost ? `${picksAndCap(cost)}` : 'Free (staff time)'}</small>
         </button>
+      </div>
+      <StickyAction className="actions">
         <button className="primary wide" disabled={!st.open || !available} onClick={() => apply(draftPlayer(game, id))}>
           Draft him{mySlot ? ` at ${ordinal(mySlot)}` : ''}
-          <small>{!st.open ? st.reason : !mySlot ? 'You do not hold a pick' : !available ? 'He will be gone before your pick' : [r.trust ? `LeBron ${signed(r.trust)}` : '', r.patience ? `owner ${signed(r.patience)}` : ''].filter(Boolean).join(', ')}</small>
+          <small>{!st.open ? st.reason : !mySlot ? 'You do not hold a pick' : !available ? 'He will be gone before your pick' : [r.trust ? `LeBron ${signed(r.trust)}` : '', r.patience ? `owner ${signed(r.patience)}` : ''].filter(Boolean).join(', ') || 'No reaction either way'}</small>
         </button>
+      </StickyAction>
+      <div className="actions">
         {available && (r.trustWhy.length > 0 || r.patienceWhy.length > 0) && (
           <ul className="reasons">
             {[...r.trustWhy, ...r.patienceWhy].map((x) => (
@@ -466,9 +461,7 @@ function TradeUp({ game, back, apply }: { game: GameState; back: () => void; app
 
   return (
     <div className="card offer">
-      <button className="link back" onClick={back}>
-        ← Back
-      </button>
+      <BackButton onClick={back} />
       <h3>Trade up from {ordinal(slot)}</h3>
       <fieldset>
         <legend>Target</legend>
@@ -521,17 +514,19 @@ function TradeUp({ game, back, apply }: { game: GameState; back: () => void; app
           </p>
         ))}
       </div>
-      <div className="actions">
-        {fix !== null && (
+      {fix !== null && (
+        <div className="actions">
           <button className="primary alt wide" onClick={() => setAssets(fix)}>
             Add {fix - assets} picks & cap
           </button>
-        )}
+        </div>
+      )}
+      <StickyAction className="actions">
         <button className="primary wide" disabled={!ev.valid || !ev.accepted} onClick={() => apply(tradeUp(game, target, assets, future))}>
           Trade up to {ordinal(target)}
           {(!ev.valid || !ev.accepted) && <small>{!ev.valid ? ev.problems[0] : 'They would say no as it stands'}</small>}
         </button>
-      </div>
+      </StickyAction>
     </div>
   );
 }
@@ -543,12 +538,16 @@ function TradeUp({ game, back, apply }: { game: GameState; back: () => void; app
 export function Prospects({ game }: { game: GameState }) {
   if (!game.prospects?.length) return null;
   return (
-    <div className="card">
-      <h3>Prospects in development</h3>
+    <Fold id="roster.prospects" className="card" level={3} title="Prospects in development" summary={`${game.prospects.length} ${game.prospects.length === 1 ? 'player' : 'players'}`}>
       <p className="note">Players you drafted. Each adds {Math.round(YOUTH_SHARE * 100)}% of his value to the cast while on his deal (rookies play behind the rotation); a drafted star joins the co-stars once he is good enough and a slot is free. They cannot be included in trades.</p>
       <ProspectList game={game} />
-    </div>
+    </Fold>
   );
+}
+
+function skillsSummary(grades: ProspectView['grades']): string {
+  const top = [...grades].sort((a, b) => b.mid - a.mid).slice(0, 2);
+  return top.map((g) => `${g.key[0].toUpperCase() + g.key.slice(1)} ${g.lo}–${g.hi}`).join(' · ');
 }
 
 export function ProspectList({ game }: { game: GameState }) {
@@ -583,8 +582,7 @@ export function ProspectList({ game }: { game: GameState }) {
 
 function HowToRead() {
   return (
-    <details className="card howto">
-      <summary>How to read this</summary>
+    <Fold id="glossary" openWide={false} className="card howto" title="How to read this">
       <p className="note">Every number here is the game's own model for this timeline, not a real statistic. Apart from real stars drafted in their real year, prospects are fictional.</p>
       <dl>
         <dt>Your pick</dt>
@@ -606,6 +604,6 @@ function HowToRead() {
         <dt>Reactions</dt>
         <dd>In a title window LeBron prefers help now to a teenager; the owner likes cheap rookie contracts.</dd>
       </dl>
-    </details>
+    </Fold>
   );
 }

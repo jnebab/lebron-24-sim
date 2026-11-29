@@ -64,10 +64,10 @@ export function projectionRows(p: ProjectionYear[]) {
   return p.map((y) => ({ idx: y.idx, age: y.age, low: y.low, mid: y.mid, high: y.high }));
 }
 
-export function FitBlock({ fit, value, title }: { fit: Fit; value: number; title: string }) {
+export function FitBlock({ fit, value, title }: { fit: Fit; value: number; title?: string }) {
   return (
     <>
-      <h4>{title}</h4>
+      {title && <h4>{title}</h4>}
       <ul className="fit">
         {fit.parts.map((p) => (
           <li key={p.key}>

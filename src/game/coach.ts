@@ -183,15 +183,16 @@ interface Background {
 }
 
 const BACKGROUNDS: Background[] = [
-  { noun: 'first-timer', line: 'a former point guard on his first head job', age: [36, 42], exp: [0, 0], bias: { offence: 1, stars: 1 } },
-  { noun: 'veteran assistant', line: 'a long-time assistant who has won a title on the bench', age: [46, 58], exp: [0, 0], bias: { playoffs: 1, defence: 1 } },
-  { noun: 'veteran head coach', line: 'on his fourth head job, with a long playoff record', age: [55, 66], exp: [9, 16], bias: { playoffs: 1, development: -1 } },
-  { noun: 'college coach', line: 'making the jump from a college programme', age: [44, 55], exp: [0, 0], bias: { development: 2, stars: -1 } },
-  { noun: 'analytics hire', line: 'from the analytics department; he never played professionally', age: [34, 42], exp: [0, 0], bias: { offence: 1, stars: -1 } },
-  { noun: 'development coach', line: 'who ran a player-development programme for a decade', age: [38, 48], exp: [0, 2], bias: { development: 2 } },
-  { noun: 'ex-defender', line: 'a former defensive-specialist forward', age: [40, 50], exp: [0, 4], bias: { defence: 2, offence: -1 } },
-  { noun: 'import', line: 'who won trophies coaching overseas', age: [45, 58], exp: [0, 0], bias: { offence: 1 } },
-  { noun: "players' coach", line: 'a former guard, close to the players and good with stars', age: [40, 52], exp: [2, 8], bias: { stars: 2, defence: -1 } },
+  // Each line follows "A 41-year-old …" on the coach card.
+  { noun: 'first-timer', line: 'former point guard on his first head job', age: [36, 42], exp: [0, 0], bias: { offence: 1, stars: 1 } },
+  { noun: 'veteran assistant', line: 'long-time assistant who has won a title on the bench', age: [46, 58], exp: [0, 0], bias: { playoffs: 1, defence: 1 } },
+  { noun: 'veteran head coach', line: 'veteran on his fourth head job, with a long playoff record', age: [55, 66], exp: [9, 16], bias: { playoffs: 1, development: -1 } },
+  { noun: 'college coach', line: 'coach making the jump from a college programme', age: [44, 55], exp: [0, 0], bias: { development: 2, stars: -1 } },
+  { noun: 'analytics hire', line: 'hire from the analytics department; he never played professionally', age: [34, 42], exp: [0, 0], bias: { offence: 1, stars: -1 } },
+  { noun: 'development coach', line: 'coach who ran a player-development programme for a decade', age: [38, 48], exp: [0, 2], bias: { development: 2 } },
+  { noun: 'ex-defender', line: 'former defensive-specialist forward', age: [40, 50], exp: [0, 4], bias: { defence: 2, offence: -1 } },
+  { noun: 'import', line: 'coach who won trophies overseas', age: [45, 58], exp: [0, 0], bias: { offence: 1 } },
+  { noun: "players' coach", line: 'former guard, close to the players and good with stars', age: [40, 52], exp: [2, 8], bias: { stars: 2, defence: -1 } },
 ];
 
 /** Systems a background leans towards (it is likelier, not certain). */
@@ -249,7 +250,7 @@ export function incumbentCoach(career: number, teamId: string, idx: number): Coa
 
 /** The neutral coach: a balanced system and league-average ratings (for tests and the balance baseline). */
 export function neutralCoach(teamId: string, idx: number): Coach {
-  return { id: `neutral:${teamId}:${idx}`, archetype: 'Adaptable veteran head coach', background: 'an average coach in every way the model measures', age: 52, experience: 6, system: 'balanced', ratings: { ...NEUTRAL_RATINGS }, tier: 'standard', until: idx + 2, since: idx, teamId, rapport: 50 };
+  return { id: `neutral:${teamId}:${idx}`, archetype: 'Adaptable veteran head coach', background: 'coach, average in every way the model measures', age: 52, experience: 6, system: 'balanced', ratings: { ...NEUTRAL_RATINGS }, tier: 'standard', until: idx + 2, since: idx, teamId, rapport: 50 };
 }
 
 export type StaffWindow = 'summer' | 'deadline';

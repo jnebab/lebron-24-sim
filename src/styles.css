@@ -40,7 +40,7 @@ main > section { display: grid; gap: 16px; }
 .link { background: none; border: 0; padding: 4px 0; color: var(--muted); text-decoration: underline; font-size: 14px; }
 
 /* Header */
-.top { padding: 12px 0 0; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+.top { padding: 12px 0 0; }
 .top-row { display: flex; justify-content: space-between; align-items: baseline; }
 .wordmark { font: 700 18px var(--serif); letter-spacing: 0.02em; }
 .where { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 14px; color: var(--muted); margin: 2px 0 10px; }
@@ -56,7 +56,7 @@ main > section { display: grid; gap: 16px; }
 .meter.bad .num { color: var(--bad); }
 .meter.bad .bar i { background: var(--bad); }
 
-.tabs { display: flex; gap: 4px; }
+.tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
 .tabs button { flex: 1; background: none; border: 0; border-bottom: 3px solid transparent; padding: 8px 4px; color: var(--muted); font-weight: 600; font-size: 14px; }
 .tabs button.on { color: var(--ink); border-color: var(--accent); }
 
@@ -486,3 +486,73 @@ button.mandate-line:hover { border-color: var(--ink); }
   .seg.office .short { display: none; }
   .seg.office button { font-size: 14px; padding: 8px 4px; }
 }
+
+/* ---------- Phase 2: shared pieces (the phone layout itself is in iphone.css) ---------- */
+.top-bar { display: none; }
+.tabs .icon { display: none; }
+.tabs button { position: relative; }
+.badge { display: inline-block; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; vertical-align: 1px; }
+.warn-mark { font-weight: 800; color: var(--bad); margin-left: 1px; }
+.seg.office button { position: relative; }
+.dot { position: absolute; top: 5px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+
+/* Disclosure sections */
+.fold > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding-right: 24px; position: relative; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: ''; position: absolute; right: 6px; top: 50%; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-75%) rotate(45deg); }
+.fold[open] > summary::after { transform: translateY(-25%) rotate(-135deg); }
+.fold .fold-title { margin: 0; }
+.fold-sum { flex: 1 1 100%; min-width: 0; contain: inline-size; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.fold[open] > summary .fold-sum { display: none; }
+.fold-body { display: grid; gap: 6px; padding-top: 6px; min-width: 0; }
+details.card { display: block; }
+details.card > .fold-body { gap: 10px; padding-top: 10px; }
+.fold.sec { border-top: 1px solid var(--line); padding-top: 10px; }
+
+/* The primary action (sticky only in the phone layout) */
+.sticky-action { min-width: 0; }
+.sticky-action .pill { display: none; }
+main > section > *, main section > section > *, .card > * { min-width: 0; }
+
+/* Toast: always announced, shown when the notice it repeats is off-screen */
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; width: max-content; max-width: min(560px, calc(100vw - 32px)); background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 10px; font-size: 14px; line-height: 1.4; box-shadow: 0 6px 24px rgb(0 0 0 / 0.25); }
+.toast:not(.show) { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; padding: 0; white-space: nowrap; box-shadow: none; }
+
+/* Bottom sheet */
+.sheet-wrap { position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; justify-content: center; }
+.sheet-backdrop { position: absolute; inset: 0; background: rgb(0 0 0 / 0.45); }
+.sheet { position: relative; width: min(560px, 100%); max-height: 85vh; overflow: auto; background: var(--surface); color: var(--ink); border-radius: 16px 16px 0 0; padding: 10px max(16px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); display: grid; gap: 12px; box-shadow: 0 -8px 30px rgb(0 0 0 / 0.25); animation: sheet-up 0.2s ease-out; }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+.sheet-grab { justify-self: center; width: 36px; height: 5px; border-radius: 3px; background: var(--line); }
+.sheet-title { font: 700 20px var(--serif); }
+.sheet-actions { display: grid; gap: 8px; }
+.primary.alt.danger { color: var(--bad); border-color: var(--bad); }
+@media (min-width: 601px) {
+  .sheet-wrap { align-items: center; }
+  .sheet { border-radius: 16px; padding-bottom: 16px; }
+}
+
+/* Back to the top */
+.to-top { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: 24px; z-index: 40; width: 44px; height: 44px; padding: 0; border-radius: 22px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); display: grid; place-items: center; box-shadow: 0 4px 14px rgb(0 0 0 / 0.18); }
+
+/* Ledger: per-season cards replace the wide table in the phone layout */
+.seasons-cards { display: none; }
+.season-cards { list-style: none; margin: 0; padding: 0; display: grid; }
+.season-cards li { display: grid; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.season-cards li:last-child { border-bottom: 0; }
+.sc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.sc-head b { font: 700 16px var(--serif); }
+.sc-head span { font-size: 13px; font-weight: 600; color: var(--muted); }
+.sc-head .champ { color: var(--gold); }
+.season-cards dl { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.season-cards dt { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.season-cards dd { margin: 0; font-size: 14px; }
+.season-cards dd small { display: block; font-size: 13px; color: var(--muted); }
+.season-cards dd small.up { color: var(--good); }
+.season-cards dd small.down { color: var(--bad); }
+
+/* Ahead and behind are marked, not only coloured */
+td.ahead::after, b.ahead::after, .ba td.up::after { content: ' ▲'; content: ' ▲' / ' ahead'; font-size: 0.7em; vertical-align: 0.1em; }
+td.behind::after, b.behind::after, .ba td.down::after { content: ' ▼'; content: ' ▼' / ' behind'; font-size: 0.7em; vertical-align: 0.1em; }
+.ba td.up { color: var(--good); font-weight: 700; }
+.ba td.down { color: var(--bad); }

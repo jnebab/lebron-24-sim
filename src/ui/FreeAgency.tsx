@@ -35,8 +35,13 @@ import { STAR_BY_ID } from '../game/stars';
 import type { GameState } from '../game/types';
 import { FitBlock, GradeBars, MetricsBlock, ProjectionBars, pct, projectionRows, signed } from './ScoutBody';
 import { Bar } from './TradeDesk';
+import { BackButton, Flash, Fold, StickyAction } from './kit';
+import { useNavView } from './nav';
+import { metricsSummary, projSummary } from './TradeDesk';
 
 type View = { kind: 'home' } | { kind: 'card'; id: string } | { kind: 'offer'; offer: Offer };
+const HOME: View = { kind: 'home' };
+const viewKey = (v: View) => (v.kind === 'card' ? `card:${v.id}` : v.kind === 'offer' ? `offer:${v.offer.id}` : v.kind);
 
 interface Props {
   game: GameState;
@@ -47,16 +52,13 @@ const name = (id: string) => STAR_BY_ID[id].name;
 const tierWord = (t: OfferTier) => TIER_LABEL[t];
 
 export function FreeAgency({ game, onChange }: Props) {
-  const [view, setView] = useState<View>({ kind: 'home' });
+  const nav = useNavView<View>('fa', HOME, viewKey);
+  const view = nav.view;
   const [flash, setFlash] = useState<string | null>(null);
-  const go = (v: View) => {
-    setView(v);
-    window.scrollTo({ top: 0 });
-  };
   const apply = (r: { state: GameState; ok: boolean; message: string }, home = false) => {
     if (r.ok) onChange(r.state);
     setFlash(r.message);
-    if (home && r.ok) go({ kind: 'home' });
+    if (home && r.ok) nav.reset(HOME, true);
   };
   const st = faStatus(game);
 
@@ -69,15 +71,11 @@ export function FreeAgency({ game, onChange }: Props) {
         </div>
         {!st.open && <p className="note">{st.reason}</p>}
         {st.open && <p className="note">Summer of {FIRST_YEAR + game.idx}. Each offer is resolved the moment you send it, win or lose, so the order matters. Anyone you do not sign follows the league's own logic.</p>}
-        {flash && (
-          <p className="flash" role="status">
-            {flash}
-          </p>
-        )}
+        <Flash msg={flash} />
       </div>
-      {view.kind === 'home' && <Home game={game} open={(id) => go({ kind: 'card', id })} apply={apply} />}
-      {view.kind === 'card' && <AgentCard game={game} id={view.id} back={() => go({ kind: 'home' })} offer={(o) => go({ kind: 'offer', offer: o })} />}
-      {view.kind === 'offer' && <OfferBuilder game={game} offer={view.offer} setOffer={(o) => setView({ kind: 'offer', offer: o })} back={() => go({ kind: 'card', id: view.offer.id })} apply={(r) => apply(r, true)} />}
+      {view.kind === 'home' && <Home game={game} open={(id) => nav.push({ kind: 'card', id }, `f:${id}`)} apply={apply} />}
+      {view.kind === 'card' && <AgentCard game={game} id={view.id} back={nav.back} offer={(o) => nav.push({ kind: 'offer', offer: o })} />}
+      {view.kind === 'offer' && <OfferBuilder game={game} offer={view.offer} setOffer={(o) => nav.replace({ kind: 'offer', offer: o })} back={nav.back} apply={(r) => apply(r, true)} />}
       <HowToRead />
     </section>
   );
@@ -98,8 +96,7 @@ function Home({ game, open, apply }: { game: GameState; open: (id: string) => vo
 
   return (
     <>
-      <div className="card">
-        <h3>Your cap sheet</h3>
+      <Fold id="fa.cap" className="card" level={3} title="Your cap sheet" summary={`Payroll ${sheet.payroll} · ${sheet.statusLabel}`}>
         <p className="note model">The game's payroll model in units, not real salaries: max 3, near-max 2, mid-level 1, minimum and rookie scale ½, role players one per 15 depth.</p>
         <table className="ba cap">
           <tbody>
@@ -133,7 +130,7 @@ function Home({ game, open, apply }: { game: GameState; open: (id: string) => vo
             </li>
           ))}
         </ul>
-      </div>
+      </Fold>
 
       {(own.length > 0 || ext.length > 0) && (
         <div className="card">
@@ -199,7 +196,7 @@ function Home({ game, open, apply }: { game: GameState; open: (id: string) => vo
             const fit = playerReport(describeStar(f.id), game.idx, mine.map(describeStar)).fit.mult;
             return (
               <li key={f.id}>
-                <button className="row" onClick={() => open(f.id)}>
+                <button className="row" data-nav={`f:${f.id}`} onClick={() => open(f.id)}>
                   <span className="who">
                     <b>{name(f.id)}</b>
                     <small>
@@ -268,9 +265,7 @@ function AgentCard({ game, id, back, offer }: { game: GameState; id: string; bac
   if (!f) {
     return (
       <div className="card">
-        <button className="link back" onClick={back}>
-          ← Back
-        </button>
+        <BackButton onClick={back} />
         <p className="note">He is no longer on the market.</p>
       </div>
     );
@@ -287,9 +282,7 @@ function AgentCard({ game, id, back, offer }: { game: GameState; id: string; bac
   );
   return (
     <article className="card scard">
-      <button className="link back" onClick={back}>
-        ← Back to the board
-      </button>
+      <BackButton onClick={back}>Back to the board</BackButton>
       <header>
         <p className="kicker">{c.p.profile.archetype}</p>
         <h3>{c.p.name}</h3>
@@ -298,8 +291,7 @@ function AgentCard({ game, id, back, offer }: { game: GameState; id: string; bac
         </p>
       </header>
 
-      <section>
-        <h4>What he wants</h4>
+      <Fold id="fa.wants" className="sec" open title="What he wants" summary={`${tierWord(f.ask)}, ${f.years} ${f.years === 1 ? 'year' : 'years'} · else ${teamLabel(f.dest, game.idx)}`}>
         <dl className="facts">
           <div>
             <dt>Asking tier</dt>
@@ -324,10 +316,9 @@ function AgentCard({ game, id, back, offer }: { game: GameState; id: string; bac
         </dl>
         <h4>Age curve over the deal</h4>
         <ProjectionBars rows={projectionRows(contract)} />
-      </section>
+      </Fold>
 
-      <section>
-        <h4>With him</h4>
+      <Fold id="fa.with" className="sec" open title="With him" summary={withHim ? `Title odds ${pct(now.titleOdds)} → ${pct(withHim.titleOdds)}` : 'Your co-star slots are full'}>
         <p className="note model">Model estimates for this timeline, not real statistics.</p>
         <table className="ba">
           <thead>
@@ -352,7 +343,9 @@ function AgentCard({ game, id, back, offer }: { game: GameState; id: string; bac
             )}
           </tbody>
         </table>
-        <h4>Competing bids</h4>
+      </Fold>
+
+      <Fold id="fa.bids" className="sec" title="Competing bids" summary={rivals[0] ? `Front-runner: ${teamLabel(rivals[0].teamId, game.idx)} (${rivals[0].strength})` : ''}>
         <ul className="suitors">
           {rivals.map((r) => (
             <li key={r.teamId}>
@@ -365,29 +358,27 @@ function AgentCard({ game, id, back, offer }: { game: GameState; id: string; bac
             </li>
           ))}
         </ul>
-      </section>
+      </Fold>
 
-      <section>
-        <h4>Advanced metrics</h4>
+      <Fold id="scout.metrics" className="sec" title="Advanced metrics" summary={metricsSummary(c.metrics)}>
         <MetricsBlock m={c.metrics} />
         <GradeBars grades={c.grades} />
-      </section>
+      </Fold>
 
-      <section>
-        <h4>Projection</h4>
+      <Fold id="scout.projection" className="sec" title="Projection" summary={projSummary(c.projection)}>
         <ProjectionBars rows={projectionRows(c.projection)} />
-      </section>
+      </Fold>
 
-      <section>
-        <FitBlock fit={c.fit} value={c.metrics.value} title="Fit beside LeBron and your co-stars" />
-      </section>
+      <Fold id="scout.fit" className="sec" title="Fit beside LeBron and your co-stars" summary={`Fit ×${c.fit.mult.toFixed(2)} · +${c.adjusted.toFixed(1)} to the cast`}>
+        <FitBlock fit={c.fit} value={c.metrics.value} />
+      </Fold>
 
-      <div className="actions">
+      <StickyAction className="actions">
         <button className="primary wide" disabled={!st.open || !!f.bid || st.bidsLeft <= 0} onClick={() => offer({ id, tier: capSheet(game).can[f.ask].ok ? f.ask : 'mid', years: Math.min(f.years, f.maxYears), pitch: f.age <= 26 ? 'costar' : 'starter' })}>
           Make an offer
           {(!st.open || f.bid || st.bidsLeft <= 0) && <small>{!st.open ? st.reason : f.bid ? 'You already made him an offer this summer' : `You have made ${MAX_BIDS} offers this summer`}</small>}
         </button>
-      </div>
+      </StickyAction>
     </article>
   );
 }
@@ -403,9 +394,7 @@ function OfferBuilder({ game, offer, setOffer, back, apply }: { game: GameState;
   if (!f) return null;
   return (
     <div className="card offer">
-      <button className="link back" onClick={back}>
-        ← Back to his card
-      </button>
+      <BackButton onClick={back}>Back to his card</BackButton>
       <h3>Offer to {name(offer.id)}</h3>
       <fieldset>
         <legend>Money</legend>
@@ -497,12 +486,12 @@ function OfferBuilder({ game, offer, setOffer, back, apply }: { game: GameState;
           </p>
         ))}
       </div>
-      <div className="actions">
+      <StickyAction className="actions">
         <button className="primary wide" disabled={c.problems.length > 0} onClick={() => apply(submitBid(game, offer))}>
           Send the offer ({pct(c.chance)})
           <small>{c.problems.length ? c.problems[0] : 'He answers at once. Win or lose, it uses one of your offers.'}</small>
         </button>
-      </div>
+      </StickyAction>
     </div>
   );
 }
@@ -513,8 +502,7 @@ function OfferBuilder({ game, offer, setOffer, back, apply }: { game: GameState;
 
 function HowToRead() {
   return (
-    <details className="card howto">
-      <summary>How to read this</summary>
+    <Fold id="glossary" openWide={false} className="card howto" title="How to read this">
       <p className="note">Every number here is the game's own model for this timeline, not a real statistic, and contracts are the model's, not real deals.</p>
       <dl>
         <dt>Payroll units</dt>
@@ -534,6 +522,6 @@ function HowToRead() {
         <dt>Age curve</dt>
         <dd>His projected value for each season of the deal he wants: the last year shows what you are paying for at the end.</dd>
       </dl>
-    </details>
+    </Fold>
   );
 }

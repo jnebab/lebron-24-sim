@@ -5,6 +5,7 @@ import { ProspectList } from './DraftRoom';
 import { STAR_BY_ID, starTrend, starValue } from '../game/stars';
 import type { GameState } from '../game/types';
 import { Rotation, RotationHowTo } from './Rotation';
+import { Fold } from './kit';
 
 export function Roster({ game, onChange, onOpenDesk }: { game: GameState; onChange: (next: GameState) => void; onOpenDesk?: () => void }) {
   const idx = game.idx;
@@ -63,17 +64,22 @@ export function Roster({ game, onChange, onOpenDesk }: { game: GameState; onChan
             </span>
           </li>
         </ul>
-        <h3>
-          Prospects in development <span className="count">+{youthAt(game, idx).toFixed(1)} to the cast</span>
-        </h3>
-        {game.prospects?.length ? (
-          <>
-            <ProspectList game={game} />
-            <p className="note">Players you drafted add {Math.round(YOUTH_SHARE * 100)}% of their value while on their deals (rookies play behind the rotation). A drafted star joins the co-stars once he is good enough and a slot is free. Prospects cannot be included in trade offers.</p>
-          </>
-        ) : (
-          <p className="note">Nobody yet. The draft room opens every summer from 2004.</p>
-        )}
+        <Fold
+          id="roster.prospects"
+          className="sec"
+          level={3}
+          title="Prospects in development"
+          summary={game.prospects?.length ? `${game.prospects.length} ${game.prospects.length === 1 ? 'player' : 'players'} · +${youthAt(game, idx).toFixed(1)} to the cast` : 'Nobody yet'}
+        >
+          {game.prospects?.length ? (
+            <>
+              <ProspectList game={game} />
+              <p className="note">Players you drafted add {Math.round(YOUTH_SHARE * 100)}% of their value while on their deals (rookies play behind the rotation). A drafted star joins the co-stars once he is good enough and a slot is free. Prospects cannot be included in trade offers.</p>
+            </>
+          ) : (
+            <p className="note">Nobody yet. The draft room opens every summer from 2004.</p>
+          )}
+        </Fold>
       </div>
 
       <Rotation game={game} onChange={onChange} />
@@ -86,12 +92,11 @@ export function Roster({ game, onChange, onOpenDesk }: { game: GameState; onChan
         </button>
       )}
 
-      <div className="card">
-        <h3>Around the league</h3>
+      <Fold id="roster.league" className="card" level={3} title="Around the league" summary={rivals.length ? `Top in the ${conf === 'E' ? 'East' : 'West'}: ${teamLabel(rivals[0].teamId, idx)}` : ''}>
         <p className="note">The strongest rivals this season, built from where each star plays in your timeline.</p>
         <RivalList title={conf === 'E' ? 'East' : 'West'} rivals={rivals} idx={idx} />
         <RivalList title={conf === 'E' ? 'West' : 'East'} rivals={other} idx={idx} />
-      </div>
+      </Fold>
     </section>
   );
 }
