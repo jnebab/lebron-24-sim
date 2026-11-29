@@ -116,8 +116,10 @@ export function tradeValue(s: GameState, id: string): number {
   const v = starValue(st, s.idx);
   const next = starValue(st, s.idx + 1);
   const left = contractYearsLeft(s, id, s.idx);
-  const contract = left === 1 ? 0.85 : left >= 3 && v >= 12 ? 1.05 : 1;
-  return Math.round((v * 1.05 + next * 0.5 + 4) * contract);
+  // A rookie deal ends in restricted free agency: his team can match, so he is not a flight risk.
+  const walk = left === 1 && !contractOf(s, id, s.idx).rookie;
+  const contract = walk ? 0.85 : left >= 3 && v >= 12 ? 1.05 : 1;
+  return Math.round((v * 1.0 + next * 0.45 + 3.5) * contract);
 }
 
 export interface StatusInfo {
@@ -132,13 +134,16 @@ export function marketStatus(s: GameState, id: string, ctx: Ctx = marketContext(
   if (!team || !TEAMS[team]) return { status: 'untouchable', reason: 'Not under contract with a team.' };
   const v = starValue(st, s.idx);
   const age = ageOf(st, s.idx);
-  const expiring = contractYearsLeft(s, id, s.idx) === 1;
+  const expiring = contractYearsLeft(s, id, s.idx) === 1 && !contractOf(s, id, s.idx).rookie;
   const mode = teamMode(s, team, ctx);
   const teamStars = STARS.filter((x) => !onRoster(s, x.id) && whereIs(s, x) === team).sort((a, b) => starValue(b, s.idx) - starValue(a, s.idx));
   const cornerstone = teamStars[0]?.id === id;
   if (s.idx <= 4 && v > 15) return { status: 'untouchable', reason: 'An established star will not waive his no-trade clause to join a teenager on a rookie deal.' };
+  if (cornerstone && age <= 27 && v >= 10) {
+    if (!expiring) return { status: 'untouchable', reason: 'Franchise cornerstone in his prime: they are building around him.' };
+    return { status: 'listening', reason: 'Final year of his deal, but he is their cornerstone: they expect to re-sign him and will only listen at full price.' };
+  }
   if (ctx.beat.includes(team) && (age >= 25 || expiring)) return { status: 'block', reason: `${teamLabel(team, s.idx)} just lost to you and are retooling.` };
-  if (cornerstone && age <= 27 && !expiring && v >= 10) return { status: 'untouchable', reason: 'Franchise cornerstone in his prime: they are building around him.' };
   if (windowName(s) === 'deadline' && mode === 'contending' && teamStars.slice(0, 2).some((x) => x.id === id)) return { status: 'untouchable', reason: 'Contenders do not sell their best players at the deadline.' };
   if (mode === 'rebuilding' && (age >= 29 || expiring)) return { status: 'block', reason: `${teamLabel(team, s.idx)} are going nowhere and he is ${expiring ? 'in the last year of his deal' : `${age}`}.` };
   if (expiring && mode !== 'contending') return { status: 'block', reason: 'Final year of his deal: they would rather get something than lose him for nothing.' };

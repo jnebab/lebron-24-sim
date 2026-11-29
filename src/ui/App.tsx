@@ -10,6 +10,7 @@ import { Meters } from './Meters';
 import { Recap } from './Recap';
 import { Roster } from './Roster';
 import { Title } from './Title';
+import { TradeDesk } from './TradeDesk';
 
 const SAVE_KEY = 'twentyfour-seasons.save';
 type Tab = 'desk' | 'roster' | 'ledger' | 'timeline' | 'awards';
@@ -27,6 +28,8 @@ function load(): GameState | null {
 export function App() {
   const [game, setGame] = useState<GameState | null>(load);
   const [tab, setTab] = useState<Tab>('desk');
+  const [rosterView, setRosterView] = useState<'roster' | 'desk'>('roster');
+  const [deskFocus, setDeskFocus] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -41,8 +44,16 @@ export function App() {
 
   const step = () => {
     setGame(advance(game));
+    setDeskFocus(null);
     window.scrollTo({ top: 0 });
   };
+  const openDesk = (focus: string | null = null) => {
+    setDeskFocus(focus);
+    setRosterView('desk');
+    setTab('roster');
+    window.scrollTo({ top: 0 });
+  };
+  const deskAvailable = game.phase === 'offseason' || game.phase === 'midseason';
   const restart = () => {
     if (game.phase === 'finale' || window.confirm('Abandon this career and start over?')) {
       setGame(null);
@@ -55,7 +66,7 @@ export function App() {
   const desk = game.phase === 'recap' ? ['Front page', 'Paper'] : game.phase === 'finale' ? ['Retrospective', 'Career'] : ['Inbox', 'Inbox'];
   const tabs: [Tab, string, string][] = [
     ['desk', desk[0], desk[1]],
-    ['roster', 'Roster', 'Roster'],
+    ['roster', 'Roster & trades', 'Roster'],
     ['ledger', 'Ledger', 'Ledger'],
     ['timeline', 'Timeline', 'Timeline'],
     ['awards', 'Awards', 'Awards'],
@@ -97,7 +108,23 @@ export function App() {
       </header>
 
       <main>
-        {tab === 'roster' && <Roster game={game} />}
+        {tab === 'roster' && (
+          <section>
+            <nav className="seg" aria-label="Roster views">
+              <button className={rosterView === 'roster' ? 'on' : ''} aria-current={rosterView === 'roster'} onClick={() => setRosterView('roster')}>
+                Roster
+              </button>
+              <button className={rosterView === 'desk' ? 'on' : ''} aria-current={rosterView === 'desk'} onClick={() => setRosterView('desk')}>
+                Trade desk
+              </button>
+            </nav>
+            {rosterView === 'roster' ? (
+              <Roster game={game} onOpenDesk={deskAvailable ? () => openDesk() : undefined} />
+            ) : (
+              <TradeDesk key={`${game.idx}:${game.phase}:${deskFocus ?? ''}`} game={game} onChange={setGame} focus={deskFocus} />
+            )}
+          </section>
+        )}
         {tab === 'ledger' && <Ledger game={game} />}
         {tab === 'timeline' && <Timeline game={game} />}
         {tab === 'awards' && <Awards game={game} />}
@@ -107,7 +134,17 @@ export function App() {
           ) : game.phase === 'finale' ? (
             <Finale game={game} onRestart={restart} />
           ) : (
-            <Inbox game={game} onChoose={(item, choice) => setGame(choose(game, item, choice))} onNext={step} />
+            <Inbox
+              game={game}
+              onChoose={(item, choice) => {
+                const next = choose(game, item, choice);
+                setGame(next);
+                // "Go after a star" and "Go and get him" open the desk (his card first, when he named one).
+                if (next !== game && (choice === 'desk' || choice === 'pursue')) openDesk(choice === 'pursue' ? next.want ?? null : null);
+              }}
+              onOpenDesk={deskAvailable ? () => openDesk(game.want ?? null) : undefined}
+              onNext={step}
+            />
           ))}
       </main>
 

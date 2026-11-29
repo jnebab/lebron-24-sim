@@ -274,8 +274,8 @@ export const savvyDesk: DeskPolicy = (s) => {
       const after = rosterAfter(s, t);
       const gain = rosterCast(s, after.costars, after.depth) - now + (rosterCast(s, after.costars, after.depth, s.idx + 1) - next) * 0.5;
       const cost = t.assets + t.depth * 1.5;
-      if (gain < 5) continue;
-      if (!best || gain - cost * 0.3 > best.gain - best.cost * 0.3) best = { t, gain, cost };
+      if (gain < 4) continue;
+      if (!best || gain - cost * 0.2 > best.gain - best.cost * 0.2) best = { t, gain, cost };
     }
   }
   if (best) s = tryTrade(s, best.t);
