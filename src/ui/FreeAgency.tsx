@@ -478,6 +478,11 @@ function OfferBuilder({ game, offer, setOffer, back, apply }: { game: GameState;
             </tr>
           </tbody>
         </table>
+        {c.budget && c.budget.budget > 0 && (
+          <p className={`budget-line${c.budget.patience < 0 ? ' over' : ''}`}>
+            <b>The mandate's budget:</b> payroll {c.budget.before} → {c.budget.after} units against a ceiling of {c.budget.budget}. {c.budget.line ?? 'Within the budget: no cost.'}
+          </p>
+        )}
         <ul className="reasons">
           {[...c.trustWhy, ...c.patienceWhy].map((x) => (
             <li key={x}>{x}</li>

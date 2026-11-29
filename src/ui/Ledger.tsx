@@ -1,5 +1,6 @@
 import { ACTS, GHOST, SCORING_RECORD, TEAMS, seasonLabel, teamLabel } from '../game/data';
 import { ghostTotals, yourTotals, type Totals } from '../game/engine';
+import { resultFor, resultLine } from '../game/owner';
 import type { GameState, PlayoffLevel } from '../game/types';
 
 const RESULT: Record<PlayoffLevel, string> = { 0: 'Missed', 1: 'Rd 1', 2: 'Rd 2', 3: 'Conf. finals', 4: 'Finals', 5: 'Champion' };
@@ -82,6 +83,7 @@ export function Ledger({ game }: { game: GameState }) {
                     <small className={h.playoff === 5 ? 'champ' : ''}>
                       {RESULT[h.playoff]}
                       {h.awards.mvp ? ' · MVP' : ''}
+                      {resultFor(game, h.idx) ? (resultFor(game, h.idx)!.met ? ' · mandate met' : ' · mandate missed') : ''}
                     </small>
                   </td>
                   <td>
@@ -138,6 +140,7 @@ export function Timeline({ game }: { game: GameState }) {
                         {h.playoff === 5 ? ' Champions.' : ` ${teamLabel(h.champion, h.idx)} won the title.`}
                       </p>
                     )}
+                    {h && resultFor(game, i) && <p className="tl-mandate">{resultLine(resultFor(game, i)!)}.</p>}
                   </li>
                 );
               })}

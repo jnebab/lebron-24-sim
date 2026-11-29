@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { TEAMS, teamLabel, teamName } from '../game/data';
 import { hingeOptions } from '../game/events';
 import { landingView, stayView, type LandingView } from '../game/freeagency';
+import { ownerLine } from '../game/owner';
 import { rosterFits } from '../game/league';
 import { describeStar } from '../game/players';
 import { playerReport } from '../game/scouting';
@@ -67,6 +68,7 @@ function Destination({ v, game, stay, card, setCard }: { v: LandingView; game: G
           <dd>{v.assets}</dd>
         </div>
       </dl>
+      <p className="note owner-note">{ownerLine(v.teamId)}</p>
       {v.arrivals.length === 0 ? (
         <p className="note">No stars on the roster: role players and cap room.</p>
       ) : (
