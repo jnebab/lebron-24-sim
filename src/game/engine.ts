@@ -12,6 +12,7 @@ import { finalWhistle, tipOff } from './season';
 import { STAR_BY_ID, starValue } from './stars';
 import { closeOffice, emptyTalks, syncOffice } from './trades';
 import { newOwner, ownerVerdict } from './owner';
+import { benchSeasonEnd, freshBench, reconcileBench, repairBench } from './bench';
 import type { Conf, Delta, Effects, GameState, PlayoffLevel, Rng, SeasonRecord } from './types';
 
 export const SAVE_VERSION = 6;
@@ -50,11 +51,15 @@ function goodwill(current: number, amount: number): number {
   return amount * Math.max(0.4, 1 - (current - 60) / 50);
 }
 
-function applyEffects(s: GameState, fx: Effects): void {
+function applyEffects(s: GameState, fx: Effects, key = 'memo'): void {
   if (fx.trust) s.trust = clamp(Math.round(s.trust + goodwill(s.trust, fx.trust)));
   if (fx.patience) s.patience = clamp(Math.round(s.patience + goodwill(s.patience, fx.patience)));
   // The cast meter is derived; memo effects on it change the role players.
-  if (fx.cast) s.depth = clamp(s.depth + fx.cast);
+  if (fx.cast) {
+    s.depth = clamp(s.depth + fx.cast);
+    // A memo only says "+3 cast": the bench shows it as a newcomer, an upgrade or a departure.
+    reconcileBench(s, { key, cause: 'memo', log: true });
+  }
   if (fx.assets) s.assets = clamp(s.assets + fx.assets);
   if (fx.wear) s.wear = clamp(s.wear + fx.wear);
   s.mods.ppg += fx.ppg ?? 0;
@@ -82,6 +87,7 @@ export function repairSave(s: GameState): GameState {
   s.reports ??= [];
   s.owner ??= newOwner();
   s.talks ??= emptyTalks();
+  repairBench(s);
   return s;
 }
 
@@ -97,6 +103,8 @@ export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
     trust: 55,
     cast: 0,
     depth: 0,
+    bench: [],
+    benchLog: [],
     costars: [],
     starTeams: {},
     movedAt: {},
@@ -143,6 +151,7 @@ export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
   }
   s.teamId = s.originTeamId = pick.teamId;
   s.depth = pick.depth;
+  s.bench = freshBench([s.career, 0, 'team', pick.teamId], pick.depth, 0, 'original', pick.teamId);
   s.assets = pick.assets;
   s.patience = pick.patience;
   s.stints.push({ teamId: pick.teamId, fromIdx: 0 });
@@ -225,7 +234,7 @@ export function choose(prev: GameState, itemId: string, choiceId: string): GameS
   const choice = EVENTS[itemId].choices(s).find((c) => c.id === choiceId);
   if (!choice || (choice.needAssets ?? 0) > s.assets) return prev;
   const before = snapshot(s);
-  if (choice.effects) applyEffects(s, choice.effects);
+  if (choice.effects) applyEffects(s, choice.effects, `${itemId}:${choiceId}`);
   const custom = choice.run?.(s, rngFor(s));
   // The trainer memo picks one of the minutes plan's presets.
   if (itemId === 'workload') s.minutes = null;
@@ -469,10 +478,13 @@ function simulateSeason(s: GameState): void {
   // Contracts expire and role players age; deep benches are expensive to keep together.
   // Champions get poached and paid: each title costs extra role players, which keeps
   // a sensible front office from stacking eight or more rings in a row.
+  const depthBefore = s.depth;
   s.depth = clamp(s.depth - (3 + s.depth * 0.08) - (level === 5 ? 6 : 0));
   // The cupboard refills a little each year. Your own first-round pick is now a separate, real asset in the draft room, so the abstract refill is smaller than before.
   s.assets = clamp(s.assets + 4);
   s.depth = Math.round(s.depth);
+  // The same drop, in bench terms: expiring and old role players leave, the rest age.
+  benchSeasonEnd(s, depthBefore, level);
   syncCast(s);
   for (const k of METERS) s[k] = Math.round(s[k]);
 

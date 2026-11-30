@@ -6,10 +6,21 @@ import { STAR_BY_ID, starTrend, starValue } from '../game/stars';
 import type { GameState } from '../game/types';
 import { Rotation, RotationHowTo } from './Rotation';
 import { Fold } from './kit';
+import { BenchCard, BenchSection } from './Bench';
+import { useNavView } from './nav';
+
+type View = { kind: 'home' } | { kind: 'bench'; id: string };
+const HOME: View = { kind: 'home' };
 import { Hint } from './Hint';
 import { Term } from './Term';
 
 export function Roster({ game, onChange, onOpenDesk }: { game: GameState; onChange: (next: GameState) => void; onOpenDesk?: () => void }) {
+  const nav = useNavView<View>('roster', HOME, (v) => (v.kind === 'bench' ? `bench:${v.id}` : v.kind));
+  if (nav.view.kind === 'bench') return <BenchCard game={game} id={nav.view.id} side="view" back={nav.back} openDesk={onOpenDesk} />;
+  return <RosterHome game={game} onChange={onChange} onOpenDesk={onOpenDesk} openBench={(id) => nav.push({ kind: 'bench', id }, `b:${id}`)} />;
+}
+
+function RosterHome({ game, onChange, onOpenDesk, openBench }: { game: GameState; onChange: (next: GameState) => void; onOpenDesk?: () => void; openBench: (id: string) => void }) {
   const idx = game.idx;
   const fits = rosterFits(game.costars.map((c) => c.id), idx);
   const conf = TEAMS[game.teamId].conf;
@@ -59,17 +70,7 @@ export function Roster({ game, onChange, onOpenDesk }: { game: GameState; onChan
             })}
           </ul>
         )}
-        <ul className="roster">
-          <li>
-            <span className="who">
-              <b>Role players</b>
-              <small>Depth: veterans, picks and the bench</small>
-            </span>
-            <span className="val">
-              <b>+{game.depth}</b>
-            </span>
-          </li>
-        </ul>
+        <BenchSection game={game} open={openBench} />
         <Fold
           id="roster.prospects"
           className="sec"
@@ -80,7 +81,7 @@ export function Roster({ game, onChange, onOpenDesk }: { game: GameState; onChan
           {game.prospects?.length ? (
             <>
               <ProspectList game={game} />
-              <p className="note">Players you drafted add {Math.round(YOUTH_SHARE * 100)}% of their value while on their deals (rookies play behind the rotation). A drafted star joins the co-stars once he is good enough and a slot is free. Prospects cannot be included in trade offers.</p>
+              <p className="note">Players you drafted add {Math.round(YOUTH_SHARE * 100)}% of their value while on their deals (rookies play behind the rotation), on top of the bench. A drafted star joins the co-stars once he is good enough and a slot is free; anyone else who signs his second deal graduates to the bench as a role player. Prospects cannot be included in trade offers.</p>
             </>
           ) : (
             <p className="note">Nobody yet. The draft room opens every summer from 2004.</p>

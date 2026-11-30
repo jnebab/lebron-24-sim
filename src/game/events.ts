@@ -1,3 +1,4 @@
+import { benchAdd, benchLabel, incomingPlayers, joinNames } from './bench';
 import { EXILE, EXILE_DEPTH, FA_2010, FA_2014, FA_2018, HOMECOMING, TEAMS, actAt, teamLabel, teamName, type Landing } from './data';
 import { ACT1_OFFSEASON } from './content/act1';
 import { ACT2_OFFSEASON } from './content/act2';
@@ -218,9 +219,13 @@ function tradeAway(s: GameState, st: Star, offer: SaleOffer | undefined, fallbac
   s.costars = s.costars.filter((c) => c.id !== st.id);
   placeStar(s, st.id, to);
   s.assets = clamp(s.assets + assets);
+  const was = s.depth;
   s.depth = clamp(s.depth + depth);
   s.trust = clamp(s.trust + r.trust);
-  s.news.push(`${st.name} was traded to ${teamLabel(to, s.idx)}.`);
+  // Role players coming back join the bench, from the team that took him.
+  const got = incomingPlayers([s.career, s.idx, 'sale', st.id], Math.round(s.depth) - Math.round(was), s.idx, to);
+  benchAdd(s, got, { key: `sale:${st.id}`, cause: 'trade', how: 'traded', from: to });
+  s.news.push(`${st.name} was traded to ${teamLabel(to, s.idx)}${got.length ? ` for ${joinNames(got.map((p) => benchLabel(p, s.idx, 'a')))}` : ''}.`);
   syncCast(s);
   return to;
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { depthWord } from '../game/bench';
 import { TEAMS, teamLabel, teamName } from '../game/data';
 import { hingeOptions } from '../game/events';
 import { landingView, stayView, type LandingView } from '../game/freeagency';
@@ -62,7 +63,10 @@ function Destination({ v, game, stay, card, setCard }: { v: LandingView; game: G
         </div>
         <div>
           <dt>Depth</dt>
-          <dd>{v.depth}</dd>
+          <dd>
+            {v.depth}
+            <small className="sub">{depthWord(v.depth).toLowerCase()} bench</small>
+          </dd>
         </div>
         <div>
           <dt>Picks & cap</dt>

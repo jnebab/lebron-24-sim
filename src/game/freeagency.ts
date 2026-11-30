@@ -22,6 +22,7 @@ import { rngFor } from './engine';
 import { MAX_COSTARS, addCostar, arrivalsFor, contractOf, contractYearsLeft, onRoster, prospectActive, resolveOwnFreeAgent, syncCast, walkTo, whereIs } from './league';
 import { ageOf, dealLength, describeStar, hash, newDeal, resignCost, salaryTier, type Deal, type PlayerDesc, type StarProfile } from './players';
 import { depthBuyCost, picksAndCap } from './prices';
+import { benchAdd, depthSummary, makePlayer } from './bench';
 import { currentRoster, projectSeason, type SeasonProjection } from './scouting';
 import { STARS, STAR_BY_ID, starTrend, starValue, type Pos } from './stars';
 import { MARKET_MIN, PAYROLL, extend, expiringCostars, extensionCost, marketContext, teamMode } from './trades';
@@ -112,7 +113,8 @@ export function capSheet(s: GameState, extraUnits = 0, extraLabel = 'This signin
     if (!prospectActive(p, s.idx) && p.deal.end < s.idx) continue;
     rows.push({ label: p.name, detail: p.deal.rookie ? 'Rookie scale' : 'Second contract', units: dealUnits(p.deal) });
   }
-  rows.push({ label: 'Role players', detail: `Depth ${s.depth}`, units: r1(s.depth / DEPTH_PER_UNIT) });
+  const bench = depthSummary(s.depth, { players: s.bench?.length });
+  rows.push({ label: 'Role players', detail: `${bench.players} on the bench · ${bench.word.toLowerCase()}, about ${bench.wins} wins · depth ${bench.depth}`, units: r1(s.depth / DEPTH_PER_UNIT) });
   if (extraUnits) rows.push({ label: extraLabel, detail: '', units: extraUnits });
   const payroll = r1(rows.reduce((a, r) => a + r.units, 0));
   const space = r1(Math.max(0, CAP_LINE - payroll));
@@ -443,7 +445,13 @@ export function signRolePlayer(prev: GameState, id: string): FaResult {
   const over = capSheet(s).payroll >= TAX_LINE;
   chargeOverrun(s, roleOverrun(prev, p));
   s.assets = clamp(s.assets - p.ask);
+  const was = s.depth;
   s.depth = clamp(s.depth + p.value);
+  // He joins the bench as the board showed him: archetype, age, position and grades.
+  const g = p.desc.profile;
+  const v = Math.round(s.depth) - Math.round(was);
+  if (v > 0)
+    benchAdd(s, [makePlayer({ key: [s.career, s.idx, 'fa', id], idx: s.idx, value: v, how: p.kind === 'mle' ? 'signed' : 'minimum', label: p.archetype, age: p.age, pos: p.desc.pos, grades: { shooting: g.shooting, creation: g.creation, defence: g.defence, rim: g.rim, rebounding: g.rebounding, durability: g.durability, ballNeed: g.ballNeed }, tier: p.kind === 'mle' ? 'mid' : 'min', id })], { key: `fa:${id}`, cause: 'signing' });
   if (over) s.patience = clamp(s.patience - 1);
   s.fa!.signed.push(id);
   if (p.kind === 'mle') s.fa!.mle = true;

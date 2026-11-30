@@ -10,6 +10,7 @@
  *
  * Every rating and effect is the game's own model, not a real statistic.
  */
+import { benchLose } from './bench';
 import { actAt, seasonLength } from './data';
 import { hash, NEUTRAL_FIT, type FitMod } from './players';
 import type { Coach, CoachRatings, CoachSystem, CoachTier, GameState } from './types';
@@ -495,7 +496,8 @@ export function seasonRapport(s: GameState, level: number, heavy: boolean): void
       // Rivals also poach the role players his staff developed: two points of depth per rating point above average.
       const poached = (best - 5) * 2;
       s.depth = clamp(s.depth - poached);
-      s.news.push(`The title-winning head coach got a raise (${raise} picks & cap), and rivals poached role players his staff had developed (−${poached} depth).`);
+      const who = benchLose(s, poached, 'poached');
+      s.news.push(`The title-winning head coach got a raise (${raise} picks & cap), and rivals poached role players his staff had developed${who ? ` (${who})` : ''}: −${poached} depth.`);
     }
     // Every above-average side of his staff loses its best assistant.
     const r = { ...s.coach.ratings };

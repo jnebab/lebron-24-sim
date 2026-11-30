@@ -21,9 +21,7 @@ import {
   walkAway,
   STATUS_LABEL,
   applyTrade,
-  depthBuyCost,
-  depthDeal,
-  depthSellValue,
+  benchSent,
   evaluate,
   expiringCostars,
   extend,
@@ -38,15 +36,24 @@ import {
 } from '../game/trades';
 import type { GameState, TradeOffer } from '../game/types';
 import { BackButton, Flash, Fold, StickyAction } from './kit';
+import { BenchCard, BenchPicker, DepthScaleNote, RolePlayersDesk, depthPhrase, type Side as BenchSide } from './Bench';
+import { benchLabel, depthWord, joinNames } from '../game/bench';
 import { useNavView } from './nav';
 import { Hint } from './Hint';
 import { Term, openGlossary } from './Term';
 
-type View = { kind: 'home' } | { kind: 'market' } | { kind: 'card'; id: string; from: 'home' | 'market' } | { kind: 'offer'; trade: Trade } | { kind: 'sell'; id: string } | { kind: 'confirm'; trade: Trade };
+type View =
+  | { kind: 'home' }
+  | { kind: 'market' }
+  | { kind: 'card'; id: string; from: 'home' | 'market' }
+  | { kind: 'offer'; trade: Trade }
+  | { kind: 'sell'; id: string }
+  | { kind: 'confirm'; trade: Trade }
+  | { kind: 'bench'; id: string; side: BenchSide };
 type Push = (v: View, opener?: string) => void;
 const HOME: View = { kind: 'home' };
 /** Views that share a scroll position: a card per player, an offer per team; segments by name. */
-const viewKey = (v: View) => (v.kind === 'card' ? `card:${v.id}` : v.kind === 'offer' ? `offer:${v.trade.teamId}` : v.kind);
+const viewKey = (v: View) => (v.kind === 'card' ? `card:${v.id}` : v.kind === 'offer' ? `offer:${v.trade.teamId}` : v.kind === 'bench' ? `bench:${v.id}` : v.kind);
 
 interface Props {
   game: GameState;
@@ -127,6 +134,7 @@ export function TradeDesk({ game, onChange, focus }: Props) {
           }}
         />
       )}
+      {view.kind === 'bench' && <BenchCard game={game} id={view.id} side={view.side} back={nav.back} onDone={(r) => (r.ok ? done(r.state, r.message) : setFlash(r.message))} />}
       {view.kind === 'sell' && <Sell game={game} id={view.id} pick={(id) => nav.replace({ kind: 'sell', id })} review={(t) => nav.push({ kind: 'confirm', trade: t })} />}
       {view.kind === 'confirm' && (
         <Confirm
@@ -152,12 +160,7 @@ export function TradeDesk({ game, onChange, focus }: Props) {
 function Overview({ game, push, onChange }: { game: GameState; push: Push; onChange: (s: GameState, message: string) => void }) {
   const proj = useMemo(() => projectSeason(game, currentRoster(game), 300), [game]);
   const needs = teamNeeds(game);
-  const win = windowStatus(game);
-  const deadline = win.name === 'deadline';
   const expiring = expiringCostars(game);
-  const [step, setStep] = useState(4);
-  const buy = depthBuyCost(step, deadline);
-  const sell = depthSellValue(Math.min(step, game.depth), deadline);
   const want = game.want && !game.costars.some((c) => c.id === game.want) ? game.want : null;
 
   return (
@@ -269,32 +272,7 @@ function Overview({ game, push, onChange }: { game: GameState; push: Push; onCha
             );
           })}
         </ul>
-        <div className="depth">
-          <div className="depth-head">
-            <span>
-              <b>Role players</b> <small>Depth {game.depth}</small>
-            </span>
-            <label className="stepper">
-              <span className="sr">Points of depth</span>
-              <button className="small" aria-label="Fewer" onClick={() => setStep(Math.max(2, step - 2))}>
-                −
-              </button>
-              <span className="num">{step}</span>
-              <button className="small" aria-label="More" onClick={() => setStep(Math.min(20, step + 2))}>
-                +
-              </button>
-            </label>
-          </div>
-          <div className="depth-actions">
-            <button className="small" disabled={!win.open || buy > game.assets} onClick={() => { const r = depthDeal(game, step); onChange(r.state, r.message); }}>
-              Buy {step} for {buy} picks
-            </button>
-            <button className="small" disabled={!win.open || game.depth === 0} onClick={() => { const r = depthDeal(game, -step); onChange(r.state, r.message); }}>
-              Sell {Math.min(step, game.depth)} for {sell} picks
-            </button>
-          </div>
-          <small className="note">Role-player deals count as one of the window's deals. {deadline ? 'Deadline prices are higher.' : 'Summer prices.'}</small>
-        </div>
+        <RolePlayersDesk game={game} open={(id, side) => push({ kind: 'bench', id, side }, `${side === 'mine' ? 'bm' : 'bk'}:${id}`)} />
       </div>
     </>
   );
@@ -358,7 +336,7 @@ function Market({ game, open }: { game: GameState; open: (id: string) => void })
         </label>
       </div>
       <p className="note">
-        {list.length} {list.length === 1 ? 'player' : 'players'}. Value is what he adds to your cast after fit; price is in picks & cap. You have {picksAndCap(game.assets)} and {game.depth} depth.
+        {list.length} {list.length === 1 ? 'player' : 'players'}. Value is what he adds to your cast after fit; price is in picks & cap. You have {picksAndCap(game.assets)} and {depthPhrase(game.depth, game.cast)}.
       </p>
       <ul className="mlist">
         {list.map((l) => (
@@ -612,13 +590,12 @@ function Offer({ game, trade, setTrade, review, back, cancel, talk }: { game: Ga
           </span>
           <input type="range" min={0} max={game.assets} value={Math.max(0, trade.assets)} onChange={(e) => setTrade({ ...trade, assets: Number(e.target.value) })} />
         </label>
-        <label className="slider">
-          <span>
-            Depth <b className="num">{Math.max(0, trade.depth)}</b>
-            <small>of {game.depth}</small>
-          </span>
-          <input type="range" min={0} max={game.depth} value={Math.max(0, trade.depth)} onChange={(e) => setTrade({ ...trade, depth: Number(e.target.value) })} />
-        </label>
+        <BenchPicker
+          game={game}
+          selected={trade.bench ?? benchSent(game, trade).map((p) => p.id)}
+          asked={trade.bench || trade.depth <= 0 ? undefined : trade.depth}
+          onChange={(ids, depth) => setTrade({ ...trade, bench: ids, depth })}
+        />
         {game.costars.map((c) => {
           const frozen = acquired.includes(c.id);
           return (
@@ -657,8 +634,8 @@ function Offer({ game, trade, setTrade, review, back, cancel, talk }: { game: Ga
           </label>
           <label className="slider">
             <span>
-              Depth <b className="num">{Math.max(0, -trade.depth)}</b>
-              <small>role players from them</small>
+              Role players <b className="num">{Math.max(0, -trade.depth)}</b>
+              <small>depth from them: they join your bench</small>
             </span>
             <input type="range" min={0} max={20} value={Math.max(0, -trade.depth)} onChange={(e) => setTrade({ ...trade, depth: -Number(e.target.value) })} />
           </label>
@@ -709,8 +686,8 @@ function Offer({ game, trade, setTrade, review, back, cancel, talk }: { game: Ga
       {/* One primary sticks above the tab bar: the one-tap fix while they would say no, else the review. */}
       <StickyAction className="actions">
         {canAdd ? (
-          <button className="primary wide" onClick={() => setTrade(addAssets ? { ...trade, assets: trade.assets + addAssets } : { ...trade, depth: trade.depth + addDepth })}>
-            {addAssets ? `Add ${picksAndCap(addAssets)}` : `Add ${addDepth} depth`}
+          <button className="primary wide" onClick={() => setTrade(addAssets ? { ...trade, assets: trade.assets + addAssets } : { ...trade, depth: trade.depth + addDepth, bench: undefined })}>
+            {addAssets ? `Add ${picksAndCap(addAssets)}` : `Add ${addDepth} depth in role players`}
             <small>{range && range.lo !== range.hi ? 'The top of their range: sure to be enough. Talking to them finds the real price.' : 'Enough for a yes; then review the deal.'}</small>
           </button>
         ) : (
@@ -781,7 +758,7 @@ function Sell({ game, id, pick, review }: { game: GameState; id: string; pick: (
         <ul className="offers">
           {offers.map((o) => {
             const t = o.trade;
-            const back = [...t.get.map((x) => `${name(x)} (+${starValue(STAR_BY_ID[x], game.idx)})`), t.assets < 0 ? `${picksAndCap(-t.assets)}` : '', t.depth < 0 ? `${-t.depth} depth` : ''].filter(Boolean).join(' and ');
+            const back = [...t.get.map((x) => `${name(x)} (+${starValue(STAR_BY_ID[x], game.idx)})`), t.assets < 0 ? `${picksAndCap(-t.assets)}` : '', t.depth < 0 ? `role players worth ${-t.depth} depth` : ''].filter(Boolean).join(' and ');
             return (
               <li key={t.teamId}>
                 <span className="who">
@@ -844,7 +821,7 @@ function Confirm({ game, trade, back, confirm }: { game: GameState; trade: Trade
           {row(<Term id="odds">Playoff odds</Term>, pct(b.season.playoffOdds), pct(a.season.playoffOdds), sign(a.season.playoffOdds - b.season.playoffOdds))}
           {row('Title odds', pct(b.season.titleOdds), pct(a.season.titleOdds), sign(a.season.titleOdds - b.season.titleOdds))}
           {row(<Term id="assets" value={game.assets}>Picks & cap</Term>, `${game.assets}`, `${Math.max(0, Math.min(100, game.assets - trade.assets))}`)}
-          {row('Depth', `${game.depth}`, `${a.roster.depth}`)}
+          {row(<Term id="depth" value={game.depth}>Depth</Term>, `${game.depth} ${depthWord(game.depth).toLowerCase()}`, `${a.roster.depth} ${depthWord(a.roster.depth).toLowerCase()}`)}
         </tbody>
       </table>
       <h4>
@@ -913,8 +890,10 @@ const winsLabel = (wins: number, wins82: number) => (wins82 >= WINS_CAP ? `${win
 const sign = (d: number) => (Math.abs(d) < 0.005 ? null : d > 0);
 
 function describeTrade(game: GameState, t: Trade): string {
-  const out = [...t.give.map(name), t.assets > 0 ? `${picksAndCap(t.assets)}` : '', t.depth > 0 ? `${t.depth} depth` : ''].filter(Boolean);
-  const inn = [...t.get.map(name), t.assets < 0 ? `${picksAndCap(-t.assets)}` : '', t.depth < 0 ? `${-t.depth} depth` : '', ...(t.takeBack ?? []).map((id) => `${name(id)}'s contract`)].filter(Boolean);
+  const sent = benchSent(game, t);
+  const bench = t.depth > 0 ? (sent.length ? `${joinNames(sent.map((p) => benchLabel(p, game.idx)))} (${t.depth} depth)` : `${t.depth} depth`) : '';
+  const out = [...t.give.map(name), t.assets > 0 ? `${picksAndCap(t.assets)}` : '', bench].filter(Boolean);
+  const inn = [...t.get.map(name), t.assets < 0 ? `${picksAndCap(-t.assets)}` : '', t.depth < 0 ? `role players worth ${-t.depth} depth` : '', ...(t.takeBack ?? []).map((id) => `${name(id)}'s contract`)].filter(Boolean);
   return `You send ${out.join(', ') || 'nothing'} to ${teamLabel(t.teamId, game.idx)} and get ${inn.join(', ') || 'cap space'}.`;
 }
 
@@ -949,6 +928,11 @@ function HowToRead() {
         <dd>Price is what his team asks in picks & cap. Interest compares what your package is worth to them with what they want: 100% or more is a yes, and adding to an offer never turns a yes into a no.</dd>
         <dt>Contracts</dt>
         <dd>Deals run 2 to 5 years. In a player's final year he is cheaper to get, but he can leave next summer: extend him early, or re-sign him in July at a higher price if you have the picks & cap.</dd>
+        <dt>Depth and role players</dt>
+        <dd>
+          <DepthScaleNote />
+          Each role player on your bench has a value in depth points; the values add up to your depth. Getting one from the market or trading one of yours uses one of the window's deals, priced per point of depth. In a star trade you pick which role players go: their values are the depth you send.
+        </dd>
         <dt>Limits</dt>
         <dd>Two completed deals per window (summer, deadline), at most three co-stars, and a player you trade for cannot be traded again in the same window.</dd>
         <dt>Counter-offers</dt>
