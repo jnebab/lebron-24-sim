@@ -2,6 +2,7 @@ import { seasonLabel } from '../game/data';
 import type { Fit, Metrics } from '../game/players';
 import type { ProjectionYear } from '../game/players';
 import { Bar, Metric } from './TradeDesk';
+import { Term } from './Term';
 
 export const pct = (x: number) => `${Math.round(x * 100)}%`;
 export const signed = (n: number, digits = 0) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(digits)}`;
@@ -10,12 +11,12 @@ export const signed = (n: number, digits = 0) => `${n > 0 ? '+' : n < 0 ? '−' 
 export function MetricsBlock({ m, games = true }: { m: Metrics; games?: boolean }) {
   return (
     <dl className="metrics">
-      <Metric label="Impact per 100" value={signed(m.impact.total, 1)} sub={`Off ${signed(m.impact.off, 1)} · Def ${signed(m.impact.def, 1)}`} />
-      <Metric label="Wins added" value={m.winsAdded.toFixed(1)} sub="Before fit, per 82 games" />
-      <Metric label="Usage" value={`${m.usage.toFixed(1)}%`} sub="Possessions he finishes" />
-      <Metric label="Efficiency" value={`${m.efficiency.toFixed(1)}%`} sub="True-shooting style" />
+      <Metric label={<Term id="impact">Impact per 100</Term>} value={signed(m.impact.total, 1)} sub={`Off ${signed(m.impact.off, 1)} · Def ${signed(m.impact.def, 1)}`} />
+      <Metric label={<Term id="winsadded">Wins added</Term>} value={m.winsAdded.toFixed(1)} sub="Before fit, per 82 games" />
+      <Metric label={<Term id="usage">Usage</Term>} value={`${m.usage.toFixed(1)}%`} sub="Possessions he finishes" />
+      <Metric label={<Term id="efficiency">Efficiency</Term>} value={`${m.efficiency.toFixed(1)}%`} sub="True-shooting style" />
       {games && <Metric label="Expected games" value={`${m.games}`} sub={`of ${m.length}`} />}
-      <Metric label="Injury risk" value={m.riskGrade} sub={`${pct(m.risk)} chance of a long absence`} />
+      <Metric label={<Term id="injury" at={m.riskGrade}>Injury risk</Term>} value={m.riskGrade} sub={`${pct(m.risk)} chance of a long absence`} />
     </dl>
   );
 }
@@ -78,7 +79,7 @@ export function FitBlock({ fit, value, title }: { fit: Fit; value: number; title
         ))}
       </ul>
       <p className="fit-total">
-        Value {value.toFixed(value % 1 ? 1 : 0)} × fit {fit.mult.toFixed(2)} = <b>+{(value * fit.mult).toFixed(1)}</b> to the cast
+        <Term id="value">Value</Term> {value.toFixed(value % 1 ? 1 : 0)} × <Term id="fit" value={fit.mult}>fit</Term> {fit.mult.toFixed(2)} = <b>+{(value * fit.mult).toFixed(1)}</b> to the cast
       </p>
     </>
   );

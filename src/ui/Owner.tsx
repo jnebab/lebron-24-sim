@@ -24,6 +24,8 @@ import {
 } from '../game/owner';
 import type { GameState, Target } from '../game/types';
 import { Flash, Fold, StickyAction } from './kit';
+import { Hint } from './Hint';
+import { Term, openGlossary } from './Term';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const signed = (n: number, digits = 0) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(digits)}`;
@@ -72,27 +74,36 @@ export function Owner({ game, onChange }: { game: GameState; onChange: (next: Ga
           <h2>The owner's mandate</h2>
           {m && <span className={`chip ${m.agreed ? 'ok' : 'off'}`}>{m.agreed ? 'Agreed' : `On the table · ${MAX_ASKS - m.rounds} of ${MAX_ASKS} proposals left`}</span>}
         </div>
+        <Hint id="owner">The owner sets this season's bar. Read the terms below, then accept them or negotiate.</Hint>
         <p className="note">
-          {teamLabel(game.teamId, game.idx)}, {summer ? `summer of ${FIRST_YEAR + game.idx}` : seasonLabel(game.idx)}. The owner is a fictional role: {prof.label.toLowerCase()}.
+          {teamLabel(game.teamId, game.idx)}, {summer ? `summer of ${FIRST_YEAR + game.idx}` : seasonLabel(game.idx)}. The owner is a fictional role: <Term id="profile" at={prof.key}>{prof.label.toLowerCase()}</Term>.
         </p>
         <Flash msg={flash} />
         {m && v ? (
           <>
             <dl className="kpis">
               <div>
-                <dt>Target</dt>
+                <dt>
+                  <Term id="target" at={String(v.effective)}>Target</Term>
+                </dt>
                 <dd className="kpi-text">{TARGET_SHORT[v.effective]}</dd>
               </div>
               <div>
-                <dt>Budget</dt>
+                <dt>
+                  <Term id="budget">Budget</Term>
+                </dt>
                 <dd className="kpi-text">{budgetShort(m.budget)}</dd>
               </div>
               <div>
-                <dt>Payroll now</dt>
+                <dt>
+                  <Term id="payroll">Payroll now</Term>
+                </dt>
                 <dd className={v.payroll > m.budget ? 'down' : ''}>{v.payroll}</dd>
               </div>
               <div>
-                <dt>Odds of meeting it</dt>
+                <dt>
+                  <Term id="mandate">Odds of meeting it</Term>
+                </dt>
                 <dd>{pct(v.odds)}</dd>
               </div>
             </dl>
@@ -165,7 +176,9 @@ export function Owner({ game, onChange }: { game: GameState; onChange: (next: Ga
               <td>{prof.neutral} each year</td>
             </tr>
             <tr>
-              <th scope="row">Your word</th>
+              <th scope="row">
+                <Term id="credit">Your word</Term>
+              </th>
               <td className={(game.owner?.credit ?? 0) > 0 ? 'ahead' : (game.owner?.credit ?? 0) < 0 ? 'behind' : ''}>{signed(game.owner?.credit ?? 0)}</td>
             </tr>
           </tbody>
@@ -174,7 +187,7 @@ export function Owner({ game, onChange }: { game: GameState; onChange: (next: Ga
       </Fold>
 
       {history.length > 0 && (
-        <Fold id="owner.verdicts" className="card" level={3} title="Verdicts" summary={`${history.filter((h) => h.met).length} met, ${history.filter((h) => !h.met).length} missed`}>
+        <Fold id="owner.verdicts" className="card" level={3} title={<Term id="verdict">Verdicts</Term>} summary={`${history.filter((h) => h.met).length} met, ${history.filter((h) => !h.met).length} missed`}>
           <ul className="verdicts">
             {history.map((h) => (
               <li key={h.idx}>
@@ -229,7 +242,7 @@ function Negotiate({ game, onChange, setFlash }: { game: GameState; onChange: (s
       </nav>
       {lever !== 'plan' && (
         <fieldset>
-          <legend>{lever === 'stretch' ? 'Promise' : 'Lower the target to'}</legend>
+          <legend>{lever === 'stretch' ? <Term id="stretch">Promise</Term> : <Term id="retool">Lower the target to</Term>}</legend>
           {([1, 2] as const).filter((n) => n <= maxLevels).map((n) => {
             const t = (lever === 'stretch' ? Math.min(5, def.target + n) : Math.max(0, def.target - n)) as Target;
             return (
@@ -283,7 +296,7 @@ function Negotiate({ game, onChange, setFlash }: { game: GameState; onChange: (s
           </label>
         </fieldset>
       )}
-      {lever === 'plan' && <p className="note">This season's miss is forgiven (or half of it); next season's target goes up one level, to {TARGET_SHORT[Math.min(5, baseTarget(game.idx + 1).target + 1) as Target]}.</p>}
+      {lever === 'plan' && <p className="note"><Term id="plan">Two-year plan</Term>: this season's miss is forgiven (or half of it); next season's target goes up one level, to {TARGET_SHORT[Math.min(5, baseTarget(game.idx + 1).target + 1) as Target]}.</p>}
 
       <div className="interest">
         <div className="interest-head">
@@ -374,6 +387,11 @@ function HowToRead() {
         <dt>Profiles</dt>
         <dd>Fixed by market: big markets have an impatient big spender or a meddler; smaller ones a patient owner or a frugal one. Each has its own ceiling, overrun price, weights and neutral.</dd>
       </dl>
-    </Fold>
+          <p className="note">
+        <button type="button" className="link" onClick={() => openGlossary()}>
+          Full glossary: every term in this game
+        </button>
+      </p>
+</Fold>
   );
 }
