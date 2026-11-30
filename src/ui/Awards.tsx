@@ -2,19 +2,20 @@ import { allStarLine, ghostHonours, honourList } from '../game/awards';
 import { GHOST, TEAMS, seasonLabel } from '../game/data';
 import { ghostTotals, yourTotals, type Totals } from '../game/engine';
 import type { GameState } from '../game/types';
+import { Term } from './Term';
 
 /** The trophy case: career honours, yours against the real career. */
 export function AwardsGrid({ you, real, caption }: { you: Totals; real: Totals; caption: string }) {
   const nba = (t: Totals) => `${t.allNba1} first, ${t.allNba2} second, ${t.allNba3} third`;
   const def = (t: Totals) => `${t.allDefense1} first, ${t.allDefense2} second`;
-  const tiles: { label: string; a: number; b: number; split?: [string, string]; wide?: 'full' | 'two' }[] = [
+  const tiles: { label: string; term?: string; a: number; b: number; split?: [string, string]; wide?: 'full' | 'two' }[] = [
     { label: 'Championships', a: you.rings, b: real.rings },
     { label: 'Finals MVP', a: you.fmvps, b: real.fmvps },
-    { label: 'MVP', a: you.mvps, b: real.mvps },
-    { label: 'All-Star', a: you.allStars, b: real.allStars },
+    { label: 'MVP', term: 'mvp', a: you.mvps, b: real.mvps },
+    { label: 'All-Star', term: 'allstar', a: you.allStars, b: real.allStars },
     { label: 'All-Star MVP', a: you.asgMvps, b: real.asgMvps },
-    { label: 'Scoring titles', a: you.scoringTitles, b: real.scoringTitles },
-    { label: 'All-NBA', a: you.allNba, b: real.allNba, split: [nba(you), nba(real)], wide: 'full' },
+    { label: 'Scoring titles', term: 'honours', a: you.scoringTitles, b: real.scoringTitles },
+    { label: 'All-NBA', term: 'allnba', a: you.allNba, b: real.allNba, split: [nba(you), nba(real)], wide: 'full' },
     { label: 'All\u2011Defensive', a: you.allDefense, b: real.allDefense, split: [def(you), def(real)], wide: 'two' },
     { label: 'Rookie of the Year', a: you.roy, b: real.roy },
   ];
@@ -22,9 +23,9 @@ export function AwardsGrid({ you, real, caption }: { you: Totals; real: Totals; 
     <figure className="trophies">
       <figcaption>{caption}</figcaption>
       <ul>
-        {tiles.map((t) => (
+        {tiles.map((t, i) => (
           <li key={t.label} className={t.wide ? `wide ${t.wide}` : undefined}>
-            <span className="t-label">{t.label}</span>
+            <span className="t-label">{t.term ? <Term id={t.term}>{t.label}</Term> : t.label}</span>
             <b className={t.a > t.b ? 'ahead' : t.a < t.b ? 'behind' : ''}>{t.a}</b>
             {t.split ? (
               <span className="t-real">
@@ -32,7 +33,9 @@ export function AwardsGrid({ you, real, caption }: { you: Totals; real: Totals; 
                 <small>Real: {t.split[1]}</small>
               </span>
             ) : (
-              <span className="t-real">Real {t.b}</span>
+              <span className="t-real">
+                {i === 0 ? <Term id="ghost">Real</Term> : 'Real'} {t.b}
+              </span>
             )}
           </li>
         ))}

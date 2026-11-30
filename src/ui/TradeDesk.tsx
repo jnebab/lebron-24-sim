@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { picksAndCap } from '../game/prices';
 import { TEAMS, seasonLabel, teamLabel } from '../game/data';
 import { MAX_COSTARS } from '../game/league';
@@ -39,6 +39,8 @@ import { BackButton, Flash, Fold, StickyAction } from './kit';
 import { BenchCard, BenchPicker, DepthScaleNote, RolePlayersDesk, depthPhrase, type Side as BenchSide } from './Bench';
 import { benchLabel, depthWord, joinNames } from '../game/bench';
 import { useNavView } from './nav';
+import { Hint } from './Hint';
+import { Term, openGlossary } from './Term';
 
 type View =
   | { kind: 'home' }
@@ -80,8 +82,9 @@ export function TradeDesk({ game, onChange, focus }: Props) {
       <div className="card desk-head">
         <div className="desk-title">
           <h2>Trade desk</h2>
-          <span className={`chip ${win.open ? 'ok' : 'off'}`}>{win.open ? `${win.name === 'summer' ? 'Summer' : 'Deadline'} window: ${win.left} of ${MAX_TRADES} deals left` : 'Closed'}</span>
+          <span className={`chip ${win.open ? 'ok' : 'off'}`}>{win.open ? <>{win.name === 'summer' ? 'Summer' : 'Deadline'} <Term id="window">window</Term>: {win.left} of {MAX_TRADES} deals left</> : 'Closed'}</span>
         </div>
+        <Hint id="desk">Where you buy and sell stars. Start with the Overview, then browse the Market and open a player's card.</Hint>
         {!win.open && <p className="note">{win.reason}</p>}
         <nav className="seg" aria-label="Trade desk">
           <button className={view.kind === 'home' ? 'on' : ''} aria-current={view.kind === 'home' ? 'page' : undefined} onClick={() => nav.reset(HOME)}>
@@ -172,14 +175,18 @@ function Overview({ game, push, onChange }: { game: GameState; push: Push; onCha
 
       <div className="card">
         <h3>The coming season</h3>
-        <p className="note model">Model estimates for this timeline, not real statistics.</p>
+        <p className="note model"><Term id="model">Model estimates</Term> for this timeline, not real statistics.</p>
         <dl className="kpis">
           <div>
-            <dt>Projected wins</dt>
+            <dt>
+              <Term id="projected">Projected wins</Term>
+            </dt>
             <dd>{proj.wins}</dd>
           </div>
           <div>
-            <dt>Playoffs</dt>
+            <dt>
+              <Term id="odds">Playoffs</Term>
+            </dt>
             <dd>{pct(proj.playoffOdds)}</dd>
           </div>
           <div>
@@ -191,7 +198,7 @@ function Overview({ game, push, onChange }: { game: GameState; push: Push; onCha
             <dd>{pct(proj.titleOdds)}</dd>
           </div>
         </dl>
-        <Fold id="desk.needs" title="What the roster lacks" summary={needsSummary(needs)}>
+        <Fold id="desk.needs" title={<Term id="needs">What the roster lacks</Term>} summary={needsSummary(needs)}>
         <ul className="needs">
           {needs.map((n) => (
             <li key={n.key} className={n.lacking ? 'lack' : ''}>
@@ -222,7 +229,7 @@ function Overview({ game, push, onChange }: { game: GameState; push: Push; onCha
 
       <div className="card">
         <h3>
-          Your roster <span className="count">{game.costars.length} of {MAX_COSTARS} co-stars</span>
+          Your roster <span className="count">{game.costars.length} of {MAX_COSTARS} <Term id="costar">co-stars</Term></span>
         </h3>
         <ul className="mlist">
           {game.costars.map((c) => {
@@ -248,7 +255,7 @@ function Overview({ game, push, onChange }: { game: GameState; push: Push; onCha
                 </button>
                 {isExp && (
                   <div className="row-actions">
-                    <small>Final year: he can leave next summer. Extend now for {picksAndCap(cost)}, or re-sign him in July at full price (if you have the room).</small>
+                    <small><Term id="extension">Final year</Term>: he can leave next summer. Extend now for {picksAndCap(cost)}, or re-sign him in July at full price (if you have the room).</small>
                     <button
                       className="small"
                       disabled={cost > game.assets}
@@ -265,7 +272,7 @@ function Overview({ game, push, onChange }: { game: GameState; push: Push; onCha
             );
           })}
         </ul>
-        <RolePlayersDesk game={game} open={(id, side) => push({ kind: 'bench', id, side }, `${side === 'mine' ? 'bm' : 'bk'}:${id}`)} onDone={(r) => onChange(r.state, r.message)} />
+        <RolePlayersDesk game={game} open={(id, side) => push({ kind: 'bench', id, side }, `${side === 'mine' ? 'bm' : 'bk'}:${id}`)} />
       </div>
     </>
   );
@@ -361,8 +368,8 @@ function MarketRow({ l, idx, onClick }: { l: Listing; idx: number; onClick: () =
   );
 }
 
-function StatusChip({ status }: { status: Status }) {
-  return <em className={`chip st-${status}`}>{STATUS_LABEL[status]}</em>;
+function StatusChip({ status, term }: { status: Status; /** Explain on tap (only where the chip is not inside a button) */ term?: boolean }) {
+  return <em className={`chip st-${status}`}>{term ? <Term id="status" at={status}>{STATUS_LABEL[status]}</Term> : STATUS_LABEL[status]}</em>;
 }
 
 // ---------------------------------------------------------------------------
@@ -387,12 +394,12 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
         </p>
         {listing && (
           <p className="status-line">
-            <StatusChip status={listing.status} /> <span>{listing.reason}</span>
+            <StatusChip status={listing.status} term /> <span>{listing.reason}</span>
           </p>
         )}
         {rb && (
           <p className="rival">
-            Another team has offered about {rb.lo === rb.hi ? rb.bid : `${rb.lo}–${rb.hi}`} picks & cap{rb.lo !== rb.hi ? ' (the range narrows the more you talk to his team)' : ''}.
+            <Term id="rivalbid">Another team</Term> has offered about {rb.lo === rb.hi ? rb.bid : `${rb.lo}–${rb.hi}`} picks & cap{rb.lo !== rb.hi ? ' (the range narrows the more you talk to his team)' : ''}.
             {rb.risk > 0 ? ` If you open talks for him and do not close this summer, there is a ${pct(rb.risk)} chance he is gone by the deadline.` : ''}
           </p>
         )}
@@ -405,7 +412,9 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
             <dd>{c.yearsLeft}</dd>
           </div>
           <div>
-            <dt>Salary tier</dt>
+            <dt>
+              <Term id="contract">Salary tier</Term>
+            </dt>
             <dd>{c.tierLabel}</dd>
           </div>
           <div>
@@ -414,7 +423,9 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
           </div>
           {listing && listing.status !== 'untouchable' && (
             <div>
-              <dt>Asking price</dt>
+              <dt>
+                <Term id="price">Asking price</Term>
+              </dt>
               <dd>{listing.price} picks</dd>
             </div>
           )}
@@ -426,12 +437,12 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
       <Fold id="scout.metrics" className="sec" title="Advanced metrics" summary={metricsSummary(m)}>
         <p className="note model">Model estimates for this timeline, not real statistics.</p>
         <dl className="metrics">
-          <Metric label="Impact per 100" value={signed(m.impact.total, 1)} sub={`Off ${signed(m.impact.off, 1)} · Def ${signed(m.impact.def, 1)}`} />
-          <Metric label="Wins added" value={m.winsAdded.toFixed(1)} sub="Before fit, per 82 games" />
-          <Metric label="Usage" value={`${m.usage.toFixed(1)}%`} sub="Possessions he finishes" />
-          <Metric label="Efficiency" value={`${m.efficiency.toFixed(1)}%`} sub="True-shooting style" />
+          <Metric label={<Term id="impact">Impact per 100</Term>} value={signed(m.impact.total, 1)} sub={`Off ${signed(m.impact.off, 1)} · Def ${signed(m.impact.def, 1)}`} />
+          <Metric label={<Term id="winsadded">Wins added</Term>} value={m.winsAdded.toFixed(1)} sub="Before fit, per 82 games" />
+          <Metric label={<Term id="usage">Usage</Term>} value={`${m.usage.toFixed(1)}%`} sub="Possessions he finishes" />
+          <Metric label={<Term id="efficiency">Efficiency</Term>} value={`${m.efficiency.toFixed(1)}%`} sub="True-shooting style" />
           <Metric label="Expected games" value={`${m.games}`} sub={`of ${m.length}`} />
-          <Metric label="Injury risk" value={m.riskGrade} sub={`${pct(m.risk)} chance of a long absence`} />
+          <Metric label={<Term id="injury" at={m.riskGrade}>Injury risk</Term>} value={m.riskGrade} sub={`${pct(m.risk)} chance of a long absence`} />
         </dl>
         <ul className="grades">
           {(Object.entries(c.grades) as [string, number][]).map(([k, v]) => (
@@ -444,7 +455,7 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
         </ul>
       </Fold>
 
-      <Fold id="scout.projection" className="sec" title="Projection" summary={projSummary(c.projection)}>
+      <Fold id="scout.projection" className="sec" title={<Term id="projection">Projection</Term>} summary={projSummary(c.projection)}>
         <ul className="proj">
           {c.projection.map((y) => (
             <li key={y.idx}>
@@ -466,7 +477,12 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
         </ul>
       </Fold>
 
-      <Fold id="scout.fit" className="sec" title={`Fit beside LeBron${c.onYourTeam ? '' : ' and your co-stars'}`} summary={`Fit ×${c.fit.mult.toFixed(2)} · +${c.adjusted.toFixed(1)} to the cast`}>
+      <Fold id="scout.fit" className="sec" title={
+          <>
+            <Term id="fit" value={c.fit.mult}>Fit</Term> beside LeBron{c.onYourTeam ? '' : ' and your co-stars'}
+          </>
+        }
+        summary={`Fit ×${c.fit.mult.toFixed(2)} · +${c.adjusted.toFixed(1)} to the cast`}>
         <ul className="fit">
           {c.fit.parts.map((p) => (
             <li key={p.key}>
@@ -511,7 +527,7 @@ export function projSummary(p: { idx: number; mid: number }[]): string {
   return p.length > 1 ? `${a.mid.toFixed(1)} now → ${b.mid.toFixed(1)} in ${seasonLabel(b.idx)}` : `${a.mid.toFixed(1)} this season`;
 }
 
-export function Metric({ label, value, sub }: { label: string; value: string; sub: string }) {
+export function Metric({ label, value, sub }: { label: ReactNode; value: string; sub: string }) {
   return (
     <div>
       <dt>{label}</dt>
@@ -630,7 +646,9 @@ function Offer({ game, trade, setTrade, review, back, cancel, talk }: { game: Ga
 
       <div className="interest">
         <div className="interest-head">
-          <span>Their interest</span>
+          <span>
+            <Term id="interest" value={Math.round(ev.interest * 100)}>Their interest</Term>
+          </span>
           <b className={ev.accepted ? 'yes' : 'no'}>{ev.accepted ? 'They would accept' : 'They would say no'}</b>
         </div>
         <span className="imeter" aria-hidden="true">
@@ -774,7 +792,7 @@ function Confirm({ game, trade, back, confirm }: { game: GameState; trade: Trade
   const { before: b, after: a, reaction: r } = p;
   const ids = [...new Set([...b.roster.costars, ...a.roster.costars])];
   const capped = [b.season.wins82, a.season.wins82, ...b.outlook.map((y) => y.wins82), ...a.outlook.map((y) => y.wins82)].some((w) => w >= WINS_CAP);
-  const row = (label: string, x: string, y: string, better?: boolean | null) => (
+  const row = (label: ReactNode, x: string, y: string, better?: boolean | null) => (
     <tr>
       <th scope="row">{label}</th>
       <td>{x}</td>
@@ -784,7 +802,9 @@ function Confirm({ game, trade, back, confirm }: { game: GameState; trade: Trade
   return (
     <div className="card confirm">
       <BackButton onClick={back} />
-      <h3>Before and after</h3>
+      <h3>
+        <Term id="beforeafter">Before and after</Term>
+      </h3>
       <p className="note">{describeTrade(game, trade)}</p>
       <p className="note model">Model estimates for this timeline, not real statistics.</p>
       <table className="ba">
@@ -796,21 +816,25 @@ function Confirm({ game, trade, back, confirm }: { game: GameState; trade: Trade
           </tr>
         </thead>
         <tbody>
-          {row('Supporting cast', `${b.cast}`, `${a.cast}`, a.cast === b.cast ? null : a.cast > b.cast)}
-          {row('Projected wins', winsLabel(b.season.wins, b.season.wins82), winsLabel(a.season.wins, a.season.wins82), a.season.wins === b.season.wins ? null : a.season.wins > b.season.wins)}
-          {row('Playoff odds', pct(b.season.playoffOdds), pct(a.season.playoffOdds), sign(a.season.playoffOdds - b.season.playoffOdds))}
+          {row(<Term id="cast" value={b.cast}>Supporting cast</Term>, `${b.cast}`, `${a.cast}`, a.cast === b.cast ? null : a.cast > b.cast)}
+          {row(<Term id="projected">Projected wins</Term>, winsLabel(b.season.wins, b.season.wins82), winsLabel(a.season.wins, a.season.wins82), a.season.wins === b.season.wins ? null : a.season.wins > b.season.wins)}
+          {row(<Term id="odds">Playoff odds</Term>, pct(b.season.playoffOdds), pct(a.season.playoffOdds), sign(a.season.playoffOdds - b.season.playoffOdds))}
           {row('Title odds', pct(b.season.titleOdds), pct(a.season.titleOdds), sign(a.season.titleOdds - b.season.titleOdds))}
-          {row('Picks & cap', `${game.assets}`, `${Math.max(0, Math.min(100, game.assets - trade.assets))}`)}
-          {row('Depth', `${game.depth} ${depthWord(game.depth).toLowerCase()}`, `${a.roster.depth} ${depthWord(a.roster.depth).toLowerCase()}`)}
+          {row(<Term id="assets" value={game.assets}>Picks & cap</Term>, `${game.assets}`, `${Math.max(0, Math.min(100, game.assets - trade.assets))}`)}
+          {row(<Term id="depth" value={game.depth}>Depth</Term>, `${game.depth} ${depthWord(game.depth).toLowerCase()}`, `${a.roster.depth} ${depthWord(a.roster.depth).toLowerCase()}`)}
         </tbody>
       </table>
-      <h4>Fit</h4>
+      <h4>
+        <Term id="fit">Fit</Term>
+      </h4>
       <table className="ba">
         <tbody>
           {ids.map((id) => row(name(id), b.fits[id] !== undefined ? `×${b.fits[id].toFixed(2)}` : '—', a.fits[id] !== undefined ? `×${a.fits[id].toFixed(2)}` : '—'))}
         </tbody>
       </table>
-      <h4>Three-year outlook</h4>
+      <h4>
+        <Term id="projection">Three-year outlook</Term>
+      </h4>
       <table className="ba">
         <thead>
           <tr>
@@ -844,7 +868,9 @@ function Confirm({ game, trade, back, confirm }: { game: GameState; trade: Trade
       </div>
       {r.budget && r.budget.budget > 0 && (
         <p className={`budget-line${r.budget.patience < 0 ? ' over' : ''}`}>
-          <b>The mandate's budget:</b> payroll {r.budget.before} → {r.budget.after} units against a ceiling of {r.budget.budget}. {r.budget.line ?? 'Within the budget: no cost.'}
+          <b>
+            <Term id="budget">The mandate's budget:</Term>
+          </b> payroll {r.budget.before} → {r.budget.after} units against a ceiling of {r.budget.budget}. {r.budget.line ?? 'Within the budget: no cost.'}
         </p>
       )}
       <StickyAction className="actions">
@@ -924,7 +950,12 @@ function HowToRead() {
         <dt>The mandate's budget</dt>
         <dd>A deal that takes payroll past the owner's budget for the season costs patience at once (shown in the before/after). The Owner screen in the front office has the terms.</dd>
       </dl>
-    </Fold>
+          <p className="note">
+        <button type="button" className="link" onClick={() => openGlossary()}>
+          Full glossary: every term in this game
+        </button>
+      </p>
+</Fold>
   );
 }
 
@@ -937,7 +968,9 @@ function TalksMeter({ game, teamId }: { game: GameState; teamId: string }) {
   return (
     <div className="talks">
       <div className="interest-head">
-        <span>Talks with {teamLabel(teamId, game.idx)}</span>
+        <span>
+          <Term id="talks">Talks</Term> with {teamLabel(teamId, game.idx)}
+        </span>
         <b className={tt.cold ? 'no' : ''}>{tt.cold ? 'Cold' : `${tt.mood} of 100`}</b>
       </div>
       <span className="imeter talkbar" aria-hidden="true">

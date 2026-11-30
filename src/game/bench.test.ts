@@ -275,6 +275,17 @@ describe('the role-player market', () => {
     expect(benchMarket(s, windowKey(s))).toEqual(benchMarket(s, windowKey(s)));
   });
 
+  it('offers a spread of values across windows, from several teams', () => {
+    const vals = new Set<number>();
+    const teams = new Set<string>();
+    for (let idx = 2; idx < 14; idx++) for (const l of roleMarket(deskState(idx))) {
+      vals.add(l.player.value);
+      teams.add(l.player.from!);
+    }
+    expect(vals.size).toBeGreaterThanOrEqual(5);
+    expect(teams.size).toBeGreaterThanOrEqual(8);
+  });
+
   it('buying one costs what buying his depth costs, and he joins the bench as listed', () => {
     const s = deskState(8);
     const l = roleMarket(s)[0];

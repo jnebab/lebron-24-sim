@@ -39,6 +39,8 @@ import { FitBlock, MetricsBlock, ProjectionBars, pct, signed } from './ScoutBody
 import { BackButton, Flash, Fold, StickyAction } from './kit';
 import { useNavView } from './nav';
 import { metricsSummary } from './TradeDesk';
+import { Hint } from './Hint';
+import { Term, openGlossary } from './Term';
 
 type View = { kind: 'home' } | { kind: 'card'; id: string } | { kind: 'up' };
 const HOME: View = { kind: 'home' };
@@ -71,6 +73,7 @@ export function DraftRoom({ game, onChange }: Props) {
           <h2>Draft room</h2>
           <span className={`chip ${st.open ? 'ok' : 'off'}`}>{room?.slot && !room.done ? `Your pick: ${ordinal(room.slot)}` : room?.done ? 'Draft held' : room ? 'No pick' : 'Closed'}</span>
         </div>
+        <Hint id="draft">Your first-round pick. Open a prospect to see the scouts' read, then draft him, trade up or down, or let the scouting director choose.</Hint>
         {room ? (
           <p className="note">
             The {year} draft. {room.lottery}
@@ -80,7 +83,7 @@ export function DraftRoom({ game, onChange }: Props) {
         {!st.open && <p className="note">{st.reason}</p>}
         {st.open && room && (
           <p className="note">
-            Scouting: {Math.max(0, FREE_REPORTS - room.reports)} of {FREE_REPORTS} free reports left this summer
+            <Term id="report">Scouting</Term>: {Math.max(0, FREE_REPORTS - room.reports)} of {FREE_REPORTS} free reports left this summer
             {room.reports >= FREE_REPORTS ? `; more cost ${picksAndCap(REPORT_COST)} each` : `, then ${picksAndCap(REPORT_COST)} each`}. Pick trades: {MAX_PICK_MOVES - room.moves} of {MAX_PICK_MOVES} left.
           </p>
         )}
@@ -237,9 +240,11 @@ function Decisions({ game, up, apply }: { game: GameState; up: () => void; apply
   const movesLeft = room.moves < MAX_PICK_MOVES;
   return (
     <div className="card">
-      <h3>Your pick: {ordinal(room.slot)}</h3>
+      <h3>
+        <Term id="pick">Your pick</Term>: {ordinal(room.slot)}
+      </h3>
       <p className="note">
-        On the trade market the pick is worth about <b>{pickValue(room.slot)}</b> picks & cap. Draft from the board below, or move it.
+        On the trade market the <Term id="pickvalue">pick is worth</Term> about <b>{pickValue(room.slot)}</b> picks & cap. Draft from the board below, or move it.
       </p>
       <ul className="offers">
         <li>
@@ -334,21 +339,29 @@ function ProspectCard({ game, id, back, apply }: { game: GameState; id: string; 
         <p className="note model">What he adds to the cast, floor to ceiling. Model estimates, not real statistics.</p>
         <dl className="facts">
           <div>
-            <dt>Peak (likely)</dt>
+            <dt>
+              <Term id="range">Peak (likely)</Term>
+            </dt>
             <dd>
               {v.peak.likely.toFixed(1)} <small className="sub">{v.peak.floor.toFixed(0)}–{v.peak.ceiling.toFixed(0)}</small>
             </dd>
           </div>
           <div>
-            <dt>Bust risk</dt>
+            <dt>
+              <Term id="bust">Bust risk</Term>
+            </dt>
             <dd>{pct(v.bust)}</dd>
           </div>
           <div>
-            <dt>Steal chance</dt>
+            <dt>
+              <Term id="steal">Steal chance</Term>
+            </dt>
             <dd>{pct(v.steal)}</dd>
           </div>
           <div>
-            <dt>Readiness</dt>
+            <dt>
+              <Term id="readiness" at={v.readiness.share >= 0.7 ? 'now' : v.readiness.share >= 0.35 ? 'year' : 'project'}>Readiness</Term>
+            </dt>
             <dd>{v.readiness.label}</dd>
           </div>
         </dl>
@@ -359,7 +372,7 @@ function ProspectCard({ game, id, back, apply }: { game: GameState; id: string; 
         </p>
       </Fold>
 
-      <Fold id="prospect.skills" className="sec" title="Skills (scouting ranges)" summary={skillsSummary(v.grades)}>
+      <Fold id="prospect.skills" className="sec" title={<Term id="range">Skills (scouting ranges)</Term>} summary={skillsSummary(v.grades)}>
         <ul className="grades">
           {v.grades.map((g) => (
             <li key={g.key}>
@@ -388,7 +401,9 @@ function ProspectCard({ game, id, back, apply }: { game: GameState; id: string; 
       <Fold id="scout.contract" className="sec" title="Contract and the market" summary={`Rookie deal through ${seasonLabel(v.rookie.through)} · goes at ${ordinal(v.projected)}`}>
         <dl className="facts">
           <div>
-            <dt>Rookie deal</dt>
+            <dt>
+              <Term id="rookie">Rookie deal</Term>
+            </dt>
             <dd>4 years, through {seasonLabel(v.rookie.through)}</dd>
           </div>
           <div>
@@ -396,7 +411,9 @@ function ProspectCard({ game, id, back, apply }: { game: GameState; id: string; 
             <dd>{v.rookie.value4.toFixed(1)}</dd>
           </div>
           <div>
-            <dt>Pick he goes at</dt>
+            <dt>
+              <Term id="consensus">Pick he goes at</Term>
+            </dt>
             <dd>
               {ordinal(v.projected)} <small className="sub">worth {pickValue(v.projected)}</small>
             </dd>
@@ -607,6 +624,11 @@ function HowToRead() {
         <dt>Reactions</dt>
         <dd>In a title window LeBron prefers help now to a teenager; the owner likes cheap rookie contracts.</dd>
       </dl>
-    </Fold>
+          <p className="note">
+        <button type="button" className="link" onClick={() => openGlossary()}>
+          Full glossary: every term in this game
+        </button>
+      </p>
+</Fold>
   );
 }

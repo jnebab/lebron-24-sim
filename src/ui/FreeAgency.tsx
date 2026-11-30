@@ -40,6 +40,8 @@ import { Bar } from './TradeDesk';
 import { BackButton, Flash, Fold, StickyAction } from './kit';
 import { useNavView } from './nav';
 import { metricsSummary, projSummary } from './TradeDesk';
+import { Hint } from './Hint';
+import { Term, openGlossary } from './Term';
 
 type View = { kind: 'home' } | { kind: 'card'; id: string } | { kind: 'offer'; offer: Offer };
 const HOME: View = { kind: 'home' };
@@ -69,8 +71,9 @@ export function FreeAgency({ game, onChange }: Props) {
       <div className="card desk-head">
         <div className="desk-title">
           <h2>Free agency</h2>
-          <span className={`chip ${st.open ? 'ok' : 'off'}`}>{st.open ? `Offers left: ${st.bidsLeft} of ${MAX_BIDS}` : 'Closed'}</span>
+          <span className={`chip ${st.open ? 'ok' : 'off'}`}>{st.open ? <><Term id="bids">Offers</Term> left: {st.bidsLeft} of {MAX_BIDS}</> : 'Closed'}</span>
         </div>
+        <Hint id="fa">Stars whose deals ran out. Check your cap sheet first, then make up to three offers.</Hint>
         {!st.open && <p className="note">{st.reason}</p>}
         {st.open && <p className="note">Summer of {FIRST_YEAR + game.idx}. Each offer is resolved the moment you send it, win or lose, so the order matters. Anyone you do not sign follows the league's own logic.</p>}
         <Flash msg={flash} />
@@ -98,21 +101,29 @@ function Home({ game, open, apply }: { game: GameState; open: (id: string) => vo
 
   return (
     <>
-      <Fold id="fa.cap" className="card" level={3} title="Your cap sheet" summary={`Payroll ${sheet.payroll} · ${sheet.statusLabel}`}>
+      <Fold id="fa.cap" className="card" level={3} title={<Term id="capsheet">Your cap sheet</Term>} summary={`Payroll ${sheet.payroll} · ${sheet.statusLabel}`}>
         <p className="note model">The game's payroll model in units, not real salaries: max 3, near-max 2, mid-level 1, minimum and rookie scale ½, role players one per 15 depth.</p>
         <table className="ba cap">
           <tbody>
             {sheet.rows.map((r) => (
               <tr key={r.label}>
                 <th scope="row">
-                  {r.label}
+                  {r.label === 'Role players' ? (
+                    <Term id="depth" value={game.depth}>
+                      {r.label}
+                    </Term>
+                  ) : (
+                    r.label
+                  )}
                   {r.detail && <small>{r.detail}</small>}
                 </th>
                 <td>{r.units}</td>
               </tr>
             ))}
             <tr className="total">
-              <th scope="row">Payroll</th>
+              <th scope="row">
+                <Term id="payroll">Payroll</Term>
+              </th>
               <td>{sheet.payroll}</td>
             </tr>
           </tbody>
@@ -128,7 +139,7 @@ function Home({ game, open, apply }: { game: GameState; open: (id: string) => vo
         <ul className="can">
           {OFFER_TIERS.map((t) => (
             <li key={t} className={sheet.can[t].ok ? 'ok' : 'no'}>
-              <b>{tierWord(t)}</b> <small>{sheet.can[t].ok ? '✓' : '✗'} {sheet.can[t].how} · costs {SIGN_COST[t]}+ picks & cap</small>
+              <b>{t === 'mid' ? <Term id="mle">{tierWord(t)}</Term> : tierWord(t)}</b> <small>{sheet.can[t].ok ? '✓' : '✗'} {sheet.can[t].how} · costs {SIGN_COST[t]}+ picks & cap</small>
             </li>
           ))}
         </ul>
@@ -136,7 +147,9 @@ function Home({ game, open, apply }: { game: GameState; open: (id: string) => vo
 
       {(own.length > 0 || ext.length > 0) && (
         <div className="card">
-          <h3>Your free agents</h3>
+          <h3>
+            <Term id="ownfa">Your free agents</Term>
+          </h3>
           {own.length > 0 && <p className="note">Their deals ran out. Re-sign at the July price or let them go. If you start the season without deciding, co-stars re-sign when you can afford it and drafted players stay only if they have become useful.</p>}
           <ul className="offers">
             {own.map((o) => (
@@ -302,7 +315,9 @@ function AgentCard({ game, id, back, offer }: { game: GameState; id: string; bac
       <Fold id="fa.wants" className="sec" open title="What he wants" summary={`${tierWord(f.ask)}, ${f.years} ${f.years === 1 ? 'year' : 'years'} · else ${teamLabel(f.dest, game.idx)}`}>
         <dl className="facts">
           <div>
-            <dt>Asking tier</dt>
+            <dt>
+              <Term id="contract">Asking tier</Term>
+            </dt>
             <dd>{tierWord(f.ask)}</dd>
           </div>
           <div>
@@ -353,7 +368,7 @@ function AgentCard({ game, id, back, offer }: { game: GameState; id: string; bac
         </table>
       </Fold>
 
-      <Fold id="fa.bids" className="sec" title="Competing bids" summary={rivals[0] ? `Front-runner: ${teamLabel(rivals[0].teamId, game.idx)} (${rivals[0].strength})` : ''}>
+      <Fold id="fa.bids" className="sec" title={<Term id="signing">Competing bids</Term>} summary={rivals[0] ? `Front-runner: ${teamLabel(rivals[0].teamId, game.idx)} (${rivals[0].strength})` : ''}>
         <ul className="suitors">
           {rivals.map((r) => (
             <li key={r.teamId}>
@@ -405,7 +420,9 @@ function OfferBuilder({ game, offer, setOffer, back, apply }: { game: GameState;
       <BackButton onClick={back}>Back to his card</BackButton>
       <h3>Offer to {name(offer.id)}</h3>
       <fieldset>
-        <legend>Money</legend>
+        <legend>
+          <Term id="contract">Money</Term>
+        </legend>
         {OFFER_TIERS.map((t) => (
           <label key={t} className="check">
             <input type="radio" name="tier" checked={offer.tier === t} onChange={() => setOffer({ ...offer, tier: t })} />
@@ -429,7 +446,9 @@ function OfferBuilder({ game, offer, setOffer, back, apply }: { game: GameState;
         </label>
       </fieldset>
       <fieldset>
-        <legend>The pitch</legend>
+        <legend>
+          <Term id="signing">The pitch</Term>
+        </legend>
         {(Object.keys(PITCH_LABEL) as Pitch[]).map((p) => (
           <label key={p} className="check">
             <input type="radio" name="pitch" checked={offer.pitch === p} onChange={() => setOffer({ ...offer, pitch: p })} />
@@ -440,7 +459,9 @@ function OfferBuilder({ game, offer, setOffer, back, apply }: { game: GameState;
 
       <div className="interest">
         <div className="interest-head">
-          <span>Signing chance</span>
+          <span>
+            <Term id="signing" value={Math.round(c.chance * 100)}>Signing chance</Term>
+          </span>
           <b className={c.chance >= 0.5 ? 'yes' : 'no'}>{pct(c.chance)}</b>
         </div>
         <span className="imeter" aria-hidden="true">
@@ -530,6 +551,11 @@ function HowToRead() {
         <dt>Age curve</dt>
         <dd>His projected value for each season of the deal he wants: the last year shows what you are paying for at the end.</dd>
       </dl>
-    </Fold>
+          <p className="note">
+        <button type="button" className="link" onClick={() => openGlossary()}>
+          Full glossary: every term in this game
+        </button>
+      </p>
+</Fold>
   );
 }

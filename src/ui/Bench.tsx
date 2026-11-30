@@ -7,6 +7,7 @@ import { currentRoster, projectSeason } from '../game/scouting';
 import { MAX_TRADES, benchSalePrice, buyRolePlayer, depthOverrun, projectCast, roleMarket, sellBenchPlayer, windowStatus, type DealResult } from '../game/trades';
 import type { BenchPlayer, GameState } from '../game/types';
 import { BackButton, Fold, Sheet, StickyAction } from './kit';
+import { Term } from './Term';
 
 /**
  * The bench: the role players behind "Depth", as people with skills, a model line
@@ -21,14 +22,24 @@ const wins1 = (v: number) => (v * WINS_PER_POINT).toFixed(1);
 // Plain-language depth
 // ---------------------------------------------------------------------------
 
-/** "Depth 31 · DEEP · 8 role players · worth about 13 wins a season" — everywhere the game shows depth. */
+/**
+ * "Bench: SOLID · 6 role players · worth about 8 wins a season (depth 20)" — everywhere the game shows depth.
+ * Meaning first; the depth number is the tappable glossary term, with "yours" marked on its scale.
+ */
 export function DepthLine({ depth, players, cast, typical = false, className = '' }: { depth: number; players?: number; cast?: number; typical?: boolean; className?: string }) {
   const d = depthSummary(depth, { players, cast });
   return (
     <span className={`depth-line ${className}`}>
-      <b>Depth {d.depth}</b> <em className={`chip dw dw-${d.word.toLowerCase()}`}>{d.word}</em>{' '}
+      <b>Bench:</b> <em className={`chip dw dw-${d.word.toLowerCase()}`}>{d.word}</em>{' '}
+      <span>
+        · {d.players} role {d.players === 1 ? 'player' : 'players'} · worth about <b>{d.wins}</b> {d.wins === 1 ? 'win' : 'wins'} a season
+      </span>{' '}
       <small>
-        {d.players} role {d.players === 1 ? 'player' : 'players'} · worth about {d.wins} {d.wins === 1 ? 'win' : 'wins'} a season{typical ? ` · a typical bench is about ${TYPICAL_DEPTH}` : ''}
+        (
+        <Term id="depth" value={d.depth}>
+          depth {d.depth}
+        </Term>
+        ){typical ? ` · a typical bench is depth ${TYPICAL_DEPTH}` : ''}
       </small>
     </span>
   );
@@ -70,9 +81,9 @@ function BenchRow({ game, p, onOpen, nav, price }: { game: GameState; p: BenchPl
         </small>
       </span>
       <span className="val">
-        <b>+{p.value}</b>
-        <small>≈{wins1(p.value)} wins</small>
-        {price && <small className="price">{price}</small>}
+        <b>≈{wins1(p.value)} wins</b>
+        <small>{p.value} depth</small>
+        {price && <small className="chip price-chip">{price}</small>}
       </span>
     </button>
   );
@@ -114,7 +125,7 @@ export function BenchSection({ game, open }: { game: GameState; open: (id: strin
   return (
     <div className="bench-sec">
       <h3>
-        Bench <span className="count">{sum.players} role {sum.players === 1 ? 'player' : 'players'}</span>
+        <Term id="roleplayer">Role players</Term>
       </h3>
       <p className="depth-sum">
         <DepthLine depth={game.depth} players={sum.players} cast={game.cast} typical />
@@ -249,75 +260,52 @@ function DealSheet({ game, d, open, onClose, onDone }: { game: GameState; d: Dea
   );
 }
 
-/** A small action button that opens the deal's sheet. */
-function DealButton({ game, d, onDone }: { game: GameState; d: Deal; onDone: (r: DealResult) => void }) {
-  const [asking, setAsking] = useState(false);
-  const problem = dealProblem(game, d);
-  return (
-    <>
-      <button className="small" disabled={!!problem} onClick={() => setAsking(true)} aria-label={`${actionLabel(d)}: ${benchLabel(d.p, game.idx)}`}>
-        {d.side === 'market' ? `Get him · ${d.price}` : `Trade him · ${d.price}`}
-      </button>
-      <DealSheet game={game} d={d} open={asking} onClose={() => setAsking(false)} onDone={onDone} />
-    </>
-  );
-}
-
-/** The Trade Desk's role-player block: your bench and this window's market, each player a tappable row with his deal. */
-export function RolePlayersDesk({ game, open, onDone }: { game: GameState; open: (id: string, side: Side) => void; onDone: (r: DealResult) => void }) {
+/** The Trade Desk's role-player block: this window's market and your bench as compact rows; each opens his card, where the deal is. */
+export function RolePlayersDesk({ game, open }: { game: GameState; open: (id: string, side: Side) => void }) {
   const win = windowStatus(game);
   const deadline = win.name === 'deadline';
   const mine = sortBench(game.bench ?? [], game.idx);
   const mkt = roleMarket(game);
+  const sum = depthSummary(game.depth, { players: mine.length, cast: game.cast });
+  const prices = mine.map((p) => benchSalePrice(game, p));
+  const range = (xs: number[]) => (!xs.length ? '' : Math.min(...xs) === Math.max(...xs) ? `${xs[0]}` : `${Math.min(...xs)}–${Math.max(...xs)}`);
   return (
     <div className="depth role-desk">
       <h3>
-        Role players <span className="count">{mine.length} on your bench</span>
+        <Term id="roleplayer">Role players</Term> <span className="count">{mine.length} on your bench</span>
       </h3>
       <p className="depth-sum">
         <DepthLine depth={game.depth} players={mine.length} cast={game.cast} />
       </p>
       <p className="note">
-        Getting or trading a role player is a deal like any other: it uses one of this window's {MAX_TRADES} deals ({win.open ? `${win.left} left` : 'the window is closed'}). Prices are per depth point, {deadline ? 'dearer at the deadline' : 'at summer prices'}.
+        Tap a player for his card and the deal. Getting or trading one uses one of this window's {MAX_TRADES} deals ({win.open ? `${win.left} left` : 'the window is closed'}), {deadline ? 'at deadline prices' : 'at summer prices'}.
       </p>
-      <h4>Your bench</h4>
-      {mine.length === 0 ? (
-        <p className="note">Nobody to trade: the bench is minimum-salary fill-ins.</p>
-      ) : (
-        <ul className="mlist bench">
-          {mine.map((p) => {
-            const d: Deal = { side: 'mine', p, price: benchSalePrice(game, p), run: () => sellBenchPlayer(game, p.id) };
-            return (
-              <li key={p.id}>
-                <BenchRow game={game} p={p} nav={`bm:${p.id}`} onOpen={() => open(p.id, 'mine')} />
-                <div className="row-actions">
-                  <small>Trade him for {picksAndCap(d.price)}</small>
-                  <DealButton game={game} d={d} onDone={onDone} />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <h4>On the market this window</h4>
-      {mkt.length === 0 ? (
-        <p className="note">Nobody left on the market this window.</p>
-      ) : (
-        <ul className="mlist bench">
-          {mkt.map((l) => {
-            const d: Deal = { side: 'market', p: l.player, price: l.price, run: () => buyRolePlayer(game, l.player.id) };
-            return (
+      <Fold id="desk.rolemarket" className="sec" open title="Available this window" summary={mkt.length ? `${mkt.length} role players · ${range(mkt.map((l) => l.price))} picks & cap` : 'Nobody left this window'}>
+        {mkt.length === 0 ? (
+          <p className="note">Nobody left on the market this window.</p>
+        ) : (
+          <ul className="mlist bench">
+            {mkt.map((l) => (
               <li key={l.player.id}>
-                <BenchRow game={game} p={l.player} nav={`bk:${l.player.id}`} onOpen={() => open(l.player.id, 'market')} />
-                <div className="row-actions">
-                  <small>Get him for {picksAndCap(l.price)}</small>
-                  <DealButton game={game} d={d} onDone={onDone} />
-                </div>
+                <BenchRow game={game} p={l.player} nav={`bk:${l.player.id}`} price={picksAndCap(l.price)} onOpen={() => open(l.player.id, 'market')} />
               </li>
-            );
-          })}
-        </ul>
-      )}
+            ))}
+          </ul>
+        )}
+      </Fold>
+      <Fold id="desk.rolebench" className="sec" open={false} title="Your bench" summary={mine.length ? `${mine.length} players · about ${sum.wins} wins · trade one for ${range(prices)} picks & cap` : 'Minimum-salary fill-ins only'}>
+        {mine.length === 0 ? (
+          <p className="note">Nobody to trade: the bench is minimum-salary fill-ins.</p>
+        ) : (
+          <ul className="mlist bench">
+            {mine.map((p, i) => (
+              <li key={p.id}>
+                <BenchRow game={game} p={p} nav={`bm:${p.id}`} price={picksAndCap(prices[i])} onOpen={() => open(p.id, 'mine')} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Fold>
     </div>
   );
 }
@@ -377,13 +365,21 @@ export function BenchCard({ game, id, side, back, onDone, openDesk }: { game: Ga
     <article className="card scard bench-card">
       <BackButton onClick={back} />
       <header>
-        <p className="kicker">{side === 'market' ? 'Role player · on the market' : 'Role player · your bench'}</p>
+        <p className="kicker">
+          <Term id="roleplayer">Role player</Term> · {side === 'market' ? 'on the market' : 'your bench'}
+        </p>
         <h3>{cap(benchLabel(p, idx, ''))}</h3>
         <p className="note">
           {p.pos} · {trendOf(p, idx)} · {arrived}
         </p>
         <p className="bench-value">
-          <b>+{p.value} depth</b> <small>about {wins1(p.value)} wins a season, at face value in any lineup</small>
+          <b>≈{wins1(p.value)} wins a season</b>{' '}
+          <small>
+            <Term id="depth" value={game.depth}>
+              {p.value} depth
+            </Term>
+            , at face value in any lineup
+          </small>
         </p>
       </header>
 
@@ -401,7 +397,9 @@ export function BenchCard({ game, id, side, back, onDone, openDesk }: { game: Ga
       </Fold>
 
       <Fold id="bench.line" className="sec" open title="Model line" summary={`${line.minutes} min · ${line.points} pts · ${line.rebounds} reb · ${line.assists} ast`}>
-        <p className="note model">Model estimates for this timeline, not real statistics.</p>
+        <p className="note model">
+          <Term id="modelline">Model estimates</Term> for this timeline, not real statistics.
+        </p>
         <dl className="metrics">
           <Stat label="Minutes" value={`${line.minutes}`} sub="a night, what the stars leave" />
           <Stat label="Points" value={line.points.toFixed(1)} sub="per game" />
@@ -435,7 +433,14 @@ export function BenchCard({ game, id, side, back, onDone, openDesk }: { game: Ga
           ))}
         </ul>
         <p className="note">
-          {covers.length ? `He covers ${covers.map((k) => NEED_WORD[k]).join(', ')}. ` : ''}Fit changes what a co-star is worth; role players count at face value, so his +{p.value} is the same in any lineup.
+          {covers.length ? (
+            <>
+              He <Term id="covers">covers</Term> {covers.map((k) => NEED_WORD[k]).join(', ')}.{' '}
+            </>
+          ) : (
+            ''
+          )}
+          Fit changes what a co-star is worth; role players count at face value, so his +{p.value} is the same in any lineup.
         </p>
       </Fold>
 
@@ -491,7 +496,7 @@ export function BenchPicker({ game, selected, onChange, asked }: { game: GameSta
             }}
           />
           <span>
-            {p.archetype}, {benchAge(p, game.idx)} <small>+{p.value} depth · {keySkill(p)}</small>
+            {p.archetype}, {benchAge(p, game.idx)} <small>≈{wins1(p.value)} wins · {p.value} depth · {keySkill(p)}</small>
           </span>
         </label>
       ))}

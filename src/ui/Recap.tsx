@@ -4,9 +4,10 @@ import { ghostTotals, yourTotals } from '../game/engine';
 import { TARGET_LABEL, budgetLabel, ownerProfile, resultFor, resultLine } from '../game/owner';
 import type { GameState } from '../game/types';
 import { CompareTable } from './Ledger';
-import { Deltas } from './Meters';
+import { Deltas, firstOf } from './Meters';
 import { Fold, StickyAction } from './kit';
 import { PlanVsActual, Reports, ReportsHowTo } from './SeasonReports';
+import { Term } from './Term';
 
 export function Recap({ game, onNext }: { game: GameState; onNext: () => void }) {
   const r = game.history[game.history.length - 1];
@@ -91,7 +92,9 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
 
       {verdict && (
         <div className="card verdict">
-          <h3>The owner's verdict</h3>
+          <h3>
+            <Term id="verdict">The owner's verdict</Term>
+          </h3>
           <p className={verdict.met ? 'up' : 'down'}>
             <b>{resultLine(verdict)}.</b>
           </p>
@@ -109,7 +112,7 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
           <h3>The season</h3>
           {r.coach && <p className="note">Head coach: {r.coach.toLowerCase().replace(/^./, (x) => x.toUpperCase())}.</p>}
           <PlanVsActual h={r} />
-          <Fold id="season.reports" title="The checkpoint reports" summary={reportsSummary(r)}>
+          <Fold id="season.reports" title={<Term id="checkpoint">The checkpoint reports</Term>} summary={reportsSummary(r)}>
             <Reports reports={r.reports!} idx={r.idx} />
           </Fold>
           <ReportsHowTo />
@@ -118,7 +121,9 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
 
       {(r.injuries?.length ?? 0) > 0 && (
         <div className="card">
-          <h3>Health</h3>
+          <h3>
+            <Term id="health">Health</Term>
+          </h3>
           <ul className="moves">
             {r.injuries!.map((m) => (
               <li key={m}>{m}</li>
@@ -130,7 +135,7 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
 
       <div className="card">
         <h3>What the season cost and earned you</h3>
-        <Deltas deltas={r.deltas} />
+        <Deltas deltas={r.deltas} terms={firstOf(new Set(), r.deltas)} />
       </div>
 
       <StickyAction>

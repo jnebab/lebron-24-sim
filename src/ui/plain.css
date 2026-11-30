@@ -1,0 +1,263 @@
+/*
+ * The plain-language layer: <Term> labels, their sheet and popover, the first-visit hint, the meters' rating
+ * words and the Glossary screen. Imported by Term.tsx so it loads after styles.css and iphone.css.
+ * Colours come from the same tokens as the rest of the app, so light and dark both work.
+ */
+
+/* ---------- The label: a dotted underline, a 44px hit area on touch that does not change the line height ---------- */
+.term {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: help;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  -webkit-tap-highlight-color: transparent;
+}
+.term:hover { text-decoration-style: solid; }
+.term[aria-expanded='true'] { text-decoration-style: solid; color: var(--accent); }
+.term-portal { display: contents; }
+
+@media (pointer: coarse) {
+  .term {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 4px;
+    margin: -12px -4px;
+    touch-action: manipulation;
+  }
+}
+html.phone .term {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 4px;
+  margin: -12px -4px;
+}
+
+/* A whole row (the five meters in the opened header) */
+.term.term-row, html.phone .term.term-row {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  text-decoration: none;
+  cursor: pointer;
+}
+.term-i {
+  flex: none;
+  align-self: center;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font: italic 700 11px/1 var(--serif);
+  color: var(--muted);
+}
+
+/* ---------- The explanation ---------- */
+.term-body { display: grid; gap: 10px; font-size: 14px; line-height: 1.45; }
+.term-body p { margin: 0; }
+.term-body section { display: grid; gap: 4px; }
+.term-body h4 { margin: 0; font: 700 11px/1.3 var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); }
+.term-def { font-size: 16px; line-height: 1.4; }
+.term-sub { margin: -6px 0 0; font-size: 13px; color: var(--muted); }
+.term-moves { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+.term-example { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.term-example p { font-variant-numeric: tabular-nums; }
+.term-scale ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.term-scale li {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: baseline;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+.term-scale li.lst { grid-template-columns: minmax(0, 1fr) auto; }
+.term-scale .rng { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.term-scale li b { font-size: 14px; }
+.term-scale li small { grid-column: 1 / -1; font-size: 13px; color: var(--muted); line-height: 1.35; }
+.term-scale li.lst small, .term-scale li:not(.lst) small { grid-column: 1 / -1; }
+.term-scale li:not(.lst) small { grid-column: 2 / -1; }
+.term-scale li.here { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.term-scale li.here small { color: var(--ink); }
+.term-scale .you { font-style: normal; font-weight: 700; font-size: 12px; color: var(--accent); }
+.term-basis { font-size: 13px; color: var(--muted); }
+.term-basis summary { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.term-basis p { margin-top: 4px; }
+.term-related { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chipbtn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.chipbtn:hover { border-color: var(--accent); }
+.term-full, .term-back { justify-self: start; font-size: 14px; }
+.term-x {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  z-index: 1;
+}
+.sheet .term-x { top: 12px; width: 46px; height: 46px; }
+.sheet .term-body { padding-bottom: 4px; }
+.sheet { scrollbar-width: thin; }
+
+@media (pointer: coarse) {
+  .chipbtn { min-height: 44px; min-width: 44px; }
+  .term-x { width: 44px; height: 44px; }
+  .term-basis summary { display: flex; align-items: center; min-height: 44px; }
+}
+html.phone .chipbtn { min-height: 44px; min-width: 44px; }
+
+/* The desktop popover */
+.term-pop {
+  position: absolute;
+  z-index: 80;
+  width: min(400px, calc(100vw - 16px));
+  max-height: min(72vh, 600px);
+  overflow: auto;
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 36px rgb(0 0 0 / 0.28);
+  font-family: var(--sans);
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.term-pop-title { margin: 0 36px 0 0; font: 700 18px var(--serif); }
+
+/* ---------- The first-visit hint ---------- */
+.hint-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 2px 0 2px 10px;
+  border-left: 3px solid var(--gold);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.hint-line span { flex: 1; min-width: 0; padding: 4px 0; }
+.hint-line button {
+  flex: none;
+  min-height: 32px;
+  min-width: 32px;
+  margin: 0 -4px 0 0;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+}
+@media (pointer: coarse) {
+  .hint-line button { min-height: 44px; min-width: 44px; margin-top: -8px; margin-bottom: -8px; }
+}
+html.phone .hint-line button { min-height: 44px; min-width: 44px; margin-top: -8px; margin-bottom: -8px; }
+
+/* ---------- Meters: the rating word beside the number ---------- */
+.meter .mw { margin-left: 5px; font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.meter.bad .mw { color: var(--bad); }
+.meter dt .term { cursor: help; }
+
+/* Phones: the opened header lists the five meters, one tappable row each (the compact row above stays one tap = expand) */
+html.phone .top-more .meters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; }
+html.phone .top-more .meter {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 48px;
+  padding-bottom: 6px;
+  border-top: 1px solid var(--line);
+}
+html.phone .top-more .meter:first-child { border-top: 0; }
+html.phone .top-more .meter dt { font-size: 15px; color: var(--ink); overflow: visible; text-overflow: clip; }
+html.phone .top-more .meter dd { display: flex; align-items: baseline; justify-content: flex-end; gap: 0; }
+html.phone .top-more .meter .num { font-size: 16px; }
+html.phone .top-more .meter .mw { font-size: 13px; }
+html.phone .top-more .meter .bar { position: absolute; left: 0; right: 0; bottom: 3px; height: 3px; }
+html.phone .top-more .glossary-link { justify-self: start; }
+.glossary-link { font-weight: 600; color: var(--ink); }
+
+/* ---------- The Glossary screen ---------- */
+main.gl-open > :not(.glossary) { display: none !important; }
+.glossary { display: grid; gap: 14px; }
+.glossary h2 { font: 700 24px var(--serif); }
+.gl-intro { display: grid; gap: 8px; }
+.gl-intro h3 { font: 700 17px var(--serif); margin: 0; }
+.gl-intro dl { margin: 0; display: grid; gap: 8px; font-size: 15px; }
+.gl-intro dt { font-weight: 700; }
+.gl-intro dd { margin: 0; color: var(--muted); }
+.gl-search { display: grid; gap: 4px; }
+.gl-search input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.gl-search small { color: var(--muted); font-size: 13px; }
+.gl-group { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.gl-group > summary { display: flex; align-items: baseline; gap: 8px; list-style: none; cursor: pointer; padding: 12px 40px 12px 14px; position: relative; min-height: 48px; }
+.gl-group > summary::-webkit-details-marker { display: none; }
+.gl-group > summary::after { content: ''; position: absolute; right: 16px; top: 50%; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-75%) rotate(45deg); }
+.gl-group[open] > summary::after { transform: translateY(-25%) rotate(-135deg); }
+.gl-group > summary h3 { margin: 0; font: 700 17px var(--serif); }
+.gl-group > summary small { color: var(--muted); font-size: 13px; }
+.gl-entry { border-top: 1px solid var(--line); }
+.gl-entry > summary { list-style: none; cursor: pointer; display: grid; gap: 1px; padding: 10px 40px 10px 14px; position: relative; min-height: 44px; align-content: center; }
+.gl-entry > summary::-webkit-details-marker { display: none; }
+.gl-entry > summary::after { content: ''; position: absolute; right: 16px; top: 50%; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-75%) rotate(45deg); }
+.gl-entry[open] > summary::after { transform: translateY(-25%) rotate(-135deg); }
+.gl-entry > summary b { font-size: 15px; }
+.gl-entry > summary b small { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 6px; }
+.gl-entry > summary span { font-size: 13px; color: var(--muted); line-height: 1.35; }
+.gl-entry .term-body { padding: 4px 14px 14px; }
+.gl-entry:target > summary, .gl-entry.flash > summary { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.gl-empty { color: var(--muted); font-size: 15px; }

@@ -114,7 +114,7 @@ export function capSheet(s: GameState, extraUnits = 0, extraLabel = 'This signin
     rows.push({ label: p.name, detail: p.deal.rookie ? 'Rookie scale' : 'Second contract', units: dealUnits(p.deal) });
   }
   const bench = depthSummary(s.depth, { players: s.bench?.length });
-  rows.push({ label: 'Role players', detail: `${bench.players} on the bench · depth ${bench.depth}, ${bench.word.toLowerCase()}`, units: r1(s.depth / DEPTH_PER_UNIT) });
+  rows.push({ label: 'Role players', detail: `${bench.players} on the bench · ${bench.word.toLowerCase()}, about ${bench.wins} wins · depth ${bench.depth}`, units: r1(s.depth / DEPTH_PER_UNIT) });
   if (extraUnits) rows.push({ label: extraLabel, detail: '', units: extraUnits });
   const payroll = r1(rows.reduce((a, r) => a + r.units, 0));
   const space = r1(Math.max(0, CAP_LINE - payroll));

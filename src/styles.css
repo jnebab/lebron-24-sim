@@ -583,3 +583,5 @@ td.behind::after, b.behind::after, .ba td.down::after { content: ' ▼'; content
 .bench-pick-head { margin: 0; display: flex; gap: 6px; align-items: baseline; }
 .bench-pick-head small { color: var(--muted); font-size: 13px; }
 .offers .get span small { color: var(--muted); font-weight: 400; }
+.chip.price-chip { text-transform: none; letter-spacing: 0; color: var(--ink); font-size: 12px; margin-top: 2px; }
+.depth-line > span { color: var(--muted); font-size: 14px; }

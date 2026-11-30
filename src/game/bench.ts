@@ -219,7 +219,7 @@ function uniqueId(b: BenchPlayer[], p: BenchPlayer): BenchPlayer {
 /** Split `total` depth points into `n` values (each at least 1, at most the cap), larger first, deterministically. */
 function splitValues(total: number, n: number, key: (string | number)[]): number[] {
   if (n <= 0 || total <= 0) return [];
-  const w = Array.from({ length: n }, (_, k) => n - k + 1 + hash('split', ...key, k) * 1.5);
+  const w = Array.from({ length: n }, (_, k) => n - k + 1 + hash('split', k, ...key) * 1.5);
   const sw = w.reduce((a, x) => a + x, 0);
   const base = w.map((x) => Math.min(VALUE_CAP, Math.max(1, Math.floor((total * x) / sw))));
   let left = total - base.reduce((a, x) => a + x, 0);
@@ -537,8 +537,8 @@ export function benchMarket(s: GameState, windowKey: string): BenchPlayer[] {
   const archs = [...ARCHETYPES].sort((a, b) => h('a', a.label) - h('a', b.label));
   const out: BenchPlayer[] = [];
   for (let k = 0; k < n; k++) {
-    const value = 2 + Math.floor(h('v', k) * 7);
-    const from = teams[Math.floor(h('t', k) * teams.length)];
+    const value = 2 + Math.floor(h(k, 'value') * 7);
+    const from = teams[Math.floor(h(k, 'team') * teams.length)];
     out.push(makePlayer({ key: ['market', s.career, windowKey, k], idx: s.idx, value, how: 'traded', from, label: archs[k].label, id: `mk-${windowKey.replace(':', '-')}-${k}` }));
   }
   return out.sort((a, b) => b.value - a.value);
