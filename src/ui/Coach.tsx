@@ -24,6 +24,8 @@ import { Bar } from './TradeDesk';
 import { pct, signed } from './ScoutBody';
 import { BackButton, Flash, Fold, Sheet, StickyAction } from './kit';
 import { useNavView } from './nav';
+import { Hint } from './Hint';
+import { Term, openGlossary } from './Term';
 
 interface Props {
   game: GameState;
@@ -63,6 +65,7 @@ export function Coach({ game, onChange }: Props) {
           <h2>Head coach</h2>
           <span className={`chip ${st.open ? 'ok' : 'off'}`}>{st.open ? (win === 'summer' ? 'Summer: open' : 'Deadline: one change, at a premium') : 'Closed'}</span>
         </div>
+        <Hint id="coach">Your head coach and his system. Keep him, or open a candidate to compare before you hire.</Hint>
         {!st.open && <p className="note">{st.reason}</p>}
         {hot.hot && (
           <p className="flash warn" role="status">
@@ -172,11 +175,15 @@ function CoachCard({ game, c, current = false }: { game: GameState; c: CoachT; c
       </header>
       <dl className="facts">
         <div>
-          <dt>System</dt>
+          <dt>
+            <Term id="system" at={c.system}>System</Term>
+          </dt>
           <dd>{sys.label}</dd>
         </div>
         <div>
-          <dt>Cost tier</dt>
+          <dt>
+            <Term id="coach">Cost tier</Term>
+          </dt>
           <dd>
             {TIER_LABEL[c.tier]}
             <span className="sub">{current ? `buyout ${BUYOUT_COST[c.tier]} a season` : `hire ${HIRE_COST[c.tier]} picks & cap`}</span>
@@ -190,7 +197,7 @@ function CoachCard({ game, c, current = false }: { game: GameState; c: CoachT; c
           </dd>
         </div>
         <div>
-          <dt>{current ? 'With LeBron' : 'LeBron'}</dt>
+          <dt>{current ? <Term id="rapport" value={c.rapport}>With LeBron</Term> : 'LeBron'}</dt>
           <dd>
             {current ? `${c.rapport} / 100` : op.label}
             <span className="sub">{current ? `since ${FIRST_YEAR + c.since}` : `${op.score > 0 ? '+' : ''}${op.score} on a −3 to +3 scale`}</span>
@@ -206,7 +213,7 @@ function CoachCard({ game, c, current = false }: { game: GameState; c: CoachT; c
           ))}
         </ul>
       </section>
-      <Fold id="coach.ratings" className="sec" title="Ratings" summary={`Average ${avg(c.ratings).toFixed(1)} · offence ${c.ratings.offence}, defence ${c.ratings.defence}, stars ${c.ratings.stars}`}>
+      <Fold id="coach.ratings" className="sec" title={<Term id="coachratings">Ratings</Term>} summary={`Average ${avg(c.ratings).toFixed(1)} · offence ${c.ratings.offence}, defence ${c.ratings.defence}, stars ${c.ratings.stars}`}>
         <ul className="grades">
           {(Object.keys(RATING_LABEL) as (keyof CoachRatings)[]).map((k) => (
             <li key={k}>
@@ -237,7 +244,9 @@ function CoachCard({ game, c, current = false }: { game: GameState; c: CoachT; c
           </thead>
           <tbody>
             <tr>
-              <th scope="row">Cast on the floor</th>
+              <th scope="row">
+                <Term id="floorcast">Cast on the floor</Term>
+              </th>
               <td>{current ? castNeutral : castNow}</td>
               <td className={cls((current ? castNow : castWith) - (current ? castNeutral : castNow))}>{current ? castNow : castWith}</td>
             </tr>
@@ -251,12 +260,16 @@ function CoachCard({ game, c, current = false }: { game: GameState; c: CoachT; c
             {!current && (
               <>
                 <tr>
-                  <th scope="row">Projected wins</th>
+                  <th scope="row">
+                    <Term id="projected">Projected wins</Term>
+                  </th>
                   <td>{before.wins}</td>
                   <td className={cls(after.wins - before.wins)}>{after.wins}</td>
                 </tr>
                 <tr>
-                  <th scope="row">Title odds</th>
+                  <th scope="row">
+                    <Term id="odds">Title odds</Term>
+                  </th>
                   <td>{pct(before.titleOdds)}</td>
                   <td className={cls(after.titleOdds - before.titleOdds)}>{pct(after.titleOdds)}</td>
                 </tr>
@@ -333,6 +346,11 @@ function HowToRead() {
         <dt>Hot seat</dt>
         <dd>After a bad season the owner wants a new coach: keeping him costs 3 patience when the season starts, replacing him in the summer earns 4 back.</dd>
       </dl>
-    </Fold>
+          <p className="note">
+        <button type="button" className="link" onClick={() => openGlossary()}>
+          Full glossary: every term in this game
+        </button>
+      </p>
+</Fold>
   );
 }

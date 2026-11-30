@@ -3,6 +3,7 @@ import { AWARD_ERA, AWARD_GAMES } from '../game/rotation';
 import { STAR_BY_ID } from '../game/stars';
 import type { Checkpoint, SeasonRecord } from '../game/types';
 import { Fold } from './kit';
+import { Term, openGlossary } from './Term';
 
 const TITLES: Record<number, string> = { 0: 'The 20-game report', 1: 'The deadline report', 2: 'The 60-game report' };
 
@@ -21,7 +22,9 @@ export function Report({ r, n, idx }: { r: Checkpoint; n: number; idx: number })
       </p>
       <dl className="kpis">
         <div>
-          <dt>Pace</dt>
+          <dt>
+            <Term id="pace">Pace</Term>
+          </dt>
           <dd>
             {Math.round(r.pace)}
             <small className="sub"> wins/82</small>
@@ -35,7 +38,9 @@ export function Report({ r, n, idx }: { r: Checkpoint; n: number; idx: number })
           </dd>
         </div>
         <div>
-          <dt>Offence</dt>
+          <dt>
+            <Term id="ratings100">Offence</Term>
+          </dt>
           <dd>{r.ortg.toFixed(1)}</dd>
         </div>
         <div>
@@ -71,7 +76,9 @@ export function Report({ r, n, idx }: { r: Checkpoint; n: number; idx: number })
           </ul>
         </>
       )}
-      <h4>Mileage</h4>
+      <h4>
+        <Term id="wear">Mileage</Term>
+      </h4>
       <p className="note">{r.wear}</p>
       <h4>What the data says</h4>
       <ol className="says">
@@ -114,7 +121,7 @@ export function PlanVsActual({ h }: { h: SeasonRecord }) {
   const p = h.plan;
   return (
     <p className="note">
-      Plan against actual: {p.wins} wins expected at tip-off, {h.wins} won ({signed(h.wins - p.wins)}). He was planned for {p.games} games and {p.minutes} minutes; he played {h.games} games at {p.actualMinutes.toFixed(1)} minutes.
+      <Term id="planactual">Plan against actual</Term>: {p.wins} wins expected at tip-off, {h.wins} won ({signed(h.wins - p.wins)}). He was planned for {p.games} games and {p.minutes} minutes; he played {h.games} games at {p.actualMinutes.toFixed(1)} minutes.
       {h.idx >= AWARD_ERA && h.games < AWARD_GAMES ? ` Under the ${AWARD_GAMES}-game floor: no MVP or All-NBA this year.` : ''}
     </p>
   );
@@ -137,6 +144,11 @@ export function ReportsHowTo() {
         <dt>What the data says</dt>
         <dd>Two or three suggestions with the model's number behind each, most valuable first. Suggestions, not orders.</dd>
       </dl>
-    </Fold>
+          <p className="note">
+        <button type="button" className="link" onClick={() => openGlossary()}>
+          Full glossary: every term in this game
+        </button>
+      </p>
+</Fold>
   );
 }

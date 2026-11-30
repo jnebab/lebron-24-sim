@@ -6,6 +6,8 @@ import { STAR_BY_ID, starTrend, starValue } from '../game/stars';
 import type { GameState } from '../game/types';
 import { Rotation, RotationHowTo } from './Rotation';
 import { Fold } from './kit';
+import { Hint } from './Hint';
+import { Term } from './Term';
 
 export function Roster({ game, onChange, onOpenDesk }: { game: GameState; onChange: (next: GameState) => void; onOpenDesk?: () => void }) {
   const idx = game.idx;
@@ -19,18 +21,22 @@ export function Roster({ game, onChange, onOpenDesk }: { game: GameState; onChan
     <section>
       <div className="card">
         <h2>The roster</h2>
+        <Hint id="roster">Your co-stars, their roles and minutes. Check the rotation below first, then open the Trade Desk if the cast looks thin.</Hint>
         <p className="note">
-          Supporting cast {game.cast}: role players, the prospects you drafted, and what each co-star adds this season, his value times how well he fits beside LeBron. Stars rise into their prime,
+          <Term id="cast" value={game.cast}>
+            Supporting cast
+          </Term>{' '}
+          {game.cast}: role players, the prospects you drafted, and what each co-star adds this season, his value times how well he fits beside LeBron. Stars rise into their prime,
           hold it, then fade; contracts and age wear the role players down every summer.
         </p>
         <h3>
-          Co-stars <span className="count">{stars.length} of {MAX_COSTARS}</span>
+          <Term id="costar">Co-stars</Term> <span className="count">{stars.length} of {MAX_COSTARS}</span>
         </h3>
         {stars.length === 0 ? (
           <p>No named stars beside him. The Trade Desk is open every summer and at the deadline.</p>
         ) : (
           <ul className="roster">
-            {stars.map(({ c, st }) => {
+            {stars.map(({ c, st }, row) => {
               const trend = starTrend(st, idx);
               return (
                 <li key={c.id}>
@@ -44,7 +50,7 @@ export function Roster({ game, onChange, onOpenDesk }: { game: GameState; onChan
                   <span className="val">
                     <b>+{(starValue(st, idx) * fits[c.id].mult).toFixed(1)}</b>
                     <small>
-                      {starValue(st, idx)} × fit {fits[c.id].mult.toFixed(2)}
+                      {row === 0 ? <Term id="value">{starValue(st, idx)}</Term> : starValue(st, idx)} × {row === 0 ? <Term id="fit" value={fits[c.id].mult}>fit</Term> : 'fit'} {fits[c.id].mult.toFixed(2)}
                     </small>
                     <small className={`trend ${trend.toLowerCase()}`}>{trend}</small>
                   </span>
