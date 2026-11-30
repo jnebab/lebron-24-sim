@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { DepthLine } from './Bench';
+import { WINS_PER_POINT } from '../game/bench';
 import { picksAndCap } from '../game/prices';
 import { FIRST_YEAR, seasonLabel, teamLabel } from '../game/data';
 import {
@@ -221,7 +223,10 @@ function Home({ game, open, apply }: { game: GameState; open: (id: string) => vo
 
       <div className="card">
         <h3>Role players</h3>
-        <p className="note">Unnamed veterans who add depth right away. Two can take the mid-level exception (once a summer, under the tax); the rest sign for the minimum (up to three). They do not use your offers.</p>
+        <p className="depth-sum">
+          <DepthLine depth={game.depth} players={game.bench?.length} cast={game.cast} />
+        </p>
+        <p className="note">Unnamed veterans who join your bench right away, adding their value to your depth. Two can take the mid-level exception (once a summer, under the tax); the rest sign for the minimum (up to three). They do not use your offers.</p>
         <ul className="offers">
           {roles.map((p) => {
             const problems = roleProblems(game, p);
@@ -231,13 +236,16 @@ function Home({ game, open, apply }: { game: GameState; open: (id: string) => vo
                 <span className="who">
                   <b>{p.archetype}</b>
                   <small>
-                    Age {p.age} · {p.kind === 'mle' ? 'mid-level exception' : 'minimum'} · grades: shooting {p.desc.profile.shooting}, defence {p.desc.profile.defence}
+                    {p.desc.pos} · age {p.age} · {p.kind === 'mle' ? 'mid-level exception' : 'minimum'} · shooting {p.desc.profile.shooting}, creation {p.desc.profile.creation}, defence {p.desc.profile.defence}, rim {p.desc.profile.rim}
                   </small>
+                  {p.signed && <small>On your bench now: see him on the Roster.</small>}
                   {!p.signed && problems.length > 0 && st.open && <small>{problems[0]}</small>}
                   {over && over.patience < 0 && <small className="budget-line over">{over.line}</small>}
                 </span>
                 <span className="get">
-                  <span>+{p.value} depth</span>
+                  <span>
+                    +{p.value} depth <small>≈{(p.value * WINS_PER_POINT).toFixed(1)} wins</small>
+                  </span>
                   <button className="small" disabled={p.signed || problems.length > 0} onClick={() => apply(signRolePlayer(game, p.id))}>
                     {p.signed ? 'Signed' : `Sign (${p.ask})${over && over.patience < 0 ? ` · −${-over.patience} patience` : ''}`}
                   </button>

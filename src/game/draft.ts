@@ -15,15 +15,16 @@
  * Pure and deterministic: nothing here touches the save's rng. Transitions return a
  * new state (structuredClone); the helpers that take a draft state say so.
  */
+import { benchAdd, benchLabel, incomingPlayers, joinNames, makePlayer } from './bench';
 import { picksAndCap } from './prices';
 import { FIRST_YEAR, SEASONS, TEAMS, actAt, teamLabel } from './data';
 import { EVENTS } from './events';
 import { ARRIVAL_MIN, MAX_COSTARS, addCostar, onRoster, placeStar, prospectDesc, rivalField, syncCast, walkTo } from './league';
-import { ageOf, describeStar, fitFor, hash, metrics, newDeal, resignCost, type Fit, type Metrics, type PlayerDesc } from './players';
+import { ageOf, describeStar, fitFor, gradeNow, hash, metrics, newDeal, resignCost, type Fit, type Metrics, type PlayerDesc } from './players';
 import type { StarProfile } from './profiles';
 import { STARS, STAR_BY_ID, realTeam, starValue, type Pos } from './stars';
 import { PREFS, marketContext, teamMode } from './trades';
-import type { DraftRoom, GameState, Prospect } from './types';
+import type { BenchPlayer, DraftRoom, GameState, Prospect } from './types';
 
 const clamp = (n: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, n));
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -750,8 +751,11 @@ export function sellPick(prev: GameState, kind: 'assets' | 'depth'): DraftResult
     s.assets = clamp(s.assets + sale.amount);
     line = `Sold the No. ${slot} pick to ${teamLabel(sale.teamId, s.idx)} for ${picksAndCap(sale.amount)}.`;
   } else {
+    const was = s.depth;
     s.depth = clamp(s.depth + sale.amount);
-    line = `Traded the No. ${slot} pick to ${teamLabel(sale.teamId, s.idx)} for ${sale.amount} depth in rotation veterans.`;
+    const got = incomingPlayers([s.career, s.idx, 'pick', slot], Math.round(s.depth) - Math.round(was), s.idx, sale.teamId, [29, 34]);
+    benchAdd(s, got, { key: `pick:${slot}`, cause: 'draft', how: 'traded', from: sale.teamId });
+    line = `Traded the No. ${slot} pick to ${teamLabel(sale.teamId, s.idx)} for ${sale.amount} depth in rotation veterans${got.length ? `: ${joinNames(got.map((p) => benchLabel(p, s.idx, 'a')))}` : ''}.`;
   }
   s.news.push(line);
   finishDraft(s);
@@ -899,6 +903,14 @@ export function developProspects(s: GameState): void {
   syncCast(s);
 }
 
+/** A drafted player on his second deal, as a bench player: his own archetype, age, position and grades now. */
+function graduate(s: GameState, p: Prospect, value: number): BenchPlayer {
+  const d = prospectDesc(p);
+  const g = (k: 'shooting' | 'creation' | 'defence' | 'rim' | 'rebounding' | 'durability' | 'ballNeed') => Math.max(1, Math.min(10, Math.round(gradeNow(d, k, s.idx))));
+  const grades = { shooting: g('shooting'), creation: g('creation'), defence: g('defence'), rim: g('rim'), rebounding: g('rebounding'), durability: g('durability'), ballNeed: g('ballNeed') };
+  return makePlayer({ key: [s.career, s.idx, 'grad', p.id], idx: s.idx, value, how: 'drafted', label: p.profile.archetype, age: ageOf(d, s.idx), pos: p.pos, grades, until: p.deal.end, tier: p.deal.tier === 'min' ? 'min' : 'mid', id: p.id });
+}
+
 /** Re-sign a drafted player whose deal ran out, or let him go (mutates the draft state). Returns true when he stays. */
 export function resolveProspect(s: GameState, id: string, keep: boolean): boolean {
   const p = s.prospects.find((x) => x.id === id);
@@ -915,8 +927,12 @@ export function resolveProspect(s: GameState, id: string, keep: boolean): boolea
     } else {
       // A generated player on his second deal is a full rotation player now: he joins the role players.
       const add = Math.round(prospectNow(p, s.idx).value * GRADUATE_SHARE);
+      const was = s.depth;
       s.depth = clamp(s.depth + add);
       s.prospects = s.prospects.filter((x) => x.id !== id);
+      // He joins the bench as himself: his archetype, age and grades.
+      const v = Math.round(s.depth) - Math.round(was);
+      if (v > 0) benchAdd(s, [graduate(s, p, v)], { key: `grad:${p.id}`, cause: 'draft', how: 'drafted' });
       s.news.push(`Re-signed ${mention(p)}, drafted in ${FIRST_YEAR + p.drafted}, for ${picksAndCap(cost)}: he joins the rotation for good (+${add} depth).`);
     }
     syncCast(s);

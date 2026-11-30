@@ -4,6 +4,7 @@
  * same way event `run` handlers do).
  */
 import { picksAndCap } from './prices';
+import { benchForTeam, reconcileBench } from './bench';
 import { TEAMS, teamLabel, type Landing } from './data';
 import { dealAt, describeStar, fitFor, hash, newDeal, resignCost, type Deal, type Fit, type FitMod, type PlayerDesc } from './players';
 import { incumbentCoach } from './coach';
@@ -106,6 +107,9 @@ export function expiringAfter(s: GameState, idx: number): PlayerDesc[] {
 
 export function syncCast(s: GameState): void {
   s.cast = deriveCast(s);
+  // The bench always adds up to depth. Every path that changes depth squares the bench up itself, with
+  // the cause; this is the safety net (and a no-op when they did).
+  reconcileBench(s, { key: 'sync', cause: 'sync' });
 }
 
 /** Stars who would be on `teamId` this season if he played there. */
@@ -149,6 +153,7 @@ export function relocate(s: GameState, to: Landing): string[] {
   }
   s.teamId = to.teamId;
   s.depth = to.depth;
+  benchForTeam(s, to.teamId, to.depth);
   s.assets = to.assets;
   // The new team has its own head coach.
   s.coach = incumbentCoach(s.career, to.teamId, s.idx);

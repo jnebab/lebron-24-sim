@@ -117,8 +117,15 @@ export interface GameState {
   trust: number;
   /** Quality of the supporting cast, 0-100. Derived: depth plus each co-star's current value. */
   cast: number;
-  /** Role players, 0-100. Event `cast` effects land here. */
+  /** Role players, 0-100. Event `cast` effects land here. The engine's single source of truth for the bench's worth. */
   depth: number;
+  /**
+   * The unnamed role players behind `depth` (bench.ts). Presentation only: their values always add up to
+   * `depth` (rounded), and nothing in the engine reads them back, so they never change an outcome.
+   */
+  bench: BenchPlayer[];
+  /** Recent bench changes that had no news line of their own (memo effects), newest last */
+  benchLog?: { idx: number; text: string }[];
   /** Named co-stars on his team (at most 3) */
   costars: CoStar[];
   /** Where this timeline has moved stars away from their real teams (star id -> team id) */
@@ -203,6 +210,41 @@ export interface Prospect {
   slot: number;
   /** His current deal: the rookie scale first, then whatever he re-signed for */
   deal: Deal;
+}
+
+/** Skill grades 1-10, the StarProfile keys without the archetype. */
+export interface Grades {
+  shooting: number;
+  creation: number;
+  defence: number;
+  rim: number;
+  rebounding: number;
+  durability: number;
+  ballNeed: number;
+}
+
+/**
+ * A role player on the bench: unnamed (an archetype, an age, a position) and
+ * never modelled on a real player. `value` is his share of `depth`, in depth points.
+ */
+export interface BenchPlayer {
+  id: string;
+  /** e.g. "3-and-D wing" */
+  archetype: string;
+  pos: 'PG' | 'SG' | 'SF' | 'PF' | 'C';
+  born: number;
+  /** Depth points he accounts for (an integer, at least 1) */
+  value: number;
+  grades: Grades;
+  /** How he arrived */
+  how: 'drafted' | 'signed' | 'traded' | 'original' | 'minimum';
+  /** The team he came from (a trade), when known */
+  from?: string;
+  /** Season index he joined */
+  since: number;
+  /** Last season index of his contract */
+  until: number;
+  tier: 'mid' | 'min' | 'rookie';
 }
 
 export interface DraftRoom {

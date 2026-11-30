@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { depthPhrase } from './Bench';
+import { WINS_PER_POINT } from '../game/bench';
 import { picksAndCap } from '../game/prices';
 import { FIRST_YEAR, SEASONS, seasonLabel, teamLabel } from '../game/data';
 import {
@@ -272,12 +274,13 @@ function Decisions({ game, up, apply }: { game: GameState; up: () => void; apply
           <li key={x.kind}>
             <span className="who">
               <b>{x.kind === 'assets' ? 'Sell the pick' : 'Trade the pick for veterans'}</b>
+              {x.kind === 'depth' && <small>Rotation veterans who join your bench: {depthPhrase(game.depth, game.cast)} now.</small>}
               <small>{x.pitch}</small>
               <ReactionLine r={draftReaction(game, x.kind === 'assets' ? 'sell' : 'depth')} />
             </span>
             <span className="get">
               <span>
-                +{x.amount} {x.kind === 'assets' ? 'picks & cap' : 'depth now'}
+                +{x.amount} {x.kind === 'assets' ? 'picks & cap' : `depth now (≈${(x.amount * WINS_PER_POINT).toFixed(1)} wins)`}
               </span>
               <button className="small" disabled={!st.open || !movesLeft} onClick={() => apply(sellPick(game, x.kind))}>
                 {x.kind === 'assets' ? 'Sell' : 'Trade'}

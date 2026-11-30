@@ -17,7 +17,8 @@ import { floorRosterCast, floorRosterFits } from './rotation';
 import { STARS, STAR_BY_ID, starValue } from './stars';
 import { depthBuyCost, depthSellValue, picksAndCap } from './prices';
 import { agreeInPlace, budgetOverrun, chargeOverrun, currentMandate, payrollOf, syncOwner, type Overrun } from './owner';
-import type { GameState, TalksState, TeamTalks, TradeOffer } from './types';
+import { benchAdd, benchLabel, benchMarket, benchRemove, incomingPlayers, joinNames, pickForAmount, sumBench } from './bench';
+import type { BenchPlayer, GameState, TalksState, TeamTalks, TradeOffer } from './types';
 
 export { depthBuyCost, depthSellValue };
 
@@ -232,6 +233,22 @@ export interface Trade {
   depth: number;
   /** Their overpaid contracts you absorb (salary dumps): they count against what they ask */
   takeBack?: string[];
+  /**
+   * Your bench players you send (ids), when you picked them: their values add up to `depth`, which is
+   * all the other team's answer reads. Without it, the players whose values come closest to `depth` go.
+   */
+  bench?: string[];
+}
+
+/** The bench players a deal sends (none when it sends no depth). */
+export function benchSent(s: GameState, t: Pick<Trade, 'depth' | 'bench'>): BenchPlayer[] {
+  if (t.depth <= 0) return [];
+  const b = s.bench ?? [];
+  if (t.bench?.length) {
+    const picked = b.filter((p) => t.bench!.includes(p.id));
+    if (picked.length === t.bench.length && sumBench(picked) === t.depth) return picked;
+  }
+  return pickForAmount(b, t.depth, s.idx);
 }
 
 /** Role players coming back are worth this much depth per point of value they replace. */
@@ -522,16 +539,16 @@ export function rosterAfter(s: GameState, t: Trade): Roster {
   };
 }
 
-function describe(s: GameState, t: Trade): string {
+function describe(s: GameState, t: Trade, sent: BenchPlayer[] = [], got: BenchPlayer[] = []): string {
   const team = teamLabel(t.teamId, s.idx);
   const parts: string[] = [];
   if (t.give.length) parts.push(names(t.give.map((id) => STAR_BY_ID[id].name)));
   if (t.assets > 0) parts.push(`${picksAndCap(t.assets)}`);
-  if (t.depth > 0) parts.push(`${t.depth} depth`);
+  if (t.depth > 0) parts.push(sent.length ? `${joinNames(sent.map((p) => benchLabel(p, s.idx)))} (${t.depth} depth)` : `${t.depth} depth`);
   const back: string[] = [];
   if (t.get.length) back.push(names(t.get.map((id) => STAR_BY_ID[id].name)));
   if (t.assets < 0) back.push(`${picksAndCap(-t.assets)}`);
-  if (t.depth < 0) back.push(`${-t.depth} depth in role players`);
+  if (t.depth < 0) back.push(got.length ? `${joinNames(got.map((p) => benchLabel(p, s.idx, 'a')))} (${-t.depth} depth)` : `${-t.depth} depth in role players`);
   if (t.takeBack?.length) back.push(`${names(t.takeBack.map((id) => STAR_BY_ID[id].name))}'s contract`);
   return `Traded ${names(parts) || 'nothing'} to ${team} for ${names(back) || 'nothing'}.`;
 }
@@ -554,6 +571,15 @@ export function applyTrade(prev: GameState, t: Trade): DealResult {
   const r = reaction(prev, t, castAfter);
   s.assets = clamp(s.assets - t.assets);
   s.depth = clamp(s.depth - t.depth);
+  // The same deal in bench terms: the players you picked go; role players coming back join.
+  const sent = benchSent(prev, t);
+  const benchKey = `trade:${windowKey(prev)}:${t.teamId}:${prev.trades?.key === windowKey(prev) ? prev.trades.done : 0}`;
+  let got: BenchPlayer[] = [];
+  if (sent.length) benchRemove(s, sent.map((p) => p.id), { key: benchKey, cause: 'trade' });
+  else if (t.depth < 0) {
+    got = incomingPlayers([s.career, benchKey], Math.round(s.depth) - Math.round(prev.depth), s.idx, t.teamId);
+    benchAdd(s, got, { key: benchKey, cause: 'trade', how: 'traded', from: t.teamId });
+  }
   for (const id of t.give) {
     s.costars = s.costars.filter((c) => c.id !== id);
     placeStar(s, id, t.teamId);
@@ -566,7 +592,7 @@ export function applyTrade(prev: GameState, t: Trade): DealResult {
   s.trust = clamp(s.trust + r.trust);
   s.patience = clamp(s.patience + r.patience);
   if (r.budget?.patience && s.owner) s.owner.overrun += -r.budget.patience;
-  const line = describe(prev, t);
+  const line = describe(prev, t, sent, got);
   s.news.push(line);
   recordDeal(s, [...t.get, ...(t.takeBack ?? [])]);
   noteDeal(s, t);
@@ -674,30 +700,75 @@ export function extend(prev: GameState, id: string): DealResult {
   return { state: s, ok: true, message: line };
 }
 
-/** Buy (points > 0) or sell (points < 0) role players. Counts as one of the window's deals. */
-export function depthDeal(prev: GameState, points: number): DealResult {
+/**
+ * Buy (points > 0) or sell (points < 0) role players. Counts as one of the window's deals.
+ * `who` names them: the market player you buy, or the bench players you trade away (their
+ * values are the points); without it the deal is priced on the points alone and the bench
+ * finds the players (a newcomer from another team, or the players closest to the amount).
+ */
+export function depthDeal(prev: GameState, points: number, who: { buy?: BenchPlayer; sell?: string[] } = {}): DealResult {
   const win = windowStatus(prev);
   if (!win.open) return { state: prev, ok: false, message: win.reason ?? 'The desk is closed.' };
   const deadline = win.name === 'deadline';
   const s = structuredClone(prev);
+  const key = `depth:${windowKey(prev)}:${prev.trades?.key === windowKey(prev) ? prev.trades.done : 0}`;
   if (points > 0) {
     const cost = depthBuyCost(points, deadline);
     if (cost > s.assets) return { state: prev, ok: false, message: `That costs ${picksAndCap(cost)}; you have ${s.assets}.` };
     chargeOverrun(s, depthOverrun(prev, points));
     s.assets = clamp(s.assets - cost);
     s.depth = clamp(s.depth + points);
-    s.news.push(`Added ${points} depth in role players for ${picksAndCap(cost)}.`);
+    const got = who.buy ? [{ ...who.buy, since: s.idx }] : incomingPlayers([s.career, key], Math.round(s.depth) - Math.round(prev.depth), s.idx, undefined);
+    benchAdd(s, got, { key, cause: 'trade', how: 'traded' });
+    const from = got[0]?.from && TEAMS[got[0].from] ? ` from ${teamLabel(got[0].from, s.idx)}` : '';
+    s.news.push(got.length ? `Traded for ${joinNames(got.map((p) => benchLabel(p, s.idx, 'a')))}${from} (+${points} depth) for ${picksAndCap(cost)}.` : `Added ${points} depth in role players for ${picksAndCap(cost)}.`);
   } else if (points < 0) {
     const n = Math.min(-points, s.depth);
     const gain = depthSellValue(n, deadline);
+    const sent = benchSent(prev, { depth: n, bench: who.sell });
     s.depth = clamp(s.depth - n);
     s.assets = clamp(s.assets + gain);
     if (actAt(s.idx).n >= 2) s.trust = clamp(s.trust - 2);
-    s.news.push(`Moved ${n} depth in role players for ${picksAndCap(gain)}.`);
+    benchRemove(s, sent.map((p) => p.id), { key, cause: 'trade' });
+    s.news.push(sent.length ? `Traded ${joinNames(sent.map((p) => benchLabel(p, s.idx)))} (${n} depth) for ${picksAndCap(gain)}.` : `Moved ${n} depth in role players for ${picksAndCap(gain)}.`);
   } else return { state: prev, ok: false, message: 'Nothing to do.' };
   recordDeal(s, []);
   syncCast(s);
   return { state: s, ok: true, message: s.news[s.news.length - 1] };
+}
+
+/** A role player on the market this window, at the desk's price for his value. */
+export interface RoleListing {
+  player: BenchPlayer;
+  price: number;
+}
+
+/** Three to five role players other teams will move this window (fixed for the window), priced on the same curve as any depth. */
+export function roleMarket(s: GameState): RoleListing[] {
+  const deadline = windowName(s) === 'deadline';
+  const mine = new Set((s.bench ?? []).map((p) => p.id));
+  return benchMarket(s, windowKey(s))
+    .filter((p) => !mine.has(p.id))
+    .map((player) => ({ player, price: depthBuyCost(player.value, deadline) }));
+}
+
+/** Get one of the market's role players: a depth deal for his value, carrying who he is. */
+export function buyRolePlayer(prev: GameState, id: string): DealResult {
+  const l = roleMarket(prev).find((x) => x.player.id === id);
+  if (!l) return { state: prev, ok: false, message: 'He is no longer on the market.' };
+  return depthDeal(prev, l.player.value, { buy: l.player });
+}
+
+/** What trading one of your bench players brings back this window. */
+export function benchSalePrice(s: GameState, p: BenchPlayer): number {
+  return depthSellValue(p.value, windowName(s) === 'deadline');
+}
+
+/** Trade one of your bench players for picks & cap: a depth deal for his value. */
+export function sellBenchPlayer(prev: GameState, id: string): DealResult {
+  const p = (prev.bench ?? []).find((x) => x.id === id);
+  if (!p) return { state: prev, ok: false, message: 'He is not on your bench.' };
+  return depthDeal(prev, -p.value, { sell: [id] });
 }
 
 // ---------------------------------------------------------------------------
