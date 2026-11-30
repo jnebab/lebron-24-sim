@@ -1,4 +1,6 @@
 import type { Delta, GameState } from '../game/types';
+import { ratingWord } from './glossary';
+import { Term } from './Term';
 
 export const METER_LABEL: Record<Delta['key'], string> = {
   trust: 'His trust',
@@ -7,6 +9,9 @@ export const METER_LABEL: Record<Delta['key'], string> = {
   patience: 'Owner patience',
   wear: 'Mileage',
 };
+
+/** The glossary entry that explains each meter */
+export const METER_TERM: Record<Delta['key'], string> = { trust: 'trust', cast: 'cast', assets: 'assets', patience: 'patience', wear: 'wear' };
 
 const SHORT: Record<Delta['key'], string> = { trust: 'Trust', cast: 'Cast', assets: 'Assets', patience: 'Owner', wear: 'Mileage' };
 
@@ -19,10 +24,15 @@ export function Meters({ game }: { game: GameState }) {
         const bad = k === 'wear' ? v >= 65 : v <= 25;
         return (
           <div key={k} className={bad ? 'meter bad' : 'meter'}>
-            <dt title={METER_LABEL[k]}>{SHORT[k]}</dt>
+            <dt>
+              <Term id={METER_TERM[k]} value={v}>
+                {METER_LABEL[k]}
+              </Term>
+            </dt>
             <dd>
               <span className="num">{v}</span>
               {bad && <span className="warn-mark" aria-label={k === 'wear' ? ' (high)' : ' (low)'}>!</span>}
+              <span className="mw">· {ratingWord(METER_TERM[k], v)}</span>
               <span className="bar" aria-hidden="true">
                 <i style={{ width: `${v}%` }} />
               </span>
@@ -59,8 +69,19 @@ export function MetersCompact({ game }: { game: GameState }) {
   );
 }
 
+/** The meters in a list of chips that no earlier list on the screen has shown: they get the explain-on-tap label. */
+export function firstOf(seen: Set<string>, deltas: Delta[]): Set<string> {
+  const out = new Set<string>();
+  for (const d of deltas)
+    if (!seen.has(d.key)) {
+      seen.add(d.key);
+      out.add(d.key);
+    }
+  return out;
+}
+
 /** Small "+6 His trust" chips. More mileage is bad news; more of anything else is good. */
-export function Deltas({ deltas }: { deltas: Delta[] }) {
+export function Deltas({ deltas, terms }: { deltas: Delta[]; /** Meters whose chip gets the tap-to-explain label (the first of each on a screen) */ terms?: Set<string> }) {
   if (deltas.length === 0) return null;
   return (
     <ul className="deltas">
@@ -69,7 +90,8 @@ export function Deltas({ deltas }: { deltas: Delta[] }) {
         return (
           <li key={d.key} className={good ? 'up' : 'down'}>
             {d.amount > 0 ? '+' : '−'}
-            {Math.abs(d.amount)} {METER_LABEL[d.key]}
+            {Math.abs(d.amount)}{' '}
+            {terms?.has(d.key) ? <Term id={METER_TERM[d.key]}>{METER_LABEL[d.key]}</Term> : METER_LABEL[d.key]}
           </li>
         );
       })}

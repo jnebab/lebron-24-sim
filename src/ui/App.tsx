@@ -13,7 +13,7 @@ import { Inbox } from './Inbox';
 import { Icon, Sheet, TopButton } from './kit';
 import { Ledger, Timeline } from './Ledger';
 import { Meters, MetersCompact } from './Meters';
-import { popToRoot, unwindNav } from './nav';
+import { popToRoot, unwindNav, useNavView } from './nav';
 import { reducedMotion } from './phone';
 import { Recap } from './Recap';
 import { Roster } from './Roster';
@@ -23,6 +23,8 @@ import { DraftRoom } from './DraftRoom';
 import { FreeAgency } from './FreeAgency';
 import { Coach } from './Coach';
 import { MandateLine, Owner } from './Owner';
+import { Glossary } from './Glossary';
+import { openGlossary, setGlossaryOpener } from './Term';
 
 const SAVE_KEY = 'twentyfour-seasons.save';
 type Tab = 'desk' | 'roster' | 'ledger' | 'timeline' | 'awards';
@@ -74,6 +76,17 @@ export function App() {
   const restore = useRef<number | null>(null);
   const officeNav = useRef<HTMLElement>(null);
   const screen = tab === 'roster' ? `office:${rosterView}` : tab;
+  // The glossary is a pushed view over whatever screen you were on: back and the edge swipe return to it.
+  const gl = useNavView<string>('glossary', '', (v) => v);
+  const glossOpen = gl.view !== '';
+  useEffect(() => {
+    setGlossaryOpener((id) => {
+      setMore(false);
+      if (gl.view) gl.replace(id || '*');
+      else gl.push(id || '*');
+    });
+    return () => setGlossaryOpener(null);
+  });
 
   useEffect(() => {
     try {
@@ -114,8 +127,9 @@ export function App() {
       if (!popToRoot()) window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
       return;
     }
-    memo.current.set(screen, window.scrollY);
-    unwindNav();
+    if (!glossOpen) memo.current.set(screen, window.scrollY);
+    if (glossOpen) gl.reset('', true);
+    else unwindNav();
     restore.current = top ? 0 : memo.current.get(next) ?? 0;
     setTab(t);
     if (t === 'roster') setRosterView(v);
@@ -136,7 +150,8 @@ export function App() {
   const deskAvailable = game.phase === 'offseason' || game.phase === 'midseason';
   const restart = () => {
     setAsking(false);
-    unwindNav();
+    if (glossOpen) gl.reset('', true);
+    else unwindNav();
     memo.current.clear();
     setGame(null);
     setTab('desk');
@@ -191,6 +206,9 @@ export function App() {
           </div>
           {game.phase !== 'finale' && <Meters game={game} />}
           {live && <MandateLine game={game} onOpen={() => openOffice('owner')} />}
+          <button className="link glossary-link" onClick={() => openGlossary()}>
+            How this game works
+          </button>
         </div>
       </header>
 
@@ -217,7 +235,8 @@ export function App() {
         ))}
       </nav>
 
-      <main>
+      <main className={glossOpen ? 'gl-open' : undefined}>
+        {glossOpen && <Glossary focus={gl.view} onBack={gl.back} />}
         {tab === 'roster' && (
           <section>
             <nav className="seg office" aria-label="Front office" ref={officeNav}>

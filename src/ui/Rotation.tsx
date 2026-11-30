@@ -31,6 +31,7 @@ import { STAR_BY_ID } from '../game/stars';
 import type { Closing, GameState, MinutesPlan, Role, Rotation as RotationT, StretchRest, Usage } from '../game/types';
 import { pct, signed } from './ScoutBody';
 import { Fold } from './kit';
+import { Term, openGlossary } from './Term';
 
 interface Props {
   game: GameState;
@@ -66,7 +67,7 @@ export function Rotation({ game, onChange }: Props) {
           <span className={`chip ${rot.auto ? 'off' : 'ok'}`}>{rot.auto ? 'Auto' : 'Custom'}</span>
         </div>
         <p className="note">
-          {editable ? (mid ? 'Changes now shape the games after the deadline.' : 'Set it for the season; you can change it again at the deadline.') : 'The rotation is set in the summer and at the deadline.'} On the floor the cast is <b>{cast}</b>
+          {editable ? (mid ? 'Changes now shape the games after the deadline.' : 'Set it for the season; you can change it again at the deadline.') : 'The rotation is set in the summer and at the deadline.'} On the floor the <Term id="floorcast">cast</Term> is <b>{cast}</b>
           {cast !== game.cast ? ` (${signed(cast - game.cast)} on the meter's ${game.cast}, from the coach's system and these roles)` : ' (the same as the cast meter)'}.
         </p>
         <nav className="seg small" aria-label="Rotation mode">
@@ -82,21 +83,22 @@ export function Rotation({ game, onChange }: Props) {
           {ids.map((id) => {
             const role = roleOf(game, id);
             const m = moodOf(game, id);
+            const first = id === ids[0];
             return (
               <li key={id}>
                 <div className="rot-head">
                   <span className="who">
                     <b>{STAR_BY_ID[id].name}</b>
                     <small>
-                      {describeStar(id).profile.archetype} · ball {describeStar(id).profile.ballNeed}/10
+                      {describeStar(id).profile.archetype} · {first ? <Term id="overlap">ball</Term> : 'ball'} {describeStar(id).profile.ballNeed}/10
                     </small>
                   </span>
                   <span className="val">
                     <b className="num">+{floorValue(game, id, fits, mod).toFixed(1)}</b>
                     <small>
-                      fit {fits[id].mult.toFixed(2)} · {Math.round(ROLE_MINUTES[role] * 100)}% min
+                      fit {fits[id].mult.toFixed(2)} · {Math.round(ROLE_MINUTES[role] * 100)}% {first ? <Term id="role" at={role}>min</Term> : 'min'}
                     </small>
-                    <small className={`mood ${m.mood.replace(' ', '-')}`}>{cap(m.mood)}</small>
+                    <small className={`mood ${m.mood.replace(' ', '-')}`}>{first ? <Term id="satisfaction" at={m.mood}>{cap(m.mood)}</Term> : cap(m.mood)}</small>
                   </span>
                 </div>
                 <RoleSeg value={role} disabled={!editable} onPick={(r) => apply(custom({ roles: { ...custom({}).roles, [id]: r } }))} label={`${STAR_BY_ID[id].name}'s role`} />
@@ -124,7 +126,9 @@ export function Rotation({ game, onChange }: Props) {
           })}
         </ul>
 
-        <h4>Usage split</h4>
+        <h4>
+          <Term id="usagesplit" at={rot.auto ? 'shared' : rot.usage}>Usage split</Term>
+        </h4>
         <nav className="seg small" aria-label="Usage split">
           {USAGES.map((u) => (
             <button key={u} className={!rot.auto && rot.usage === u ? 'on' : rot.auto && u === 'shared' ? 'on' : ''} disabled={!editable} onClick={() => apply(custom({ usage: u }))}>
@@ -140,7 +144,9 @@ export function Rotation({ game, onChange }: Props) {
               : 'The usual split. No change to his line or the overlap.'}
         </p>
 
-        <h4>Who runs the offence when LeBron sits</h4>
+        <h4>
+          <Term id="benchcreator">Who runs the offence when LeBron sits</Term>
+        </h4>
         <label className="pick">
           <span className="sr">Bench creator</span>
           <select value={rot.auto ? '' : rot.bench} disabled={!editable} onChange={(e) => apply(custom({ bench: e.target.value }))}>
@@ -153,7 +159,9 @@ export function Rotation({ game, onChange }: Props) {
           </select>
         </label>
 
-        <h4>Closing lineup</h4>
+        <h4>
+          <Term id="closing" at={rot.auto ? 'balanced' : rot.closing}>Closing lineup</Term>
+        </h4>
         <nav className="seg small" aria-label="Closing emphasis">
           {CLOSINGS.map((c) => (
             <button key={c} className={(rot.auto ? 'balanced' : rot.closing) === c ? 'on' : ''} disabled={!editable} onClick={() => apply(custom({ closing: c }))}>
@@ -224,7 +232,9 @@ function MinutesCard({ game, onChange, editable }: { game: GameState; onChange: 
   return (
     <div className="card rotation">
       <div className="desk-title">
-        <h3>Minutes plan</h3>
+        <h3>
+          <Term id="minutes">Minutes plan</Term>
+        </h3>
         <span className={`chip ${game.minutes ? 'ok' : 'off'}`}>{game.minutes ? 'Custom' : `Trainer: ${game.workload}`}</span>
       </div>
       <p className="note">
@@ -258,7 +268,7 @@ function MinutesCard({ game, onChange, editable }: { game: GameState; onChange: 
       </ul>
       {proj.under65 && (
         <p className="problem" role="alert">
-          On this plan he plays about {proj.games} games: under the {AWARD_GAMES}-game floor for MVP and All-NBA.
+          On this plan he plays about {proj.games} games: under the <Term id="floor65">{AWARD_GAMES}-game floor</Term> for MVP and All-NBA.
         </p>
       )}
       <dl className="kpis">
@@ -274,7 +284,9 @@ function MinutesCard({ game, onChange, editable }: { game: GameState; onChange: 
           <dd>{proj.wins}</dd>
         </div>
         <div>
-          <dt>Wear</dt>
+          <dt>
+            <Term id="wear">Mileage</Term>
+          </dt>
           <dd>{signed(proj.wearGain, 1)}</dd>
         </div>
         <div>
@@ -317,6 +329,11 @@ export function RotationHowTo() {
         <dt>Minutes plan</dt>
         <dd>His nightly target (32 to 40) and rest by stretch. More minutes win more games now and add wear and injury risk. The trainer memo's answers are presets: heavy (40, plays everything), standard (36, rests the last two weeks), managed (32, rests back-to-backs and the last two weeks). From 2023–24 MVP and All-NBA need 65 games.</dd>
       </dl>
-    </Fold>
+          <p className="note">
+        <button type="button" className="link" onClick={() => openGlossary()}>
+          Full glossary: every term in this game
+        </button>
+      </p>
+</Fold>
   );
 }

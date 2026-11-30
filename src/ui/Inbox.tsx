@@ -8,9 +8,11 @@ import { draftStatus } from '../game/draft';
 import { MAX_BIDS, faStatus, freeAgents, ownFreeAgents } from '../game/freeagency';
 import { HingeScout } from './HingeScout';
 import type { GameState } from '../game/types';
-import { Deltas } from './Meters';
+import { Deltas, firstOf } from './Meters';
 import { FloorCards } from './FloorCards';
 import { StickyAction } from './kit';
+import { Hint } from './Hint';
+import { Term } from './Term';
 
 interface Props {
   game: GameState;
@@ -32,6 +34,8 @@ export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Prop
   const summer = game.phase === 'offseason';
   const done = inboxDone(game);
   const left = game.inbox.filter((i) => !i.resolved).length;
+  // The first chip of each meter on this screen explains itself on tap; the rest stay plain.
+  const seenChips = new Set<string>();
 
   // When the open message changes after a reply or a tap, bring its top into view (under the sticky header).
   const items = useRef(new Map<string, HTMLLIElement>());
@@ -56,6 +60,7 @@ export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Prop
         </div>
       )}
       <h2 className="phase">{summer ? `Summer of ${FIRST_YEAR + game.idx}` : `Midseason, ${seasonLabel(game.idx)}`}</h2>
+      <Hint id="inbox">Your messages for this window. Answer each one: every reply moves the five meters at the top. Tap a dotted word to see what it means.</Hint>
 
       <ul className="inbox">
         {game.inbox.map((item) => {
@@ -82,6 +87,11 @@ export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Prop
               {open && !item.resolved && (
                 <div className="msg-body">
                   <p className="text">{ev.body(game)}</p>
+                  {ev.hinge && (
+                    <p className="note">
+                      <Term id="hinge">Hinge season</Term>: this answer can bend the career away from the real one.
+                    </p>
+                  )}
                   <HingeScout game={game} itemId={item.id} />
                   {item.id === 'mandate' && onOpenOffice && (
                     <button className="link negotiate" onClick={() => onOpenOffice('owner')}>
@@ -106,7 +116,7 @@ export function Inbox({ game, onChoose, onNext, onOpenDesk, onOpenOffice }: Prop
                 <div className="msg-body">
                   <p className="reply">You: {item.resolved.label}</p>
                   <p className="text">{item.resolved.outcome}</p>
-                  <Deltas deltas={item.resolved.deltas} />
+                  <Deltas deltas={item.resolved.deltas} terms={firstOf(seenChips, item.resolved.deltas)} />
                 </div>
               )}
             </li>

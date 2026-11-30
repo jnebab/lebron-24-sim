@@ -2,11 +2,13 @@ import { ACTS, GHOST, SCORING_RECORD, TEAMS, seasonLabel, teamLabel } from '../g
 import { ghostTotals, yourTotals, type Totals } from '../game/engine';
 import { resultFor, resultLine } from '../game/owner';
 import type { GameState, PlayoffLevel } from '../game/types';
+import type { ReactNode } from 'react';
+import { Term } from './Term';
 
 const RESULT: Record<PlayoffLevel, string> = { 0: 'Missed', 1: 'Rd 1', 2: 'Rd 2', 3: 'Conf. finals', 4: 'Finals', 5: 'Champion' };
 
 export function CompareTable({ you, real, caption }: { you: Totals; real: Totals; caption: string }) {
-  const rows: [string, number, number][] = [
+  const rows: [ReactNode, number, number][] = [
     ['Championships', you.rings, real.rings],
     ['Finals reached', you.finals, real.finals],
     ['MVP awards', you.mvps, real.mvps],
@@ -14,7 +16,7 @@ export function CompareTable({ you, real, caption }: { you: Totals; real: Totals
     ['All-NBA teams', you.allNba, real.allNba],
     ['Points', you.points, real.points],
     ['Games', you.games, real.games],
-    ['Legacy score', you.legacy, real.legacy],
+    [<Term key="legacy" id="legacy">Legacy score</Term>, you.legacy, real.legacy],
   ];
   return (
     <table className="compare">
@@ -23,12 +25,14 @@ export function CompareTable({ you, real, caption }: { you: Totals; real: Totals
         <tr>
           <th scope="col"></th>
           <th scope="col">Yours</th>
-          <th scope="col">Real</th>
+          <th scope="col">
+            <Term id="ghost">Real</Term>
+          </th>
         </tr>
       </thead>
       <tbody>
-        {rows.map(([label, a, b]) => (
-          <tr key={label}>
+        {rows.map(([label, a, b], i) => (
+          <tr key={i}>
             <th scope="row">{label}</th>
             <td className={a > b ? 'ahead' : a < b ? 'behind' : ''}>{a.toLocaleString()}</td>
             <td>{b.toLocaleString()}</td>
@@ -161,10 +165,17 @@ export function Timeline({ game }: { game: GameState }) {
     <section className="card">
       <h2>Timeline</h2>
       {game.forks.length === 0 && game.history.length === 0 && <p>The career has not started. Points where your timeline leaves the real one are recorded here.</p>}
-      {ACTS.filter((a) => a.from <= game.idx).map((a) => (
+      {ACTS.filter((a) => a.from <= game.idx).map((a, i) => (
         <div key={a.n} className="tl-act">
           <h3>
-            Act {a.n}: {a.name}
+            {i === 0 ? (
+              <Term id="acts" at={String(a.n)}>
+                Act {a.n}
+              </Term>
+            ) : (
+              `Act ${a.n}`
+            )}
+            : {a.name}
           </h3>
           <ol className="tl">
             {Array.from({ length: a.to - a.from + 1 }, (_, i) => a.from + i)
