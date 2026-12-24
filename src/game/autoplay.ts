@@ -19,7 +19,7 @@ import { candidates, changeCost, coachEffects, hireCoach, staffStatus } from './
 import { floorCast, moodOf, profileScores } from './rotation';
 import { describeStar } from './players';
 import { mandatePick, workOffers } from './autoOffice';
-import { LEGS_OK, NEUTRAL, bestShot, callOptions, lastShot, legsAfter, losses, nextGame, playGame, winChance, wins } from './playoffs';
+import { NEUTRAL, bestShot, callOptions, lastShot, legsAfter, losses, nextGame, playGame, winChance, wins } from './playoffs';
 
 export type Policy = (s: GameState, itemId: string, choices: Choice[]) => number;
 export type DeskPolicy = (s: GameState) => GameState;
@@ -584,39 +584,41 @@ const stepWith = (calls: (s: GameState) => Calls, shot: (s: GameState) => string
   return playGame(s, calls(s));
 };
 
+/** Every set of calls open tonight. */
+function everyCall(s: GameState): Calls[] {
+  const [m, d, o] = callOptions(s).map((g) => g.options.map((x) => x.id));
+  return m.flatMap((minutes) => d.flatMap((defence) => o.map((offence) => ({ minutes, defence, offence }) as Calls)));
+}
+
+const best = (s: GameState, worth: (c: Calls) => number): Calls => everyCall(s).reduce((a, c) => (worth(c) > worth(a) + 1e-9 ? c : a), { ...NEUTRAL });
+
 /**
- * A sensible coach: reads the odds on screen, spends his legs when the season is on the
- * line (or when he is fresh and the game matters), and rests him when the series allows it.
+ * A sensible coach: reads the odds on screen, tonight's and the next game's. He keeps a good
+ * call for the next night when he already has one tonight, and spends LeBron's legs when the
+ * season is on the line.
  */
 export const sensibleCoach: PlayoffPolicy = stepWith(
   (s) => {
-    const post = s.post!;
-    const sr = post.series;
+    const sr = s.post!.series;
     const w = wins(sr);
     const l = losses(sr);
-    const must = l === 3;
-    const last = must && w === 3 && sr.round === 3;
-    // What a point of his legs is worth, in points of win chance: nothing when there is no tomorrow, more when he is tired.
-    // An all-out night costs a little on top: it adds up to wear in the summer.
-    const price = last ? 0 : must ? 0.04 : w === 3 ? 0.3 : post.legs < LEGS_OK ? 0.34 : 0.2;
-    let best: Calls = { minutes: 'normal', defence: 'team', offence: 'normal' };
-    let score = -Infinity;
-    const groups = callOptions(s);
-    for (const m of groups[0].options) for (const d of groups[1].options) for (const o of groups[2].options) {
-      const c = { minutes: m.id, defence: d.id, offence: o.id } as Calls;
-      const v = winChance(s, c) * 100 + legsAt(s, c) * price - (m.id === 'all' ? 1.5 : 0);
-      if (v > score) {
-        score = v;
-        best = c;
-      }
-    }
-    return best;
+    // What a point of his legs is worth later, in points of win chance: nothing when there is no tomorrow, less when there may be none.
+    const legs = l === 3 && w === 3 ? (sr.round === 3 ? 0 : 0.05) : l === 3 ? 0.13 : w === 3 ? 0.2 : 0.26;
+    // What it is worth to still have a call for the next two games.
+    const keep = l === 3 ? 0.3 : 1.2;
+    return best(s, (c) => {
+      const spent = (c.defence !== 'team' && !sr.seen[c.defence] ? 1 : 0) + (c.offence !== 'normal' && !sr.seen[c.offence] ? 1 : 0);
+      return winChance(s, c) * 100 + legsAfter(s, c) * legs - spent * keep - (c.minutes === 'all' ? 1 : 0);
+    });
   },
   (s) => bestShot(s.post!.shot!),
 );
 
-/** Legs after tonight, as the screen shows them (more than a fresh pair is worth nothing extra). */
-const legsAt = (s: GameState, c: Calls) => Math.min(92, legsAfter(s, c));
+/** The best shown chance tonight, every night, whatever it costs tomorrow ("tap the green numbers"). */
+export const greedyCoach: PlayoffPolicy = stepWith(
+  (s) => best(s, (c) => winChance(s, c)),
+  (s) => bestShot(s.post!.shot!),
+);
 
 /** Neutral calls every night, and the best option at the end: plays out like the simulator. */
 export const neutralCoaching: PlayoffPolicy = stepWith(

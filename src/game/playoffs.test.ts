@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { badCoach, frontOfficeDesk, neutralCoaching, play, savvy, scatter, sensibleCoach } from './autoplay';
+import { badCoach, frontOfficeDesk, greedyCoach, neutralCoaching, play, savvy, scatter, sensibleCoach } from './autoplay';
 import { advance, repairSave } from './engine';
 import {
+  ADJUST,
   HOME_EDGE,
   LEGS_OK,
   MAX_EXTRA_WEAR,
@@ -14,9 +15,11 @@ import {
   homeGame,
   lastShot,
   legsAfter,
+  legsTonight,
   legsWord,
   losses,
   nextGame,
+  nextGameEffect,
   nextOpponent,
   playGame,
   playSeries,
@@ -321,28 +324,88 @@ describe('the calls', () => {
     }
   });
 
-  it('wear out when they are repeated, and come back when they are left alone', () => {
-    const s = structuredClone(all.find((x) => callOptions(x)[1].options.concat(callOptions(x)[2].options).some((o) => o.chance - winChance(x, NEUTRAL) > 0.012))!);
-    const good = callOptions(s)
-      .slice(1)
-      .flatMap((g) => g.options.map((o) => ({ key: g.key, ...o })))
-      .sort((a, b) => b.chance - a.chance)[0];
-    const c = { ...NEUTRAL, [good.key]: good.id } as Calls;
-    const at = (seen: number) => {
-      const x = structuredClone(s);
-      if (seen) x.post!.series.seen[good.id as 'star'] = seen;
-      return winChance(x, c) - winChance(x, NEUTRAL);
+  /** Tonight's options for the defence and the offence, by id. */
+  const tactics = (s: GameState) => Object.fromEntries(callOptions(s, NEUTRAL).slice(1).flatMap((g) => g.options.map((o) => [o.id, { ...o, key: g.key }])));
+  /** Plays one game to its result, and on to the next night. */
+  const night = (s: GameState, calls: Calls) => {
+    const g = playGame(s, calls);
+    return nextGame(g.post!.stage === 'shot' ? lastShot(g, bestShot(g.post!.shot!)) : g);
+  };
+
+  it('stop working once used, and come back in full after two games left alone', () => {
+    let tried = 0;
+    for (const s of all) {
+      const good = Object.values(tactics(s)).sort((a, b) => b.delta - a.delta)[0];
+      if (good.delta < 2) continue;
+      const use = { ...NEUTRAL, [good.key]: good.id } as Calls;
+      const after = [night(s, use)];
+      while (after.length < 3 && after.at(-1)!.post!.stage === 'game') after.push(night(after.at(-1)!, NEUTRAL));
+      if (after.length < 3 || after[2].post!.stage !== 'game') continue;
+      tried++;
+      const seen = after.map((x) => tactics(x)[good.id]);
+      expect(seen.map((o) => o.back)).toEqual([2, 1, 0]);
+      expect(seen[0].why).toBe('They have adjusted to this. It will work again in two games.');
+      expect(seen[1].why).toBe('They have adjusted to this. It will work again next game.');
+      expect(seen[0].chance).toBeLessThan(winChance(after[0], NEUTRAL));
+      expect(seen[1].chance).toBeLessThan(winChance(after[1], NEUTRAL));
+      // In full: as if it had never been used (the threes also depend on whose floor it is).
+      const never = structuredClone(after[2]);
+      never.post!.series.seen = {};
+      expect(after[2].post!.series.seen).toEqual({});
+      expect(seen[2].chance).toBe(tactics(never)[good.id].chance);
+      expect(seen[2].why).toBe(tactics(never)[good.id].why);
+      // Used again while they are ready, the wait starts over.
+      expect(tactics(night(after[0], use))[good.id].back).toBe(ADJUST);
+    }
+    expect(tried).toBeGreaterThan(4);
+  });
+
+  it('say so when a call has no games left to come back in', () => {
+    const s = structuredClone(opened[0]);
+    const lost = { home: true, won: false, us: 90, them: 99, pts: 20 };
+    const words = (played: number, back: number) => {
+      s.post!.series.games = Array.from({ length: played }, (_, i) => ({ ...lost, won: i % 2 === 0 }));
+      s.post!.series.seen = { star: back };
+      return tactics(s).star.why;
     };
-    expect(at(0)).toBeGreaterThan(at(0.5));
-    expect(at(0.5)).toBeGreaterThan(at(1));
-    expect(at(1)).toBeLessThan(0.005);
-    const once = playGame(s, c);
-    const played = once.post!.stage === 'shot' ? lastShot(once, bestShot(once.post!.shot!)) : once;
-    const seen = played.post!.series.seen[good.id as 'star']!;
-    expect(seen).toBeGreaterThan(0.5);
-    const rested = playGame(played, NEUTRAL);
-    expect(rested.post!.series.seen[good.id as 'star'] ?? 0).toBeLessThan(seen);
-    expect(callOptions({ ...played, post: { ...played.post!, series: { ...played.post!.series, seen: { [good.id]: 1.1 } } } }).flatMap((g) => g.options).find((o) => o.id === good.id)!.adjusted).toBe('yes');
+    expect(words(4, 2)).toBe('They have adjusted to this. It will work again in two games.');
+    expect(words(5, 1)).toBe('They have adjusted to this. It will work again next game.');
+    expect(words(5, 2)).toBe('They have adjusted to this. It will not work again this series.');
+    expect(words(6, 1)).toBe('They have adjusted to this. It will not work again this series.');
+  });
+
+  it('leave something to decide all series long, for someone who changes them', { timeout: 60_000 }, () => {
+    const rounds = [0, 1, 2, 3].map(() => ({ games: 0, good: 0 }));
+    for (const base of all) {
+      for (let k = 1; k <= 3; k++) {
+        for (let s = alt(base, 700 + k), guard = 0; s.post!.stage !== 'over' && guard < 200; s = sensibleCoach(s), guard++) {
+          if (s.post!.stage !== 'game') continue;
+          const r = rounds[s.post!.series.round];
+          r.games++;
+          if (callOptions(s).some((g) => g.key !== 'minutes' && g.options.some((o) => o.delta >= 2))) r.good++;
+        }
+      }
+    }
+    const later = rounds.slice(1).reduce((a, r) => ({ games: a.games + r.games, good: a.good + r.good }));
+    expect(rounds[0].good / rounds[0].games).toBeGreaterThan(0.25);
+    expect(later.good / later.games).toBeGreaterThan(0.6);
+  });
+
+  it('start from neutral every night, and rotate by themselves when a series is played out', () => {
+    let rotated = 0;
+    for (const s of all) {
+      const set = setCalls(s, { minutes: 'all', defence: 'star', offence: 'threes' });
+      const next = night(set, set.post!.calls);
+      if (next.post!.stage === 'game') expect(next.post!.calls).toEqual(NEUTRAL);
+      const out = playSeries(set);
+      const { series } = out.post!;
+      if (out.post!.stage !== 'result' || series.games.length < 5) continue;
+      rotated++;
+      // Played in games 1, 4 and 7, and left alone in between.
+      expect(series.seen.star ?? 0).toBe([0, 2, 1][series.games.length % 3]);
+      expect(out.post!.heavy).toBe(series.games.length);
+    }
+    expect(rotated).toBeGreaterThan(5);
   });
 
   it('start each series fresh for the opponent', () => {
@@ -377,6 +440,8 @@ describe('his legs', () => {
         const fresh = { ...b, post: { ...b.post!, legs: 100 } };
         expect(b.post!.legs).toBeLessThan(LEGS_OK);
         expect(winChance(b, NEUTRAL)).toBeLessThan(winChance(fresh, NEUTRAL));
+        expect(legsTonight(b)).toBeLessThan(0);
+        expect(legsTonight(fresh)).toBe(0);
         low++;
       });
     }
@@ -389,10 +454,45 @@ describe('his legs', () => {
     expect(legsAfter(s, { ...NEUTRAL, minutes: 'save' })).toBeGreaterThan(legsAfter(s, NEUTRAL) + 5);
     expect(legsAfter(s, NEUTRAL)).toBeGreaterThan(legsAfter(s, ALL) + 5);
     expect(legsAfter({ ...s, wear: 90 }, ALL)).toBeLessThan(legsAfter({ ...s, wear: 10 }, ALL));
-    expect([100, 85, 70, 50, 20].map(legsWord)).toEqual(['fresh', 'good', 'tired', 'very tired', 'worn out']);
+    expect([100, 90, 75, 60, 50].map(legsWord)).toEqual(['fresh', 'good', 'tired', 'very tired', 'worn out']);
   });
 
-  it('add mileage for all-out nights, three at most, and only then', () => {
+  it('have their price shown on every option that spends or saves them, in the next game', () => {
+    for (const s of all) {
+      const [min, def, off] = callOptions(s, NEUTRAL);
+      const by = (g: typeof min, id: string) => g.options.find((o) => o.id === id)!;
+      for (const g of [min, def, off]) expect(g.options[0].next).toBe(0);
+      // An all-out night always costs the next one, from the very first.
+      expect(by(min, 'all').next).toBeLessThanOrEqual(-1);
+      expect(by(min, 'all').next).toBeGreaterThanOrEqual(-7);
+      // Fresh legs cannot be saved up; tired ones can.
+      expect(by(min, 'save').next).toBe(0);
+      const tired = { ...s, post: { ...s.post!, legs: 60 } };
+      expect(by(callOptions(tired, NEUTRAL)[0], 'save').next).toBeGreaterThanOrEqual(1);
+      // The number is a game between equals on those legs, whatever the other calls are.
+      const calls: Calls = { ...NEUTRAL, defence: 'star' };
+      const even = (legs: number) => 1 / (1 + Math.exp((100 - legs) * 0.005));
+      const want = (even(legsAfter(tired, { ...calls, minutes: 'all' })) - even(legsAfter(tired, calls))) * 100;
+      expect(Math.abs(by(callOptions(tired, calls)[0], 'all').next - want)).toBeLessThanOrEqual(0.5);
+    }
+  });
+
+  it('have no next game to pay in after the last game of the Finals', () => {
+    const s = structuredClone(opened[0]);
+    s.post!.legs = 60;
+    s.post!.series.games = Array.from({ length: 6 }, (_, i) => ({ home: true, won: i < 3, us: 1, them: 0, pts: 1 }));
+    const all = { ...NEUTRAL, minutes: 'all' } as Calls;
+    // Game 7 before the Finals: a win brings days off, so the price is smaller than on another night.
+    const seventh = nextGameEffect(s, all, NEUTRAL);
+    expect(seventh).toBeLessThan(0);
+    s.post!.series.round = 3;
+    expect(nextGameEffect(s, all, NEUTRAL)).toBe(0);
+    expect(callOptions(s).every((g) => g.options.every((o) => o.next === 0))).toBe(true);
+    s.post!.series.games.pop();
+    expect(nextGameEffect(s, all, NEUTRAL)).toBeLessThan(seventh);
+  });
+
+  it('add wear for all-out nights, three at most, and only then', () => {
     expect([0, 7, 8, 16, 24, 28].map((heavy) => extraWear({ heavy }))).toEqual([0, 0, 1, 2, 3, 3]);
     expect(MAX_EXTRA_WEAR).toBe(3);
     const s = all.find((x) => x.idx < 20)!;
@@ -546,7 +646,7 @@ describe('older saves', () => {
 
 describe('coaching policies', () => {
   it('finish whole careers, and leave the season review in order', { timeout: 60_000 }, () => {
-    for (const playoffs of [sensibleCoach, neutralCoaching, badCoach]) {
+    for (const playoffs of [sensibleCoach, neutralCoaching, greedyCoach, badCoach]) {
       const s = play(4, 'history', savvy, { ...DESK, playoffs });
       expect(s.phase).toBe('finale');
       expect(s.history).toHaveLength(24);

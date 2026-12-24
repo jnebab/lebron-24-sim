@@ -22,6 +22,7 @@
 .po-chance span { font-size: 13px; color: var(--muted); }
 .po-legs { display: grid; gap: 5px; font-size: 14px; }
 .po-legs small { font-size: 12px; color: var(--muted); }
+.po-legs p small { white-space: nowrap; }
 .po-bar { position: relative; display: block; height: 8px; border-radius: 4px; background: var(--line); }
 .po-bar i { display: block; height: 100%; border-radius: 4px; background: var(--good); transition: width 0.25s ease; }
 .po-bar i.low { background: var(--bad); }
@@ -33,12 +34,12 @@
 .po-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; }
 .po-label small { font-size: 12px; color: var(--muted); }
 .po .po-seg button { position: relative; min-height: 48px; padding: 4px 2px; line-height: 1.2; font-size: 14px; color: var(--ink); white-space: normal; overflow: visible; }
-.po .po-seg button span { display: block; overflow-wrap: anywhere; }
-.po .po-seg button small { display: block; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
+.po .po-seg button > span { display: block; overflow-wrap: anywhere; }
+.po .po-seg button small { display: block; font-size: 12px; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
 .po .po-seg button small.up { color: var(--good); }
 .po .po-seg button small.down { color: var(--bad); }
 .po .po-seg button.on { box-shadow: 0 0 0 2px var(--accent); }
-.po .po-seg button.on span { font-weight: 700; }
+.po .po-seg button.on > span { font-weight: 700; }
 /* They have seen this one: a small mark in the corner (the line below says what it means) */
 .po-seen { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
 .po-seg .po-seen { position: absolute; top: 3px; right: 3px; }
@@ -123,6 +124,7 @@
 
 html.phone main > .po { gap: 12px; }
 @media (max-width: 380px) {
+  .po-seg.four .po-game { display: none; }
   .po .po-seg button { font-size: 13px; }
   .po-stars { font-size: 13px; }
   .po-run li { font-size: 14px; }

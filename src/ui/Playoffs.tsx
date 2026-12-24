@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TEAMS, seasonLabel, seasonLength, teamLabel } from '../game/data';
-import { LEGS_OK, ROUND_NAMES, bracketView, callOptions, extraWear, homeGame, lastShot, legsAfter, legsWord, losses, nextGame, nextOpponent, oppStars, playGame, playSeries, seriesWords, setCalls, winChance, wins, BUBBLE, type TieView } from '../game/playoffs';
+import { LEGS_OK, ROUND_NAMES, bracketView, callOptions, extraWear, homeGame, lastShot, legsAfter, legsTonight, legsWord, losses, nextGame, nextOpponent, oppStars, playGame, playSeries, seriesWords, setCalls, winChance, wins, BUBBLE, type CallOption, type TieView } from '../game/playoffs';
 import type { Calls, GameState, PostSeries, SeriesResult } from '../game/types';
 import { Fold, Sheet, StickyAction } from './kit';
 import { reducedMotion } from './phone';
@@ -144,7 +144,7 @@ function Prepare({ game, onChange, onPlay }: { game: GameState; onChange: (next:
           <b>{pct(winChance(game))}</b>
           <span>Win chance tonight</span>
         </p>
-        <Legs now={post.legs} after={after} />
+        <Legs now={post.legs} after={after} tonight={legsTonight(game)} />
       </div>
 
       <div className="po-calls">
@@ -154,22 +154,24 @@ function Prepare({ game, onChange, onPlay }: { game: GameState; onChange: (next:
             <div key={g.key} role="group" aria-label={g.label} className="po-call">
               <p className="po-label">
                 <b>{g.label}</b>
-                {g.options.some((o) => o.adjusted === 'yes') && (
+                {g.options.some((o) => o.back > 0) && (
                   <small>
                     <i className="po-seen" aria-hidden="true" /> they have adjusted
                   </small>
                 )}
+                {g.key === 'minutes' && losses(sr) === 3 && g.options.some((o) => o.next !== 0) && <small>there may be no next game</small>}
               </p>
-              <div className="seg po-seg">
+              <div className={`seg po-seg${g.options.length > 3 ? ' four' : ''}`}>
                 {g.options.map((o) => (
-                  <button key={o.id} className={o === on ? 'on' : ''} aria-pressed={o === on} onClick={() => pick(g.key, o.id)} aria-label={`${o.label}, ${signed(o.delta)} tonight${o.adjusted === 'yes' ? '. They have adjusted to this' : ''}`}>
+                  <button key={o.id} className={o === on ? 'on' : ''} aria-pressed={o === on} onClick={() => pick(g.key, o.id)} aria-label={spoken(o)}>
                     <span>{o.short}</span>
-                    <small className={o.delta > 0 ? 'up' : o.delta < 0 ? 'down' : ''}>{signed(o.delta)}</small>
-                    {o.adjusted === 'yes' && <i className="po-seen" aria-hidden="true" />}
+                    <Points n={o.delta} when="tonight" />
+                    {o.next !== 0 && <Points n={o.next} when="next game" />}
+                    {o.back > 0 && <i className="po-seen" aria-hidden="true" />}
                   </button>
                 ))}
               </div>
-              <p className="po-why">{on.adjusted === 'yes' ? 'They have adjusted to this. Change it for a few games.' : on.adjusted === 'starting' ? `They are starting to read this. ${on.why}` : on.why}</p>
+              <p className="po-why">{on.why}</p>
             </div>
           );
         })}
@@ -184,13 +186,28 @@ function Prepare({ game, onChange, onPlay }: { game: GameState; onChange: (next:
   );
 }
 
-function Legs({ now, after }: { now: number; after?: number }) {
+/** "+3% tonight": what an option does to one game. */
+function Points({ n, when }: { n: number; when: 'tonight' | 'next game' }) {
+  return (
+    <small className={n > 0 ? 'up' : n < 0 ? 'down' : ''}>
+      {signed(n)} {when === 'tonight' ? when : <>next<span className="po-game"> game</span></>}
+    </small>
+  );
+}
+
+function spoken(o: CallOption): string {
+  return `${o.label}, ${signed(o.delta)} tonight${o.next ? `, ${signed(o.next)} in the next game` : ''}${o.back ? '. They have adjusted to this' : ''}`;
+}
+
+/** His legs now, what they cost tonight, and where tonight's calls leave them. */
+function Legs({ now, after, tonight = 0 }: { now: number; after?: number; tonight?: number }) {
   const word = legsWord(now);
   const then = after === undefined ? word : legsWord(after);
   return (
     <div className="po-legs">
       <p>
         Legs: <b className={now < LEGS_OK ? 'down' : ''}>{word}</b>
+        {tonight !== 0 && <small> {signed(tonight)} tonight</small>}
       </p>
       <span className="po-bar" aria-hidden="true">
         <i style={{ width: `${now}%` }} className={now < LEGS_OK ? 'low' : ''} />
@@ -476,7 +493,7 @@ function Ending({ game, onDone }: { game: GameState; onDone: () => void }) {
         {!won && sr.round < 3 && <p className="note">{teamLabel(post.champion, game.idx)} won the title.</p>}
         {wear > 0 && (
           <p className="note">
-            {post.heavy} all-out nights add {wear} mileage this summer.
+            {post.heavy} all-out nights wore his body down by {wear}.
           </p>
         )}
       </div>

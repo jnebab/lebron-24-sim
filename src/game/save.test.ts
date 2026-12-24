@@ -119,6 +119,7 @@ describe('readSave', () => {
       ['game', (p) => (p.series.opp = 'XYZ')],
       ['game', (p) => (p.series.logit = null)],
       ['game', (p) => delete p.series.games],
+      ['game', (p) => (p.series.seen = { star: 'often' })],
       ['game', (p) => (p.series.round = 3)],
       ['game', (p) => (p.seeds.E[0] = 'XYZ')],
       ['game', (p) => (p.field = {})],

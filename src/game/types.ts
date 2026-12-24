@@ -569,7 +569,7 @@ export interface PostSeries {
   /** Neutral win chance of one game at a neutral site, as a logit: a best-of-seven on it has the series odds of the season simulator */
   logit: number;
   games: PostGame[];
-  /** How much the opponent has seen of each non-neutral call (0 fresh, 1 and up adjusted) */
+  /** Calls the opponent has adjusted to, with the games each has to be left alone before it works again */
   seen: Partial<Record<DefenceCall | OffenceCall, number>>;
 }
 

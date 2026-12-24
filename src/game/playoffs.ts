@@ -250,42 +250,52 @@ function guardGrade(age: number): number {
 // Legs
 // ---------------------------------------------------------------------------
 
-/** Below this his legs cost you games. A normal night never takes him there. */
-export const LEGS_OK = 80;
+/** Below this his legs are called tired. A normal night never takes anything out of them. */
+export const LEGS_OK = 85;
 
 /** How fast he tires: faster past 33 and with a lot of wear on his body. */
 export function drainRate(s: GameState): number {
-  return clamp(1 + Math.max(0, ageAt(s.idx) - 33) * 0.07 + Math.max(0, s.wear - 45) * 0.008, 1, 1.8);
+  return clamp(1 + Math.max(0, ageAt(s.idx) - 33) * 0.05 + Math.max(0, s.wear - 45) * 0.006, 1, 1.5);
 }
 
-const MINUTES_COST = { save: -14, normal: 1, all: 17 } as const;
+/** What a night takes out of his legs, out of 100. */
+const MINUTES_COST = { save: -30, normal: 0, all: 30 } as const;
+const STAR_COST = 9;
+const LEBRON_COST = 9;
+const SHARE_REST = 8;
 
 function legsCost(s: GameState, c: Calls): number {
-  const work = Math.max(0, MINUTES_COST[c.minutes]) + (c.defence === 'star' ? 6 : 0) + (c.offence === 'lebron' ? 6 : 0);
-  return work * drainRate(s) + Math.min(0, MINUTES_COST[c.minutes]) - (c.offence === 'share' ? 1 : 0);
+  const work = Math.max(0, MINUTES_COST[c.minutes]) + (c.defence === 'star' ? STAR_COST : 0) + (c.offence === 'lebron' ? LEBRON_COST : 0);
+  return work * drainRate(s) + Math.min(0, MINUTES_COST[c.minutes]) - (c.offence === 'share' ? SHARE_REST : 0);
 }
 
-/** His legs after tonight on these calls, with the night's recovery before the next game. */
+/** Share of what he has lost that comes back before the next game. */
+const NIGHT = 0.45;
+
+/** His legs after tonight on these calls, with the days off before the next game. */
 export function legsAfter(s: GameState, c: Calls = s.post!.calls): number {
   const l = clamp(s.post!.legs - legsCost(s, c), 0, 100);
-  return Math.round((l + (100 - l) * 0.12) * 10) / 10;
+  return Math.round((l + (100 - l) * NIGHT) * 10) / 10;
 }
 
 /** Extra days off after a series: more the sooner it ended. */
 function restAfter(legs: number, games: number): number {
-  return Math.round((legs + (100 - legs) * (0.4 + 0.07 * (7 - games))) * 10) / 10;
+  return Math.round((legs + (100 - legs) * (0.5 + 0.12 * (7 - games))) * 10) / 10;
 }
 
 export function legsWord(legs: number): 'fresh' | 'good' | 'tired' | 'very tired' | 'worn out' {
-  return legs >= 90 ? 'fresh' : legs >= LEGS_OK ? 'good' : legs >= 60 ? 'tired' : legs >= 40 ? 'very tired' : 'worn out';
+  return legs >= 95 ? 'fresh' : legs >= LEGS_OK ? 'good' : legs >= 68 ? 'tired' : legs >= 54 ? 'very tired' : 'worn out';
 }
 
-/** What tired legs take off tonight's logit. */
-const tiredness = (legs: number) => Math.max(0, LEGS_OK - legs) * 0.0038;
+/** What legs short of fresh take off a night's logit. In a straight line, so the price of a call is the same whenever you pay it. */
+const tiredness = (legs: number) => (100 - legs) * 0.005;
+
+/** What these legs are worth in a game between equals, against fresh ones. */
+const onLegs = (legs: number) => sigmoid(-tiredness(legs));
 
 /** All-out nights it takes to add a point of wear at the end of the season, and the most they can add. */
-export const HEAVY_NIGHTS = 8;
-export const MAX_EXTRA_WEAR = 3;
+export const HEAVY_NIGHTS = 12;
+export const MAX_EXTRA_WEAR = 2;
 
 /** Wear the playoffs add at the end of the season, from the all-out nights so far. */
 export function extraWear(post: Pick<PostRun, 'heavy'>): number {
@@ -296,14 +306,14 @@ export function extraWear(post: Pick<PostRun, 'heavy'>): number {
 // Your calls and tonight's win chance
 // ---------------------------------------------------------------------------
 
-/** What is left of a call the opponent has seen: 1 the first time, less with every repeat. */
-const surprise = (seen = 0) => Math.max(-0.6, 1 - 1.1 * seen);
+/** Games a call has to be left alone before it works again. */
+export const ADJUST = 2;
 
-/** Good calls add up with diminishing returns, so the best night is worth about 8 points of win chance. */
-const together = (e: number) => (e <= 0.18 ? e : Math.min(0.34, 0.18 + (e - 0.18) * 0.6));
+/** Good calls add up with diminishing returns: two in one night are worth less than one a night. */
+const together = (e: number) => (e <= 0.12 ? e : 0.12 + (e - 0.12) * 0.6);
 
-/** A team already much better than the other has less to gain from the bench: full effect up to an even game, under half for a heavy favourite. */
-const room = (base: number) => 1 - 0.6 * clamp(base / 1.1, 0, 1);
+/** What a good defence or offence call is worth: small edges count, and no single call wins a series. */
+const soft = (raw: number) => (raw <= 0 ? raw : 0.16 * (1 - Math.exp(-raw / 0.09)));
 
 /** Effect of a defence or offence call on tonight's logit before the opponent adjusts. */
 function rawDefence(s: GameState, c: DefenceCall): number {
@@ -314,7 +324,7 @@ function rawDefence(s: GameState, c: DefenceCall): number {
     if (!st) return -0.02;
     // He is at his best against wings and guards; a true centre is a bad match for him.
     const match = st.rim >= 9 && st.pos === 'C' ? 0.35 : st.pos === 'C' || st.rim >= 9 ? 0.6 : st.pos === 'PG' ? 0.85 : 1;
-    return (0.36 * (st.value / 24) * match * guardGrade(ageAt(s.idx)) - 0.14) * Math.min(1, post.legs / LEGS_OK);
+    return 0.36 * (st.value / 24) * match * guardGrade(ageAt(s.idx)) - 0.14;
   }
   if (c === 'paint') {
     // Stars who live at the rim against how well the whole team shoots.
@@ -328,7 +338,7 @@ function rawDefence(s: GameState, c: DefenceCall): number {
 function rawOffence(s: GameState, c: OffenceCall): number {
   if (c === 'lebron') {
     const crowd = mates(s).filter((m) => describeStar(m.id).profile.ballNeed >= 8 && m.value >= 8).length;
-    return (0.21 * prime(s) - 0.09 - 0.05 * crowd) * Math.min(1, s.post!.legs / LEGS_OK);
+    return 0.21 * prime(s) - 0.09 - 0.05 * crowd;
   }
   if (c === 'share') {
     const m = mates(s)[0];
@@ -350,12 +360,13 @@ function gameLogit(s: GameState, c: Calls): number {
   const sr = post.series;
   const edge0 = homeEdge(s.idx);
   const base = sr.logit + (homeGame(sr) ? edge0 : -edge0) - tiredness(post.legs);
-  const worth = (raw: number, id: DefenceCall | OffenceCall) => (raw > 0 ? raw * surprise(sr.seen[id]) : raw);
+  // A call they are ready for helps them, not you, until it has been left alone.
+  const worth = (raw: number, id: DefenceCall | OffenceCall) => (raw > 0 && sr.seen[id] ? -0.35 * soft(raw) : soft(raw));
   const matters = 0.45 + 0.55 * prime(s);
-  let edge = c.minutes === 'all' ? 0.18 * matters * Math.min(1, post.legs / LEGS_OK) : c.minutes === 'save' ? -0.16 * matters : 0;
+  let edge = c.minutes === 'all' ? 0.18 * matters : c.minutes === 'save' ? -0.16 * matters : 0;
   edge += worth(rawDefence(s, c.defence), c.defence);
   edge += c.offence === 'threes' ? worth(threesEffect(s, base + edge), 'threes') : worth(rawOffence(s, c.offence), c.offence);
-  return base + (edge > 0 ? together(edge) * room(base) : edge);
+  return base + (edge > 0 ? together(edge) : edge);
 }
 
 /** Chance to win the coming game on these calls (the ones set, by default). */
@@ -381,8 +392,10 @@ export interface CallOption {
   delta: number;
   /** His legs after tonight */
   legs: number;
-  /** Has the opponent adjusted to it? */
-  adjusted: 'no' | 'starting' | 'yes';
+  /** What those legs change in the next game against the neutral option's, in points of win chance between equals. 0 when it does not show, or when there cannot be a next game */
+  next: number;
+  /** Games until it works again: 0 when the opponent is not ready for it */
+  back: number;
 }
 
 export interface CallGroup {
@@ -393,6 +406,34 @@ export interface CallGroup {
 
 const pct = (p: number) => Math.round(p * 100);
 
+/**
+ * What a night on these calls changes in the next game, in points of win chance: a game
+ * between equals on the legs they leave, against the legs `other` leaves. The last game of
+ * the Finals has no next game; after any other Game 7 he gets his days off first.
+ */
+export function nextGameEffect(s: GameState, calls: Calls, other: Calls): number {
+  const sr = s.post!.series;
+  const seventh = sr.games.length >= 6;
+  if (seventh && sr.round === 3) return 0;
+  const then = (c: Calls) => onLegs(seventh ? restAfter(legsAfter(s, c), 7) : legsAfter(s, c));
+  return Math.round((then(calls) - then(other)) * 100) || 0;
+}
+
+/** What tired legs take off tonight, in points of win chance as shown on screen. */
+export function legsTonight(s: GameState): number {
+  return pct(winChance(s)) - pct(winChance({ ...s, post: { ...s.post!, legs: 100 } }));
+}
+
+/** Games until a call works again (0: it works tonight). */
+const gamesLeft = (sr: PostSeries, id: string) => Math.max(0, Math.ceil(sr.seen[id as DefenceCall] ?? 0));
+
+/** "They have adjusted to this. It will work again in two games." */
+function adjustedWords(sr: PostSeries, back: number): string {
+  if (sr.games.length + 1 + back > 7) return 'They have adjusted to this. It will not work again this series.';
+  return `They have adjusted to this. It will work again ${back === 1 ? 'next game' : `in ${COUNT[back] ?? back} games`}.`;
+}
+const COUNT = ['no', 'one', 'two', 'three'];
+
 /** The three groups of calls with what each option would do to tonight's win chance, given the other two as they are set. */
 export function callOptions(s: GameState, calls: Calls = s.post!.calls): CallGroup[] {
   const now = legal(s, calls);
@@ -401,15 +442,16 @@ export function callOptions(s: GameState, calls: Calls = s.post!.calls): CallGro
   const star = stars[0];
   const mate = mates(s)[0];
   const group = <K extends keyof Calls>(key: K, label: string, neutral: Calls[K], list: [Calls[K], string, string, string][]): CallGroup => {
-    const base = pct(winChance(s, { ...now, [key]: neutral }));
+    const plain = { ...now, [key]: neutral };
+    const base = pct(winChance(s, plain));
     return {
       key,
       label,
       options: list.map(([id, text, short, why]) => {
         const c = { ...now, [key]: id };
         const chance = winChance(s, c);
-        const seen = id === neutral ? 0 : sr.seen[id as DefenceCall] ?? 0;
-        return { id, label: text, short, why, chance, delta: pct(chance) - base, legs: legsAfter(s, c), adjusted: seen >= 1 ? 'yes' : seen >= 0.5 ? 'starting' : 'no' };
+        const back = id === neutral ? 0 : gamesLeft(sr, id);
+        return { id, label: text, short, why: back ? adjustedWords(sr, back) : why, chance, delta: pct(chance) - base, legs: legsAfter(s, c), next: nextGameEffect(s, c, plain), back };
       }),
     };
   };
@@ -421,7 +463,10 @@ export function callOptions(s: GameState, calls: Calls = s.post!.calls): CallGro
   const under = winChance(s, { ...now, offence: 'normal' }) < 0.5;
   const threes = threesEffect(s, 0);
   const nights = s.post!.heavy;
-  const allOut = `About 45 minutes. ${extraWear(s.post!) >= MAX_EXTRA_WEAR ? `These nights have added ${MAX_EXTRA_WEAR} mileage, the most they can.` : `${HEAVY_NIGHTS} such nights add 1 mileage${nights ? ` (${nights} so far)` : ''}.`}`;
+  const allOut =
+    extraWear(s.post!) >= MAX_EXTRA_WEAR
+      ? `About 45 minutes. These nights have worn his body down by ${MAX_EXTRA_WEAR}, the most they can.`
+      : `About 45 minutes. ${nights ? `${cap(COUNT[HEAVY_NIGHTS])} of these wear his body down by 1 (${nights} so far).` : `${cap(COUNT[HEAVY_NIGHTS])} nights like this wear his body down by 1.`}`;
   return [
     group('minutes', "LeBron's minutes", 'normal', [
       ['save', 'Save his legs', 'Save him', 'About 34 minutes. His legs come back for the next games.'],
@@ -615,7 +660,7 @@ function finishGame(s: GameState, calls: Calls, p: number, won: boolean, night: 
     calls,
     p,
     legs: post.legs,
-    ready: { defence: (sr.seen[calls.defence] ?? 0) >= 1, offence: (sr.seen[calls.offence] ?? 0) >= 1 },
+    ready: { defence: gamesLeft(sr, calls.defence) > 0, offence: gamesLeft(sr, calls.offence) > 0 },
     wire: night.wire,
     kick: mates(s).filter((m) => m.value >= 6).sort((a, b) => b.shooting - a.shooting).find((m) => m.shooting >= 6)?.short ?? '',
   };
@@ -627,12 +672,11 @@ function finishGame(s: GameState, calls: Calls, p: number, won: boolean, night: 
   post.tot = { g: post.tot.g + 1, pts: post.tot.pts + pts, reb: post.tot.reb + reb, ast: post.tot.ast + ast };
   post.legs = legsAfter(s, calls);
   if (calls.minutes === 'all') post.heavy += 1;
-  // They watch the film: a call that won gets answered next time, one you drop is forgotten.
+  // They watch the film: whatever you called tonight they are ready for until you have left it alone.
   for (const id of ['star', 'paint', 'lebron', 'share', 'threes'] as const) {
     const used = calls.defence === id || calls.offence === id;
-    const now = sr.seen[id] ?? 0;
-    const next = used ? now + (won ? 1.1 : 0.6) : Math.max(0, now - 0.15);
-    if (next) sr.seen[id] = next;
+    const left = used ? ADJUST : gamesLeft(sr, id) - 1;
+    if (left > 0) sr.seen[id] = left;
     else delete sr.seen[id];
   }
   post.shot = null;
@@ -718,7 +762,11 @@ function proceed(s: GameState): boolean {
   if (post.stage === 'result') {
     if (runOver(post)) post.stage = 'over';
     else if (wins(post.series) === 4) post.stage = 'between';
-    else post.stage = 'game';
+    else {
+      // Every night starts from normal calls: what you did last time they are ready for, and an all-out night is never repeated by accident.
+      post.stage = 'game';
+      post.calls = { ...NEUTRAL };
+    }
     return true;
   }
   if (post.stage === 'between') {
@@ -765,15 +813,18 @@ export function lastShot(prev: GameState, optionId: string): GameState {
   return s;
 }
 
-/** The rest of the series on the calls as they are set. Stops at a last-shot decision. */
+/** The rest of the series on the calls as they are set, each one whenever it works. Stops at a last-shot decision. */
 export function playSeries(prev: GameState): GameState {
   if (!live(prev)) return prev;
   const s = structuredClone(prev);
   if (!toNextGame(s)) return prev;
   const post = s.post!;
   const from = post.series.games.length;
+  const plan = post.calls;
   do {
     post.stage = 'game';
+    // Your calls for the series: on nights they are ready for one, the neutral call takes its place.
+    post.calls = { minutes: plan.minutes, defence: gamesLeft(post.series, plan.defence) ? NEUTRAL.defence : plan.defence, offence: gamesLeft(post.series, plan.offence) ? NEUTRAL.offence : plan.offence };
     game(s);
   } while (post.stage === ('result' as PostRun['stage']) && wins(post.series) < 4 && losses(post.series) < 4);
   post.batch = post.series.games.length - from;

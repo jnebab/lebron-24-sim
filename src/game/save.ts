@@ -61,7 +61,7 @@ function checkPost(p: unknown, teamId: string): void {
   need(['trust', 'cast', 'assets', 'patience', 'wear'].every((k) => isNum((end.before as Obj)[k])), bad);
   const seeded = (x: unknown) => all(x, (t) => isTeam(t) && isNum(field[t as string])) && (x as unknown[]).length === 8;
   need(seeded(seeds.E) && seeded(seeds.W) && isNum(field[teamId]), bad);
-  need(isNum(series.round) && series.round >= 0 && series.round <= 3 && isTeam(series.opp) && isNum(field[series.opp as string]) && isNum(series.logit) && typeof series.home === 'boolean' && isObj(series.seen) && all(series.games, isBox), bad);
+  need(isNum(series.round) && series.round >= 0 && series.round <= 3 && isTeam(series.opp) && isNum(field[series.opp as string]) && isNum(series.logit) && typeof series.home === 'boolean' && isObj(series.seen) && Object.values(series.seen).every(isNum) && all(series.games, isBox), bad);
   need(all(post.rounds, (r) => all(r, isTie)) && (post.rounds as unknown[]).length > (series.round as number), bad);
   need(isStr(calls.minutes) && ['save', 'normal', 'all'].includes(calls.minutes) && isStr(calls.defence) && ['team', 'star', 'paint'].includes(calls.defence) && isStr(calls.offence) && ['normal', 'lebron', 'share', 'threes'].includes(calls.offence), bad);
   need(isNum(post.legs) && isNum(post.heavy) && isNum(post.batch) && isStr(post.champion) && (post.champion === '' || isTeam(post.champion)), bad);
