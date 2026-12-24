@@ -19,7 +19,7 @@ import { candidates, changeCost, coachEffects, hireCoach, staffStatus } from './
 import { floorCast, moodOf, profileScores } from './rotation';
 import { describeStar } from './players';
 import { mandatePick, workOffers } from './autoOffice';
-import { LEGS_OK, NEUTRAL, bestShot, callOptions, lastShot, legsAfter, losses, nextGame, playGame, runOver, winChance, wins } from './playoffs';
+import { LEGS_OK, NEUTRAL, bestShot, callOptions, lastShot, legsAfter, losses, nextGame, playGame, winChance, wins } from './playoffs';
 
 export type Policy = (s: GameState, itemId: string, choices: Choice[]) => number;
 export type DeskPolicy = (s: GameState) => GameState;
@@ -79,7 +79,7 @@ export function play(
       onStep?.(s);
       continue;
     }
-    if (s.phase === 'playoffs' && playoffs && !runOver(s.post!)) {
+    if (s.phase === 'playoffs' && playoffs && s.post!.stage !== 'over') {
       const next = playoffs(s);
       if (next === s) throw new Error(`the playoffs stopped at ${s.post!.stage}`);
       s = next;
