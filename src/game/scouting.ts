@@ -6,8 +6,8 @@
  * Pure functions of GameState. Title odds use a private, throwaway generator, so
  * looking at numbers never moves the save's rng.
  */
-import { SEASONS, TEAMS, seasonLength } from './data';
-import { availabilityPlan, expectedWins82, overall, playoffCutoff, playoffPower, playoffs, teamRating } from './engine';
+import { SEASONS, seasonLength } from './data';
+import { expectedWins82, overall, playoffCutoff, playoffPower, playoffs, teamRating } from './engine';
 import { conferenceRivals, contractOf, contractYearsLeft, onRoster, rosterFits, whereIs, youthAt } from './league';
 import {
   TIER_LABEL,
@@ -29,7 +29,7 @@ import {
   type PlayerDesc,
   type ProjectionYear,
 } from './players';
-import { STARS, STAR_BY_ID, realTeam, starTrend } from './stars';
+import { STAR_BY_ID, realTeam, starTrend } from './stars';
 import { floorEffects, floorMod } from './rotation';
 import type { Conf, GameState, Rng } from './types';
 
@@ -319,14 +319,4 @@ export function outlook(s: GameState, r: Roster = currentRoster(s), years = 3): 
     out.push({ idx: at, cast: Math.round(cast), wins82: r1(expectedWins82(future, cast).wins82), expiring: alive.filter((id) => s.idx + contractYearsLeft(s, id, s.idx) - 1 < at) });
   }
   return out;
-}
-
-/** His own availability this season, for the needs report. */
-export function lebronAvailability(s: GameState): { planned: number; risk: number } {
-  return availabilityPlan(s);
-}
-
-/** Every star in the league this season (for lists and tests). */
-export function leagueStars(s: GameState, idx = s.idx): { id: string; teamId: string }[] {
-  return STARS.map((st) => ({ id: st.id, teamId: whereIs(s, st, idx) })).filter((x): x is { id: string; teamId: string } => !!x.teamId && x.teamId !== 'gone' && !!TEAMS[x.teamId]);
 }

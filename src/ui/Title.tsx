@@ -1,10 +1,21 @@
 import { ACTS } from '../game/data';
+import type { Loaded } from '../game/vault';
+import { PastCareers } from './PastCareers';
+import { BackupLink, SaveNotice } from './SaveCare';
 
-export function Title({ onStart }: { onStart: (mode: 'history' | 'lottery') => void }) {
+interface Props {
+  onStart: (mode: 'history' | 'lottery') => void;
+  /** Why a stored career was not opened, and its text */
+  problem?: Loaded['problem'];
+  problemRaw?: string | null;
+}
+
+export function Title({ onStart, problem, problemRaw }: Props) {
   return (
     <div className="app title">
       <p className="kicker">An alternate history in 24 seasons</p>
       <h1>24 Seasons</h1>
+      {problem && problemRaw != null && <SaveNotice problem={problem} raw={problemRaw} />}
       <p className="lede">
         It is June 2003. The best high-school player anyone has seen is about to be drafted first overall, and you run the team that gets him. Where he goes, you go. Keep him winning, keep him
         healthy, and keep his trust for twenty-four years.
@@ -19,6 +30,11 @@ export function Title({ onStart }: { onStart: (mode: 'history' | 'lottery') => v
           Spin the 2003 lottery
           <small>Six teams had a real chance at him</small>
         </button>
+      </div>
+
+      <PastCareers hideWhenEmpty />
+      <div className="title-save">
+        <BackupLink>Back up or restore a career</BackupLink>
       </div>
 
       <h2>How it plays</h2>

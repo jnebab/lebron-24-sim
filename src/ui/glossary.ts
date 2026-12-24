@@ -1348,7 +1348,6 @@ export const ENTRIES: Entry[] = [...ENTRIES_A, ...ENTRIES_B, ...ENTRIES_C];
 
 export const BY_ID: Record<string, Entry> = Object.fromEntries(ENTRIES.map((e) => [e.id, e]));
 
-export const hasTerm = (id: string): boolean => id in BY_ID;
 
 /** The band a numeric value falls in (the last band that starts at or below it). */
 export function bandFor(e: Entry, value: number): Band | null {
