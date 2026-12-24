@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { seasonLabel, teamLabel } from '../game/data';
+import { TEAMS, seasonLabel, seasonLength, teamLabel } from '../game/data';
 import { LEGS_OK, ROUND_NAMES, bracketView, callOptions, extraWear, homeGame, lastShot, legsAfter, legsWord, losses, nextGame, nextOpponent, oppStars, playGame, playSeries, seriesWords, setCalls, winChance, wins, BUBBLE, type TieView } from '../game/playoffs';
 import type { Calls, GameState, PostSeries, SeriesResult } from '../game/types';
 import { Fold, Sheet, StickyAction } from './kit';
@@ -107,6 +107,13 @@ function Dots({ sr, next = true }: { sr: PostSeries; next?: boolean }) {
 // Before the game
 // ---------------------------------------------------------------------------
 
+/** "You finished 47-35, seed 7 in the East." */
+function finished(game: GameState): string {
+  const { end, seeds } = game.post!;
+  const conf = TEAMS[game.teamId].conf;
+  return `You finished ${end.wins}-${seasonLength(game.idx) - end.wins}, seed ${seeds[conf].indexOf(game.teamId) + 1} in the ${conf === 'E' ? 'East' : 'West'}.`;
+}
+
 function Prepare({ game, onChange, onPlay }: { game: GameState; onChange: (next: GameState) => void; onPlay: () => void }) {
   const post = game.post!;
   const sr = post.series;
@@ -129,6 +136,7 @@ function Prepare({ game, onChange, onPlay }: { game: GameState; onChange: (next:
           <Dots sr={sr} />
           <span>{seriesWords(sr)}</span>
         </div>
+        {sr.round === 0 && n === 1 && <p className="po-stars">{finished(game)}</p>}
       </div>
 
       <div className="po-now">
@@ -245,7 +253,7 @@ function Live({ game, show, onEnd }: { game: GameState; show: Showing; onEnd: ()
           <span className="po-ball" aria-hidden="true">
             <i />
           </span>
-          <span className="po-up">It is up...</span>
+          <span className="po-up">{game.post!.last?.wire?.kind === 'up' ? 'One stop to go...' : 'It is up...'}</span>
         </>
       ) : (
         <>
