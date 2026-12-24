@@ -59,7 +59,7 @@ Live: https://jnebab.github.io/lebron-24-sim/
 - `src/game/players.ts`: the player model on plain descriptions: age, the contract model, advanced metrics, projections, injury risk and fit
 - `src/game/scouting.ts`: scouting cards, the team-needs report, and projections (expected wins, Monte Carlo title odds, three-year outlook) for any roster, real or hypothetical
 - `src/game/plan.ts`: the season plan: the controls and what every option changes, last year's settings carried over, the headline number, and starting the season with only the story messages answered
-- `src/game/quickdeals.ts`: everyone you could add now in one list, and the ready-made deals for each
+- `src/game/quickdeals.ts`: everyone you could add now in one list, ordered by what the first deal for each does to the number you are watching, and the ready-made deals (the list reads the same deals as the player's card)
 - `src/game/status.ts`: the words in the header, with the engine's own thresholds
 - `src/game/trades.ts`: the trade desk: market status and prices, offers and answers, sales, extensions, role-player deals, reactions and before/after previews; trade talks (counter-offers, the talks meter, cold teams, salary dumps, rival bids) and the offers other teams bring each window
 - `src/game/draft.ts`: the draft room: classes (real stars at their real slot plus generated prospects), the scouts' uncertain reading, your pick and the order, pick trades, drafting, and prospects in development
@@ -76,6 +76,6 @@ Live: https://jnebab.github.io/lebron-24-sim/
 - `src/game/content/`: the memo pools: offseason memos one file per act, plus the midseason pool
 - `src/game/engine.ts`: game state transitions, the season simulator, and the ledger maths
 - `src/game/awards.ts`: season honours (All-Star Game, All-NBA, All-Defensive, Rookie of the Year, scoring title)
-- `src/ui/`: React screens. `App.tsx` holds the three tabs; `Plan.tsx`, `GetPlayers.tsx`, `MyTeam.tsx`, `CoachPick.tsx` and `Career.tsx` are the simple screens (styles in `simple.css`); `TradeDesk.tsx`, `DraftRoom.tsx`, `FreeAgency.tsx`, `Owner.tsx`, `Coach.tsx` and `Rotation.tsx` are the detailed ones
+- `src/ui/`: React screens. `App.tsx` holds the three tabs; `Plan.tsx`, `GetPlayers.tsx`, `MyTeam.tsx`, `CoachPick.tsx` and `Career.tsx` are the simple screens (styles in `simple.css`; `ahead.ts` works out the list of players in short slices, so it is there when you open it); `TradeDesk.tsx`, `DraftRoom.tsx`, `FreeAgency.tsx`, `Owner.tsx`, `Coach.tsx` and `Rotation.tsx` are the detailed ones
 
 The game saves to `localStorage` after every action.

@@ -1,24 +1,14 @@
 import { useMemo, useState } from 'react';
 import { chipCount } from '../game/prices';
-import { candidates, changeCost, hireCoach, hotSeat, lebronOpinion, staffStatus, staffWindow, yearsLeft } from '../game/coach';
+import { candidates, changeCost, coachLine, coachWords, hireCoach, hotSeat, lebronOpinion, staffStatus, staffWindow, yearsLeft } from '../game/coach';
 import { changeBetween, changeLine, winsWord, type Goal } from '../game/plan';
-import type { Coach, CoachSystem, GameState } from '../game/types';
+import type { Coach, GameState } from '../game/types';
 import { BackButton, Flash, StickyAction } from './kit';
 import { useNavView } from './nav';
 import { Bits, ChipsTerm, bits } from './simple';
 
 type View = { kind: 'home' } | { kind: 'cand'; id: string };
 const HOME: View = { kind: 'home' };
-
-/** How each kind of coach plays, for someone who does not follow basketball closely */
-const STYLE: Record<CoachSystem, string> = {
-  balanced: 'Adapts to the players you give him.',
-  pace: 'Plays fast and shoots a lot. Best with good shooters.',
-  defence: 'Wins with defence. Best with defenders and shot blockers.',
-  iso: 'Gives the ball to the stars and trusts them. Uses the bench less.',
-  motion: 'Everyone passes and moves. Works badly with players who need the ball.',
-  develop: 'Makes young players better. Wins a little less now.',
-};
 
 interface Props {
   game: GameState;
@@ -56,9 +46,9 @@ export function CoachPick({ game, goal, onChange, openReport }: Props) {
     return (
       <div className="card">
         <BackButton onClick={nav.back}>All coaches</BackButton>
-        <h2 className="p-name">{x.c.archetype}</h2>
+        <h2 className="p-name">{coachWords(x.c.archetype).who}</h2>
         <p className="note">{about(x.c)}</p>
-        <p>{STYLE[x.c.system]}</p>
+        <p>{style(x.c)}</p>
         {x.change && <Bits list={bits(x.change, goal)} none="The team stays about the same" />}
         <p>
           LeBron: <b>{x.op.label}</b>. {x.op.reasons[0]}.
@@ -74,7 +64,7 @@ export function CoachPick({ game, goal, onChange, openReport }: Props) {
               const r = hireCoach(game, x.c.id);
               if (r.ok) {
                 const line = changeLine(changeBetween(game, r.state), goal);
-                setFlash(`Your new coach: ${x.c.archetype.toLowerCase()}. ${line ? `${line}.` : ''}`.trim());
+                setFlash(`Hired. ${coachLine(x.c.archetype)} ${line ? `${line}.` : ''}`.trim());
                 onChange(r.state);
               } else setFlash(r.message);
               nav.reset(HOME, true);
@@ -92,12 +82,12 @@ export function CoachPick({ game, goal, onChange, openReport }: Props) {
     <>
       <div className="card">
         <p className="kicker">Your coach</p>
-        <h2>{c.archetype}</h2>
+        <h2>{coachWords(c.archetype).who}</h2>
         <Flash msg={flash} />
         <p className="note">
           {about(c)} {left > 0 ? `${left} ${left === 1 ? 'year' : 'years'} left on his contract.` : 'His contract ends this season.'}
         </p>
-        <p>{STYLE[c.system]}</p>
+        <p>{style(c)}</p>
         <p>
           LeBron and him: <b>{c.rapport >= 65 ? 'close' : c.rapport >= 40 ? 'fine' : 'cold'}</b>.
         </p>
@@ -132,8 +122,8 @@ export function CoachPick({ game, goal, onChange, openReport }: Props) {
                 <li key={p.c.id}>
                   <button className={p.cost > game.assets ? 'cant' : ''} data-nav={`c:${p.c.id}`} onClick={() => nav.push({ kind: 'cand', id: p.c.id }, `c:${p.c.id}`)}>
                     <span className="p-who">
-                      <b>{p.c.archetype}</b>
-                      <small>{STYLE[p.c.system]}</small>
+                      <b>{coachWords(p.c.archetype).who}</b>
+                      <small>{style(p.c)}</small>
                       <small className="p-cost">
                         {chipCount(p.cost)}. LeBron: {p.op.label.toLowerCase()}.
                       </small>
@@ -148,6 +138,12 @@ export function CoachPick({ game, goal, onChange, openReport }: Props) {
       </div>
     </>
   );
+}
+
+/** How he plays, for someone who does not follow basketball closely: "Plays fast, lots of threes. Best with good shooters." */
+function style(c: Coach): string {
+  const w = coachWords(c.archetype);
+  return [w.style && `${w.style}.`, w.needs].filter(Boolean).join(' ');
 }
 
 const about = (c: Coach) => `A ${c.age}-year-old ${c.background.replace(/^an? /, '')}.`;

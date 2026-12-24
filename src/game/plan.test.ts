@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { firstDesk, scatter } from './autoplay';
 import { actAt } from './data';
-import { advance, choose, newGame } from './engine';
+import { advance, choose, newGame, playoffs } from './engine';
 import { EVENTS } from './events';
 import { currentMandate } from './owner';
 import { STANDING, blockedBy, carryOver, changeBetween, changeLine, chipsForMore, headline, leverEffects, lightCost, minutesNote, offenceNow, outcome, planReady, points, pull, startSeason, storyItems, titleChance, winsWord, type Lever } from './plan';
 import { TARGETS, minutesPlan, setMinutes } from './rotation';
-import { currentRoster, projectSeason } from './scouting';
+import { conferenceRivals } from './league';
+import { currentRoster, projectSeason, quickPlayoffs, throwaway } from './scouting';
 import type { GameState } from './types';
 
 const answer = (s: GameState): GameState => {
@@ -204,6 +205,19 @@ describe('the title chance', () => {
     const b = projectSeason(great, currentRoster(s), 100, 1);
     expect(b.wins - a.wins).toBe(12);
     expect(b.playoffOdds).toBeGreaterThanOrEqual(a.playoffOdds);
+  });
+
+  it('plays the same playoffs in a projection as in a season: same dice, same result', () => {
+    for (const s of collect()) {
+      const by = { E: conferenceRivals(s, 'E'), W: conferenceRivals(s, 'W') };
+      for (let k = 0; k < 40; k++) {
+        const power = k % 8 === 0 ? null : 30 + k;
+        const [a, b] = [throwaway(k), throwaway(k)];
+        const real = playoffs(s, power, a, by);
+        expect(quickPlayoffs(s, power, b, by)).toEqual({ level: real.level, champion: real.champion });
+        expect(b()).toBe(a());
+      }
+    }
   });
 
   it('leaves the unseeded projection alone', () => {

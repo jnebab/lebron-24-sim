@@ -89,9 +89,9 @@ describe('readSave', () => {
     expect((r.state as unknown as Loose).post).toEqual({ round: 2 });
   });
 
-  it('calls picks and cap room chips in lines saved before they had that name', () => {
-    const r = read({ ...fresh(), moves: ['Traded 25 picks & cap to New Jersey for Jason Kidd.', 'Sold the pick for 1 picks & cap.'] });
-    expect(r).toMatchObject({ kind: 'ok', repaired: [], state: { moves: ['Traded 25 chips to New Jersey for Jason Kidd.', 'Sold the pick for 1 chip.'] } });
+  it('says old lines the way the screens do now: chips for picks and cap room, his body the way up is good', () => {
+    const r = read({ ...fresh(), moves: ['Traded 25 picks & cap to New Jersey for Jason Kidd.', 'Sold the pick for 1 picks & cap.', 'On this plan he finishes the regular season at about 34 wear (from 30).', 'His minutes are the risk: 38 a night at 61 wear. Two fewer minutes costs about 1.2 wins and saves wear for the playoffs.'] });
+    expect(r).toMatchObject({ kind: 'ok', repaired: [], state: { moves: ['Traded 25 chips to New Jersey for Jason Kidd.', 'Sold the pick for 1 chip.', 'On this plan his body finishes the regular season at about 66 (from 70).', 'His minutes are the risk: 38 a night with his body at 39. Two fewer minutes costs about 1.2 wins and saves his body for the playoffs.'] } });
   });
 
   it('fills in what an early version-6 save lacks', () => {

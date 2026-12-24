@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { first, firstDesk, firstOffice, frontOfficeDesk, play, randomDesk, savvy, scatter, scatterOffice, sensible, sensibleDesk, sensibleOffice, sensibleRotation, withOffice, type DeskPolicy, type Policy } from './autoplay';
-import { BUYOUT_COST, HIRE_COST, SYSTEMS, SYSTEM_ORDER, candidates, changeCost, coachEffects, hireCoach, incumbentCoach, neutralCoach, staffStatus, systemMod } from './coach';
+import { BUYOUT_COST, HIRE_COST, SYSTEMS, SYSTEM_ORDER, candidates, changeCost, coachEffects, coachLine, coachWords, hireCoach, incumbentCoach, neutralCoach, staffStatus, systemMod } from './coach';
 import { FA_2010, PPG_CURVE, ageAt, seasonLength } from './data';
 import { SAVE_VERSION, advance, availabilityPlan, choose, newGame, overall, teamRating } from './engine';
 import { EVENTS, midPoolIds, moveTeam } from './events';
@@ -204,6 +204,19 @@ describe('coaches', () => {
     expect(candidates(mid).length).toBe(4);
     expect(incumbentCoach(5, 'MIA', 7)).toEqual(incumbentCoach(5, 'MIA', 7));
     expect(incumbentCoach(5, 'MIA', 7)).not.toEqual(incumbentCoach(6, 'MIA', 7));
+    // Every one has plain words for the simple screens, and nobody on a list reads the same as another.
+    expect(coachLine('Pace-and-space first-timer')).toBe('First-time coach. Plays fast, lots of threes.');
+    expect(coachLine('Star-isolation veteran head coach')).toBe('Veteran coach. Gives the ball to his stars.');
+    for (let seed = 1; seed < 60; seed++) {
+      const pool = [incumbentCoach(seed, 'CLE', seed % 24), neutralCoach('CLE', 1), ...candidates({ ...s, career: seed })];
+      for (const c of pool) {
+        const w = coachWords(c.archetype);
+        expect(w.style && w.needs, c.archetype).toBeTruthy();
+        expect(`${w.who} ${w.style} ${w.needs}`).not.toMatch(/pace|space|isolation|motion|first-timer|analytics|system|archetype/i);
+      }
+      const lines = pool.slice(2).map((c) => coachLine(c.archetype));
+      expect(new Set(lines).size).toBe(lines.length);
+    }
     // No real coach names or stand-ins: archetype and background only.
     const real = /popovich|spoelstra|kerr|riley|jackson|rivers|lue|vogel|blatt|ham\b|redick|d'antoni|carlisle|budenholzer|malone|nurse|mazzulla|thibodeau|stevens|brown|silas|walton/i;
     for (let seed = 1; seed < 40; seed++) {

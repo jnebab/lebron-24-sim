@@ -3,13 +3,14 @@ import { chipCount } from '../game/prices';
 import { teamLabel } from '../game/data';
 import { MAX_COSTARS, contractYearsLeft, onRoster } from '../game/league';
 import { GOAL_CHANCE, changeBetween, changeLine, outcome, points, winsBetween, winsWord, type Goal } from '../game/plan';
-import { applyReady, bringsLine, readyDeals, targets, type ReadyDeal, type Target } from '../game/quickdeals';
+import { applyReady, bringsLine, rankedNow, readyDeals, targets, type ReadyDeal, type Row, type Target } from '../game/quickdeals';
 import { STAR_BY_ID } from '../game/stars';
 import { windowStatus } from '../game/trades';
 import type { GameState } from '../game/types';
+import { useListNow } from './ahead';
 import { BackButton, Flash, StickyAction } from './kit';
 import { useNavView } from './nav';
-import { Bits, ChipsTerm, bits } from './simple';
+import { Bits, ChipsTerm, bits, type Bit } from './simple';
 
 type View = { kind: 'home' } | { kind: 'card'; id: string } | { kind: 'deal'; id: string; deal: string };
 const HOME: View = { kind: 'home' };
@@ -33,8 +34,7 @@ export function GetPlayers({ game, goal, onChange, focus, openDesk }: Props) {
   const nav = useNavView<View>('get', HOME, keyOf, focus ? { kind: 'card', id: focus } : undefined);
   const [flash, setFlash] = useState<string | null>(null);
   const v = nav.view;
-  const list = useMemo(() => targets(game), [game]);
-  const t = v.kind === 'home' ? undefined : list.find((x) => x.id === v.id);
+  const t = v.kind === 'home' ? undefined : targets(game).find((x) => x.id === v.id);
 
   if (v.kind !== 'home' && !t) {
     const name = STAR_BY_ID[v.id]?.name ?? 'He';
@@ -66,7 +66,7 @@ export function GetPlayers({ game, goal, onChange, focus, openDesk }: Props) {
       />
     );
   }
-  return <List game={game} list={list} flash={flash} open={(x) => nav.push({ kind: 'card', id: x.id }, `p:${x.id}`)} />;
+  return <List game={game} goal={goal} flash={flash} open={(x) => nav.push({ kind: 'card', id: x.id }, `p:${x.id}`)} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -77,9 +77,18 @@ export function GetPlayers({ game, goal, onChange, focus, openDesk }: Props) {
 let way: 'all' | 'trade' | 'sign' = 'all';
 let afford = true;
 
-const gain = (n: number) => winsWord(n).replace('Same', 'No change');
+/**
+ * What a player does, in one figure: the change in the number the Season tab is watching, with
+ * the first deal on his card, or in wins when that number does not move. Out of reach: a rough
+ * count in wins. Rounded the way his card rounds it, so the list and the card always agree.
+ */
+function doesIt({ t, deal, chance }: Row, now: number): Bit {
+  if (chance) return { text: `${chance > 0 ? '+' : '−'}${Math.abs(chance)}%`, good: chance > 0 };
+  const n = deal ? winsBetween(deal.before.wins, deal.after.wins) : winsBetween(now, now + t.wins);
+  return { text: winsWord(n).replace('Same', 'No change'), good: Math.abs(n) > 0.15 ? n > 0 : null };
+}
 
-function List({ game, list, flash, open }: { game: GameState; list: Target[]; flash: string | null; open: (t: Target) => void }) {
+function List({ game, goal, flash, open }: { game: GameState; goal: Goal; flash: string | null; open: (t: Target) => void }) {
   const [, redraw] = useState(0);
   const [max, setMax] = useState(PAGE);
   const set = (f: () => void) => {
@@ -90,11 +99,11 @@ function List({ game, list, flash, open }: { game: GameState; list: Target[]; fl
   const live = game.phase === 'offseason' || game.phase === 'midseason';
   const win = windowStatus(game);
   const summer = game.phase === 'offseason';
-  const rows = list.filter((t) => (way === 'all' || t.way === way) && (!afford || t.can));
+  const all = rankedNow(game, goal);
+  useListNow(game, goal, () => redraw((n) => n + 1));
+  const rows = (all ?? []).filter(({ t }) => (way === 'all' || t.way === way) && (!afford || t.can));
   const full = game.costars.length >= MAX_COSTARS;
-  // Rounded the way his card rounds it, so the list and the card always agree.
   const now = live ? outcome(game).wins : 0;
-  const gained = (t: Target) => winsBetween(now, now + t.wins);
 
   return (
     <section className="get">
@@ -136,9 +145,15 @@ function List({ game, list, flash, open }: { game: GameState; list: Target[]; fl
 
       {live && (
         <div className="card">
-          {rows.length === 0 && <p className="note">Nobody right now. {afford ? 'Turn off “Only players I can get” to see who is out of reach and why.' : ''}</p>}
+          {!all && (
+            <p className="note soon" role="status">
+              Asking around the league…
+            </p>
+          )}
+          {all && rows.length === 0 && <p className="note">Nobody right now. {afford ? 'Turn off “Only players I can get” to see who is out of reach and why.' : ''}</p>}
+          {rows.length > 0 && <p className="note">On the right: what he does to your {goal ? lower(GOAL_CHANCE[goal]) : 'wins'}.</p>}
           <ul className="plist">
-            {rows.slice(0, max).map((t) => (
+            {rows.slice(0, max).map((r) => ({ t: r.t, does: doesIt(r, now) })).map(({ t, does }) => (
               <li key={t.id}>
                 <button className={t.can ? '' : 'cant'} data-nav={`p:${t.id}`} onClick={() => open(t)}>
                   <span className="p-who">
@@ -149,7 +164,7 @@ function List({ game, list, flash, open }: { game: GameState; list: Target[]; fl
                     </small>
                     <small className="p-cost">{t.can ? `${t.way === 'trade' ? 'Trade' : 'Sign'}: ${t.cost}` : t.why}</small>
                   </span>
-                  <span className={`p-wins ${gained(t) > 0.15 ? 'up' : gained(t) < -0.15 ? 'down' : ''}`}>{gain(gained(t))}</span>
+                  <span className={`p-wins ${does.good === null ? '' : does.good ? 'up' : 'down'}`}>{does.text}</span>
                 </button>
               </li>
             ))}
@@ -168,6 +183,8 @@ function List({ game, list, flash, open }: { game: GameState; list: Target[]; fl
 // ---------------------------------------------------------------------------
 // One player: what he brings, the team with him, and the ready-made deals
 // ---------------------------------------------------------------------------
+
+const lower = (t: string) => t[0].toLowerCase() + t.slice(1);
 
 const pct = (x: number) => `${points(x)}%`;
 

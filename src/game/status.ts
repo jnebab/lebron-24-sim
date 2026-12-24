@@ -41,6 +41,9 @@ export const ownerWord = (patience: number): Word =>
     [-Infinity, 'Hot seat', 'bad'],
   ]);
 
+/** His body as every screen shows it: 100 is fresh, 0 is finished. The save keeps the wear, which counts the other way. */
+export const bodyLeft = (wear: number): number => Math.max(0, Math.min(100, 100 - Math.round(wear)));
+
 export const bodyWord = (wear: number): Word =>
   pick(100 - wear, [
     [76, 'Fresh', 'good'],

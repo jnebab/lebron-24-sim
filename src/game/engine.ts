@@ -332,7 +332,7 @@ export function expectedWins82(s: GameState, cast = s.coach ? floorCast(s) : s.c
 
 const ROUND_NAMES = ['first round', 'second round', 'conference finals', 'Finals'];
 /** Spread of the series win curve: a 5-win edge in strength wins about 73% of series. */
-const SERIES_SCALE = 5;
+export const SERIES_SCALE = 5;
 
 interface Entry {
   teamId: string;

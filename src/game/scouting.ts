@@ -6,9 +6,9 @@
  * Pure functions of GameState. Title odds use a private, throwaway generator, so
  * looking at numbers never moves the save's rng.
  */
-import { SEASONS, seasonLength } from './data';
-import { expectedWins82, overall, playoffCutoff, playoffPower, playoffs, teamRating } from './engine';
-import { conferenceRivals, contractOf, contractYearsLeft, onRoster, rosterFits, whereIs, youthAt } from './league';
+import { SEASONS, TEAMS, seasonLength } from './data';
+import { SERIES_SCALE, expectedWins82, overall, playoffCutoff, playoffPower, teamRating } from './engine';
+import { conferenceRivals, contractOf, contractYearsLeft, onRoster, rosterFits, whereIs, youthAt, type Rival } from './league';
 import {
   TIER_LABEL,
   ageOf,
@@ -31,7 +31,7 @@ import {
 } from './players';
 import { STAR_BY_ID, realTeam, starTrend } from './stars';
 import { floorEffects, floorMod } from './rotation';
-import type { Conf, GameState, Rng } from './types';
+import type { Conf, GameState, PlayoffLevel, Rng } from './types';
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -252,6 +252,40 @@ export function expectedCast(s: GameState, r: Roster, idx = s.idx, mod?: FitMod)
 const trialSeed = (seed: number, t: number) => (seed + Math.imul(t + 1, 0x9e3779b1)) | 0;
 
 /**
+ * The postseason as `playoffs` in engine.ts plays it, without the story of it: the same dice
+ * in the same order and the same result, for projections that play it hundreds of times.
+ */
+export function quickPlayoffs(s: GameState, power: number | null, rng: Rng, rivalsBy: Record<Conf, Rival[]>): { level: PlayoffLevel; champion: string } {
+  type Side = Pick<Rival, 'teamId' | 'strength'>;
+  const conf = TEAMS[s.teamId].conf;
+  const me: Side | null = power === null ? null : { teamId: s.teamId, strength: power };
+  let won = 0;
+  const series = (a: Side, b: Side): Side => {
+    const gap = a.strength + (a === me ? 0 : rng() * 4 - 2) - (b.strength + (b === me ? 0 : rng() * 4 - 2));
+    const winner = rng() < 1 / (1 + Math.exp(-gap / SERIES_SCALE)) ? a : b;
+    // How many games it took.
+    rng();
+    if (winner === me) won++;
+    return winner;
+  };
+  const confChamp = (side: Conf): Side => {
+    let f: Side[] = rivalsBy[side];
+    if (me && side === conf) {
+      let at = 7;
+      while (at > 0 && f[at - 1].strength < me.strength) at--;
+      f = [...f.slice(0, at), me, ...f.slice(at, 7)];
+    }
+    // A round is over before the next one starts, so the dice fall in the same order.
+    const [a, b, c, d] = [series(f[0], f[7]), series(f[3], f[4]), series(f[2], f[5]), series(f[1], f[6])];
+    const top = series(a, b);
+    return series(top, series(c, d));
+  };
+  const east = confChamp('E');
+  const champ = series(east, confChamp('W'));
+  return { level: (!me ? 0 : champ === me ? 5 : won + 1) as PlayoffLevel, champion: champ.teamId };
+}
+
+/**
  * The coming season for a roster: expected wins from the season simulator's own
  * formulas, and playoff, Finals and title odds from a Monte Carlo over the bracket.
  *
@@ -270,7 +304,7 @@ export function projectSeason(s: GameState, r: Roster = currentRoster(s), trials
   const len = seasonLength(h.idx);
   const rivalsBy: Record<Conf, ReturnType<typeof conferenceRivals>> = { E: conferenceRivals(h, 'E'), W: conferenceRivals(h, 'W') };
   const fits = rosterFits(r.costars, h.idx, mod);
-  const pieces = r.costars.map((id) => ({ p: describeStar(id), v: valueAt(STAR_BY_ID[id], h.idx) * fits[id].mult * (mod?.minutes?.[id] ?? 1) }));
+  const pieces = r.costars.map((id) => ({ risk: injuryRisk(describeStar(id), h.idx), v: valueAt(STAR_BY_ID[id], h.idx) * fits[id].mult * (mod?.minutes?.[id] ?? 1) }));
   const ovr = overall(h);
   const rng = throwaway(Math.floor(hash('odds', h.idx, h.teamId, r.costars.join(','), Math.round(r.depth), h.trust, h.wear) * 2 ** 31));
   const champs: Record<string, number> = {};
@@ -289,11 +323,11 @@ export function projectSeason(s: GameState, r: Roster = currentRoster(s), trials
     let cast = r.depth * (mod?.depth ?? 1);
     pieces.forEach((x, i) => {
       const own = seed === undefined ? rng : throwaway(trialSeed(seed ^ luck[i], t));
-      cast += x.v * (own() < injuryRisk(x.p, h.idx) ? 1 - (0.15 + own() * 0.4) : 1);
+      cast += x.v * (own() < x.risk ? 1 - (0.15 + own() * 0.4) : 1);
     });
     const rt = teamRating(h, ovr, clamp(cast, 0, 100));
     const w = banked + (wins82 + (rt - rating) + (roll() * 8 - 4)) * left;
-    const res = playoffs(h, w >= cutoff ? playoffPower(h, rt, extra) : null, roll, rivalsBy);
+    const res = quickPlayoffs(h, w >= cutoff ? playoffPower(h, rt, extra) : null, roll, rivalsBy);
     champs[res.champion] = (champs[res.champion] ?? 0) + 1;
     if (res.level >= 1) made++;
     if (res.level >= 4) finals++;

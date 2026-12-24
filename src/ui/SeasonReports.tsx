@@ -77,7 +77,7 @@ export function Report({ r, n, idx }: { r: Checkpoint; n: number; idx: number })
         </>
       )}
       <h4>
-        <Term id="wear">Body wear</Term>
+        <Term id="wear">His body</Term>
       </h4>
       <p className="note">{r.wear}</p>
       <h4>What the data says</h4>

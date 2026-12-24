@@ -5,7 +5,7 @@ import { hingeOptions } from '../game/events';
 import { landingView, stayView, type LandingView } from '../game/freeagency';
 import { ownerLine } from '../game/owner';
 import { rosterFits } from '../game/league';
-import { SYSTEMS, incumbentCoach } from '../game/coach';
+import { coachLine, incumbentCoach } from '../game/coach';
 import { describeStar } from '../game/players';
 import { playerReport } from '../game/scouting';
 import { STAR_BY_ID, starValue } from '../game/stars';
@@ -128,7 +128,7 @@ function CoachLine({ game, teamId, stay }: { game: GameState; teamId: string; st
   const r = c.ratings;
   return (
     <p className="note coachline">
-      <b>Head coach:</b> {c.archetype.toLowerCase().replace(/^./, (x) => x.toUpperCase())}, {SYSTEMS[c.system].label.toLowerCase()} (offence {r.offence}, defence {r.defence}, stars {r.stars}, playoffs {r.playoffs}){stay ? `; relationship with LeBron ${c.rapport}` : '; you can replace him in the summer'}.
+      <b>Head coach:</b> {coachLine(c.archetype)} Out of 10: offence {r.offence}, defence {r.defence}, stars {r.stars}, playoffs {r.playoffs}. {stay ? `His relationship with LeBron: ${c.rapport} of 100.` : 'You can replace him in the summer.'}
     </p>
   );
 }

@@ -117,7 +117,6 @@ html.phone .msg .choice { padding: 8px 12px; min-height: 48px; }
 .opt:disabled b { color: var(--muted); }
 
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 4px 0; background: none; border: 0; text-align: left; font-weight: 600; font-size: 15px; }
-.switch small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
 .switch i { position: relative; flex: none; width: 50px; height: 30px; border-radius: 15px; background: var(--line); border: 1px solid var(--muted); transition: background 0.15s; }
 .switch i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fffdf8; box-shadow: 0 1px 3px rgb(0 0 0 / 0.4); transition: transform 0.15s; }
 .switch[aria-checked='true'] i { background: var(--good); border-color: var(--good); }
@@ -171,6 +170,9 @@ button.team-row { background: none; border: 0; padding: 0; min-height: 44px; }
 .plist .p-cost { color: var(--ink); }
 .plist .cant b, .plist .cant .p-cost { color: var(--muted); }
 .p-wins { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* Said only when the wait is long enough to notice */
+.soon { animation: soon 0.2s 0.25s both; }
+@keyframes soon { from { opacity: 0; } }
 .p-name { font: 700 24px/1.2 var(--serif) !important; }
 .nowthen td, .nowthen thead th:not(:first-child) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .nowthen td { font: 700 17px var(--serif); }

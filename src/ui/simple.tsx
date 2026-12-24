@@ -100,12 +100,12 @@ export function useBump(value: number, key: string): number {
 }
 
 /** The one number worth watching, with what it means underneath. */
-export function BigChance({ game, goal, children }: { game: GameState; goal: Goal; children?: ReactNode }) {
+export function BigChance({ game, goal, still = 0, children }: { game: GameState; goal: Goal; /** Counts the moves that should not flash a plus or minus */ still?: number; children?: ReactNode }) {
   const o = outcome(game);
   const wins = Math.round(o.wins);
   const value = goal ? points(o.reach[goal]) : wins;
   const shown = useCount(value);
-  const bump = useBump(value, `${game.idx}:${game.phase}:${goal}`);
+  const bump = useBump(value, `${game.idx}:${game.phase}:${goal}:${still}`);
   const label = GOAL_CHANCE[goal];
   return (
     <div className="big">
@@ -134,7 +134,7 @@ export function BigChance({ game, goal, children }: { game: GameState; goal: Goa
 // One confirm tap for anything he cannot take back
 // ---------------------------------------------------------------------------
 
-export function Ask({ title, note, effects, yes, no = 'Not now', onYes, onNo }: { title: string; note?: ReactNode; effects: Bit[]; yes: string; no?: string; onYes: () => void; onNo: () => void }) {
+export function Ask({ title, note, effects, yes, no = 'Not now', onYes, onNo }: { title: string; note?: ReactNode; /** Left out when there is nothing to weigh up */ effects?: Bit[]; yes: string; no?: string; onYes: () => void; onNo: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = box.current;
@@ -149,7 +149,7 @@ export function Ask({ title, note, effects, yes, no = 'Not now', onYes, onNo }: 
         <b>{title}</b>
       </p>
       {note && <p className="note">{note}</p>}
-      <Bits list={effects} />
+      {effects && <Bits list={effects} />}
       <div className="ask-actions">
         <button className="primary" onClick={onYes}>
           {yes}

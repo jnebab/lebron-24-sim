@@ -1,4 +1,5 @@
 import { allStarLine, honourList } from '../game/awards';
+import { coachLine } from '../game/coach';
 import { FIRST_YEAR, GHOST, SEASONS, TEAMS, seasonLabel, teamLabel } from '../game/data';
 import { ghostTotals, yourTotals } from '../game/engine';
 import { TARGET_LABEL, budgetLabel, ownerProfile, resultFor, resultLine } from '../game/owner';
@@ -112,7 +113,7 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
 
       {(r.reports?.length ?? 0) > 0 && (
         <Fold id="season.reports" level={3} className="card season-card" openWide={false} title="How the season went" summary={reportsSummary(r)}>
-          {r.coach && <p className="note">Head coach: {r.coach.toLowerCase().replace(/^./, (x) => x.toUpperCase())}.</p>}
+          {r.coach && <p className="note">Head coach: {coachLine(r.coach)}</p>}
           <PlanVsActual h={r} />
           <Reports reports={r.reports!} idx={r.idx} />
           <ReportsHowTo />

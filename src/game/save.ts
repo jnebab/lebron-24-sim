@@ -8,6 +8,7 @@ import { SAVE_VERSION, expectedWins82, repairSave, yourTotals } from './engine';
 import { EVENTS } from './events';
 import { GONE } from './league';
 import { STAR_BY_ID } from './stars';
+import { bodyLeft } from './status';
 import type { GameState } from './types';
 
 export type ReadResult =
@@ -112,8 +113,18 @@ function tryOut(state: GameState): void {
   yourTotals(s);
 }
 
-/** Lines written before draft picks and cap room were called chips (moves, offers on the desk) keep the words of their day: say it the way the screens do now. */
-const inTodaysWords = (raw: string): string => raw.replace(/\b1 picks (?:&|and) cap\b/g, '1 chip').replace(/\bpicks (?:&|and) cap\b/g, 'chips');
+/**
+ * Lines written before the screens changed their words (moves, offers on the desk, the season's
+ * reports) keep the words of their day: say it the way the screens do now. Picks and cap room
+ * are chips, and his body counts down from 100 instead of his wear counting up.
+ */
+const inTodaysWords = (raw: string): string =>
+  raw
+    .replace(/\b1 picks (?:&|and) cap\b/g, '1 chip')
+    .replace(/\bpicks (?:&|and) cap\b/g, 'chips')
+    .replace(/\bhe finishes the regular season at about (-?[\d.]+) wear \(from ([\d.]+)\)/g, (_, to: string, from: string) => `his body finishes the regular season at about ${bodyLeft(Number(to))} (from ${bodyLeft(Number(from))})`)
+    .replace(/\ba night at ([\d.]+) wear\./g, (_, n: string) => `a night with his body at ${bodyLeft(Number(n))}.`)
+    .replace(/\bsaves wear for the playoffs\b/g, 'saves his body for the playoffs');
 
 export function readSave(raw: string): ReadResult {
   let data: unknown;

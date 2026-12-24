@@ -281,9 +281,9 @@ function MinutesCard({ game, onChange, editable }: { game: GameState; onChange: 
         </div>
         <div>
           <dt>
-            <Term id="wear">Body wear</Term>
+            <Term id="wear">Body</Term>
           </dt>
-          <dd>{signed(proj.wearGain, 1)}</dd>
+          <dd>{signed(-proj.wearGain, 1)}</dd>
         </div>
         <div>
           <dt>His points</dt>
@@ -291,7 +291,7 @@ function MinutesCard({ game, onChange, editable }: { game: GameState; onChange: 
         </div>
       </dl>
       <p className="note model">
-        Against the standard plan ({PRESETS[game.workload].target} minutes): {signed(proj.games - base.games)} games, {signed(proj.wins - base.wins)} wins, {signed(proj.wearGain - base.wearGain, 1)} wear. Seeding: {pct(odds.playoffOdds)} playoff odds and {pct(odds.titleOdds)} title odds on the current plan. Expected values (model); his own injuries can cost more.
+        Against the standard plan ({PRESETS[game.workload].target} minutes): {signed(proj.games - base.games)} games, {signed(proj.wins - base.wins)} wins, body {signed(base.wearGain - proj.wearGain, 1)}. Seeding: {pct(odds.playoffOdds)} playoff odds and {pct(odds.titleOdds)} title odds on the current plan. Expected values (model); his own injuries can cost more.
       </p>
       {game.minutes && (
         <button className="link" disabled={!editable} onClick={() => onChange(setMinutes(game, null))}>

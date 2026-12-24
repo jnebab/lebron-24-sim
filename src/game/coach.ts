@@ -200,6 +200,65 @@ const BACKGROUNDS: Background[] = [
 /** Systems a background leans towards (it is likelier, not certain). */
 const LEAN: Record<string, CoachSystem> = { 'first-timer': 'pace', 'veteran assistant': 'defence', 'veteran head coach': 'balanced', 'college coach': 'develop', 'analytics hire': 'pace', 'development coach': 'develop', 'ex-defender': 'defence', import: 'motion', "players' coach": 'iso' };
 
+// ---------------------------------------------------------------------------
+// The coach in plain words
+// ---------------------------------------------------------------------------
+
+/** Who he is, by the background in his archetype */
+const WHO: Record<string, string> = {
+  'first-timer': 'First-time coach',
+  'veteran assistant': 'Long-time assistant',
+  'veteran head coach': 'Veteran coach',
+  'college coach': 'College coach',
+  'analytics hire': 'Numbers expert',
+  'development coach': 'Teacher of young players',
+  'ex-defender': 'Former defender',
+  import: 'Coach from overseas',
+  "players' coach": 'Popular coach',
+};
+
+/** How his teams play, and what that asks of the players */
+const STYLE: Record<CoachSystem, [string, string]> = {
+  balanced: ['Adapts to his players', 'He works with any team.'],
+  pace: ['Plays fast, lots of threes', 'Best with good shooters.'],
+  defence: ['Defence comes first', 'Best with defenders and shot blockers.'],
+  iso: ['Gives the ball to his stars', 'He uses the bench less.'],
+  motion: ['Everyone passes and moves', 'Bad for players who need the ball.'],
+  develop: ['Gives young players minutes', 'They improve faster, and the team wins a little less now.'],
+};
+
+export interface CoachWords {
+  /** "First-time coach" */
+  who: string;
+  /** "Plays fast, lots of threes" */
+  style: string;
+  /** What the style asks of the players, in one sentence */
+  needs: string;
+}
+
+/** What the simple screens call a coach, from the archetype a save keeps ("Pace-and-space first-timer"). */
+export function coachWords(archetype: string): CoachWords {
+  const text = archetype.toLowerCase();
+  const sys = SYSTEM_ORDER.find((k) => text.startsWith(`${SYSTEMS[k].adj.toLowerCase()} `));
+  const who = sys && WHO[text.slice(SYSTEMS[sys].adj.length + 1)];
+  if (!sys || !who) return { who: archetype, style: '', needs: '' };
+  return { who, style: STYLE[sys][0], needs: STYLE[sys][1] };
+}
+
+/** "First-time coach. Plays fast, lots of threes." */
+export function coachLine(archetype: string): string {
+  const w = coachWords(archetype);
+  return [w.who, w.style].filter(Boolean).map((x) => `${x}.`).join(' ');
+}
+
+/** The same in the middle of a sentence: "first-time coach (plays fast, lots of threes)". */
+function coachPhrase(c: Coach): string {
+  const w = coachWords(c.archetype);
+  return lowerFirst(w.who) + (w.style ? ` (${lowerFirst(w.style)})` : '');
+}
+
+const lowerFirst = (t: string) => t[0].toLowerCase() + t.slice(1);
+
 const KEYS: (keyof CoachRatings)[] = ['offence', 'defence', 'development', 'stars', 'playoffs'];
 
 export const TIER_LABEL: Record<CoachTier, string> = { budget: 'Budget', standard: 'Standard', premium: 'Premium' };
@@ -322,15 +381,15 @@ function systemPref(sys: CoachSystem, idx: number): [number, string] {
   const act = actAt(idx).n;
   switch (sys) {
     case 'iso':
-      return act <= 2 ? [2, 'He is the best player alive: give him the ball and space'] : act === 3 ? [1, 'He still likes the ball in his hands'] : [-1, 'Isolation ball is a lot of load at his age'];
+      return act <= 2 ? [2, 'He is the best player alive: give him the ball and space'] : act === 3 ? [1, 'He still likes the ball in his hands'] : [-1, 'Running everything himself is hard work at his age'];
     case 'pace':
       return idx >= 6 ? [2, 'Shooters around his drives suit him, and his jumper is there now'] : [1, 'He likes to run, though his jumper is still coming'];
     case 'motion':
       return act >= 3 ? [1, 'Moving the ball saves his legs'] : [0, 'He likes the ball more than the system would give him'];
     case 'defence':
-      return act === 2 ? [1, 'He wants to win now, and defence travels in May'] : [0, 'Fine with him, if the offence still runs through him'];
+      return act === 2 ? [1, 'He wants to win now, and defence wins in the playoffs'] : [0, 'Fine with him, if the offence still runs through him'];
     case 'develop':
-      return act === 1 ? [1, 'He is young too: he likes growing with the roster'] : act === 4 ? [-1, 'He does not have years to wait for prospects'] : [-2, 'He is in his prime and wants to win now, not develop'];
+      return act === 1 ? [1, 'He is young too: he likes growing with the roster'] : act === 4 ? [-1, 'He does not have years to wait for young players'] : [-2, 'He is in his prime and wants to win now, not develop'];
     default:
       return [0, 'No system to love or hate'];
   }
@@ -463,7 +522,7 @@ export function hireCoach(prev: GameState, id: string): StaffResult {
   s.coach = { ...c, since: s.idx, rapport: clamp(45 + op * 4) };
   s.staff = { changed: staffKey(s), news: [...(s.staff?.news ?? [])] };
   const when = s.phase === 'midseason' ? 'at the deadline' : 'in the summer';
-  const line = `Coaching change ${when}: you let the ${old.archetype.toLowerCase()} go${cost.buyout ? ` (a ${cost.buyout}-chip buyout)` : ''} and hired a ${c.archetype.toLowerCase()} (${SYSTEMS[c.system].label.toLowerCase()}).`;
+  const line = `Coaching change ${when}: the ${lowerFirst(coachWords(old.archetype).who)} leaves${cost.buyout ? ` (paying him off cost ${chipCount(cost.buyout)})` : ''}. The new coach is a ${coachPhrase(c)}.`;
   s.staff.news.push(line);
   s.news.push(line);
   return { state: s, ok: true, message: line };
@@ -536,7 +595,7 @@ export function interimChange(s: GameState): string | null {
   s.trust = clamp(s.trust + pick.cost.trust);
   s.coach = { ...pick.c, since: s.idx, rapport: clamp(45 + lebronOpinion(s, pick.c).score * 4) };
   s.staff = { changed: staffKey(s), news: [...(s.staff?.news ?? [])] };
-  const line = `Coaching change at the deadline: you let the ${old.archetype.toLowerCase()} go${pick.cost.buyout ? ` (a ${pick.cost.buyout}-chip buyout)` : ''} and named a ${pick.c.archetype.toLowerCase()} interim head coach (${SYSTEMS[pick.c.system].label.toLowerCase()}).`;
+  const line = `Coaching change at the deadline: the ${lowerFirst(coachWords(old.archetype).who)} leaves${pick.cost.buyout ? ` (paying him off cost ${chipCount(pick.cost.buyout)})` : ''}. Until the summer the coach is a ${coachPhrase(pick.c)}.`;
   s.staff.news.push(line);
   s.news.push(line);
   return line;

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { chipCount } from '../game/prices';
-import { hotSeat, staffStatus } from '../game/coach';
+import { coachLine, hotSeat, staffStatus } from '../game/coach';
 import { FIRST_YEAR, actAt, seasonLabel, teamLabel } from '../game/data';
-import { bestAvailable, draftPlayer, draftStatus } from '../game/draft';
+import { bestAvailable, draftPlayer, draftReaction, draftStatus, type DraftReaction } from '../game/draft';
 import { isLocked } from '../game/engine';
 import { EVENTS } from '../game/events';
 import { decideOwn, faStatus, ownFreeAgents } from '../game/freeagency';
@@ -29,8 +29,10 @@ import { benchSummary } from '../game/benchstats';
 import { contractYearsLeft } from '../game/league';
 import { ageOf, describeStar } from '../game/players';
 import { STAR_BY_ID } from '../game/stars';
+import { minutesPlan } from '../game/rotation';
 import { acceptOffer, declineOffer, deskOffers, offerState } from '../game/trades';
 import type { GameState, TradeOffer } from '../game/types';
+import { useListAhead } from './ahead';
 import { HingeScout } from './HingeScout';
 import { Flash, Fold, StickyAction } from './kit';
 import { Deltas, firstOf } from './Meters';
@@ -65,13 +67,16 @@ export function Plan(props: PlanProps) {
   const story = useRef<HTMLDivElement>(null);
   const last = game.reports?.[game.reports.length - 1];
 
+  const [still, setStill] = useState(0);
+  useListAhead(saved, goal);
+
   /** Every action goes through here: apply it, move the number, say what changed. */
-  const play = (next: GameState, what = '', quiet = false) => {
+  const play: Act = (next, what = '', how) => {
     if (next === saved) return;
-    const line = changeLine(changeBetween(game, next), goal);
+    const line = how ? '' : changeLine(changeBetween(game, next), goal);
     onChange(next);
-    if (!quiet) setSaid([what, line ? `${line}.` : ''].filter(Boolean).join(' ') || null);
-    else setSaid(null);
+    if (how === 'words') setStill((n) => n + 1);
+    setSaid([what, line ? `${line}.` : ''].filter(Boolean).join(' ') || null);
   };
 
   return (
@@ -85,7 +90,7 @@ export function Plan(props: PlanProps) {
         )}
       </div>
 
-      <BigChance game={game} goal={goal}>
+      <BigChance game={game} goal={goal} still={still}>
         <Flash msg={said} />
       </BigChance>
 
@@ -171,7 +176,8 @@ function Story({ game, onChoose }: Pick<PlanProps, 'game' | 'onChoose'>) {
 // Your plan: the controls
 // ---------------------------------------------------------------------------
 
-type Act = (next: GameState, what?: string, quiet?: boolean) => void;
+/** `quiet`: the controls show it all already. `words`: something that was coming anyway, so no plus or minus beside the number either. */
+type Act = (next: GameState, what?: string, how?: 'quiet' | 'words') => void;
 
 /** What an option does, in one or two short lines. A control shows one measure for all of its options. */
 function effectLines(list: Effect[], e: Effect, goal: Goal): Bit[] {
@@ -220,14 +226,13 @@ function Control({ title, note, children }: { title: ReactNode; note?: ReactNode
 function Controls({ game, goal, act, summer, openCoach }: PlanProps & { act: Act; summer: boolean }) {
   const [asking, setAsking] = useState<{ lever: 'goal' | 'approach'; id: string } | null>(null);
   const minutes = leverEffects(game, 'minutes');
-  const rest = leverEffects(game, 'rest');
   const offence = leverEffects(game, 'offence');
   const waiting = blockedBy(game);
   const note = minutesNote(game);
-  const resting = rest[0].on;
-  const flip = resting ? rest[1] : rest[0];
+  // Set in the detailed rotation view: the plan honours it, says so, and can turn it off.
+  const resting = minutesPlan(game).b2b === 'rest';
   const lead = offenceLead(game);
-  const set = (lever: Lever) => (e: Effect) => act(pull(game, lever, e.id), '', true);
+  const set = (lever: Lever) => (e: Effect) => act(pull(game, lever, e.id), '', 'quiet');
   const coach = game.coach;
   const hot = summer && hotSeat(game).hot;
 
@@ -239,18 +244,14 @@ function Controls({ game, goal, act, summer, openCoach }: PlanProps & { act: Act
         note={`${note.games} of ${note.len} games. ${note.body[0].toUpperCase()}${note.body.slice(1)}.${note.under65 ? ' Too few games to win awards.' : ''}`}
       >
         <Options label="LeBron’s minutes a night" list={minutes} goal={goal} pick={set('minutes')} />
-        <button className="switch" role="switch" aria-checked={resting} onClick={() => act(pull(game, 'rest', resting ? 'off' : 'on'), '', true)}>
-          <span>
-            Rest him on back-to-backs
-            <small>
-              {resting ? 'Turn off: ' : 'Turn on: '}
-              {effectLines(rest, { ...flip, on: false }, goal)
-                .map((b) => b.text)
-                .join(', ')}
-            </small>
-          </span>
-          <i aria-hidden="true" />
-        </button>
+        {resting && (
+          <p className="note resting">
+            He sits out back-to-backs.{' '}
+            <button className="link" onClick={() => act(pull(game, 'rest', 'off'), '', 'quiet')}>
+              Play him
+            </button>
+          </p>
+        )}
       </Control>
 
       <Control title="Who runs the offence" note={offence.find((e) => e.on)?.note}>
@@ -264,7 +265,7 @@ function Controls({ game, goal, act, summer, openCoach }: PlanProps & { act: Act
         <span>
           <b>Coach</b>
           <small>
-            {coach.archetype}.{hot ? ' The owner wants him replaced.' : ''}
+            {coachLine(coach.archetype)}{hot ? ' The owner wants him replaced.' : ''}
           </small>
         </span>
         <button className="small" onClick={openCoach}>
@@ -433,7 +434,7 @@ function Team({ game, goal, act, summer, openPlayers, openTeam, openDraft, openO
                 See the board
               </button>
             </div>
-            {asking === 'pick' && <Ask title={`Draft ${pick.star ? pick.title : lower(pick.title)}`} note="Young players need a few years. If you do nothing, your scouts pick for you." effects={effects(draftPlayer(game, pick.id).state)} yes="Take him" onNo={() => setAsking(null)} onYes={() => act(draftPlayer(game, pick.id).state, `You drafted ${pick.star ? pick.title : lower(pick.title)}.`)} />}
+            {asking === 'pick' && <Ask title={`Draft ${pick.star ? pick.title : lower(pick.title)}`} note="This is the pick your scouts will make anyway when the season starts. Young players need a few years." yes="Take him" onNo={() => setAsking(null)} onYes={() => act(draftPlayer(game, pick.id).state, `You drafted ${pick.star ? pick.title : lower(pick.title)}.${tookIt(draftReaction(game, pick))}`, 'words')} />}
           </li>
         )}
         {offers.map((o) => (
@@ -473,6 +474,13 @@ function Team({ game, goal, act, summer, openPlayers, openTeam, openDraft, openO
 }
 
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
+/** How LeBron and the owner took the pick, in words. */
+function tookIt(r: DraftReaction): string {
+  const lebron = r.trust > 0 ? ' LeBron likes the pick.' : r.trust < 0 ? ' LeBron would rather have had help right now.' : '';
+  const owner = r.patience > 0 ? ' The owner likes that rookies are cheap.' : '';
+  return lebron + owner;
+}
+
 /** "A 19-year-old wing" in the middle of a sentence. */
 const lower = (t: string) => t.replace(/^(An?|The) /, (x) => x.toLowerCase());
 

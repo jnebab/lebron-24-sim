@@ -12,7 +12,7 @@ import { seasonLength, teamLabel } from './data';
 import { expectedWins82 } from './engine';
 import { OFFER_TIERS, faStatus, freeAgents, rolePlayers, roleProblems, signRolePlayer, signingChance, submitBid, type Chance, type FreeAgent, type Offer, type Pitch } from './freeagency';
 import { MAX_COSTARS, onRoster, whereIs } from './league';
-import { outcome, type Outcome } from './plan';
+import { outcome, points, type Goal, type Outcome } from './plan';
 import { ageOf, describeStar } from './players';
 import { expectedCast, type Roster } from './scouting';
 import { floorMod } from './rotation';
@@ -46,18 +46,32 @@ export interface Target {
   rank: number;
   /** The co-star he would replace when the team is full */
   replaces?: string;
-  /** The cheapest way to get him, in words, and its chips */
+  /** The first ready-made deal for him (see `readyDeals`), in words, and its chips. When you cannot get him: the closest one. */
   cost: string;
   chips: number;
   can: boolean;
+  /** What a bench player adds to the bench */
+  value?: number;
   /** Why not, in a few plain words */
   why?: string;
 }
 
+/** Work on a state is kept while the screen shows it: a state never changes once it is on screen. */
+function kept<T>(make: (s: GameState) => T): (s: GameState) => T {
+  const seen = new WeakMap<GameState, { v: T }>();
+  return (s) => {
+    let hit = seen.get(s);
+    if (!hit) seen.set(s, (hit = { v: make(s) }));
+    return hit.v;
+  };
+}
+
+const contextOf = kept(marketContext);
+
 /** Expected wins of a roster this season (quick: no playoffs), and its strength without the ceiling on wins. */
-function winsOf(s: GameState, costars: string[], depth: number): { wins: number; strength: number } {
+function winsOf(s: GameState, costars: string[], depth: number, trust = s.trust): { wins: number; strength: number } {
   const r: Roster = { costars, depth };
-  const h: GameState = { ...s, costars: costars.map((id) => s.costars.find((c) => c.id === id) ?? { id, since: s.idx }), depth };
+  const h: GameState = { ...s, trust, costars: costars.map((id) => s.costars.find((c) => c.id === id) ?? { id, since: s.idx }), depth };
   const x = expectedWins82(h, expectedCast(h, r, h.idx, h.coach ? floorMod(h, costars) : undefined));
   // At the deadline only the games left can change.
   const run = s.phase === 'midseason' && s.run?.idx === s.idx ? s.run : null;
@@ -65,39 +79,47 @@ function winsOf(s: GameState, costars: string[], depth: number): { wins: number;
   return { wins: (x.wins82 / 82) * (run ? len - run.marks[1] : len), strength: x.rating };
 }
 
-type Gains = (costars: string[], depth: number) => { wins: number; rank: number };
+type Gains = (costars: string[], depth: number, trust?: number) => { wins: number; rank: number };
 
 /** What another roster gains on this one. */
-function gains(s: GameState): Gains {
+const gains = kept((s): Gains => {
   const now = winsOf(s, s.costars.map((c) => c.id), s.depth);
-  return (costars, depth) => {
-    const x = winsOf(s, costars, depth);
+  return (costars, depth, trust) => {
+    const x = winsOf(s, costars, depth, trust);
     return { wins: r1(x.wins - now.wins), rank: r1(x.strength - now.strength) };
   };
-}
+});
 
 /** The co-star the team would miss least among those he can still trade. */
-function weakest(s: GameState): string | null {
+const weakest = kept((s): string | null => {
   const locked = windowStatus(s).acquired;
   const ids = s.costars.map((c) => c.id);
   return ids.filter((id) => !locked.includes(id)).map((id) => ({ id, w: winsOf(s, ids.filter((x) => x !== id), s.depth).strength })).sort((a, b) => b.w - a.w)[0]?.id ?? null;
+});
+
+/** Work done in steps, so a screen can spread it out: `finish` does it all at once. */
+export type Steps<T> = Generator<void, T>;
+
+function finish<T>(steps: Steps<T>): T {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
 }
 
 const lists = new WeakMap<GameState, Target[]>();
 
-/** Everyone he could add now, best first. A player he cannot get says why. */
-export function targets(s: GameState): Target[] {
-  let out = lists.get(s);
-  if (!out) {
-    out = build(s);
-    lists.set(s, out);
-  }
-  return out;
+function* listing(s: GameState): Steps<Target[]> {
+  let list = lists.get(s);
+  if (!list) lists.set(s, (list = yield* build(s)));
+  return list;
 }
 
-function build(s: GameState): Target[] {
+/** Everyone he could add now, most wins first. A player he cannot get says why. */
+export const targets = (s: GameState): Target[] => finish(listing(s));
+
+function* build(s: GameState): Steps<Target[]> {
   if (s.phase !== 'offseason' && s.phase !== 'midseason') return [];
-  const ctx = marketContext(s);
   const mine = s.costars.map((c) => c.id);
   const full = mine.length >= MAX_COSTARS;
   const out = full ? weakest(s) : null;
@@ -107,6 +129,7 @@ function build(s: GameState): Target[] {
   const free = new Map((s.phase === 'offseason' ? freeAgents(s) : []).map((f) => [f.id, f]));
   const signing = faStatus(s);
   for (const l of market(s)) {
+    yield;
     const base = { id: l.id, name: STAR_BY_ID[l.id].name, pos: l.pos, age: l.age, teamId: l.teamId, kind: 'star' as const, ...wins([...mine.filter((x) => x !== out), l.id], s.depth), replaces: out ?? undefined };
     const f = free.get(l.id);
     // Out of contract: he signs, unless he has already said no or you cannot offer him anything.
@@ -115,19 +138,19 @@ function build(s: GameState): Target[] {
       list.push({ ...base, way: 'sign', ...sign });
       continue;
     }
-    const trade = tradeTarget(s, l, ctx, out, wins);
+    const trade = tradeTarget(s, l);
     if (sign && !trade.can) list.push({ ...base, way: 'sign', ...sign });
     else list.push({ ...base, way: 'trade', ...trade });
   }
   const win = windowStatus(s);
   for (const { player: p, price } of roleMarket(s)) {
-    list.push({ id: p.id, name: benchName(p, s.idx), pos: p.pos, age: ageOfBench(p, s.idx), teamId: p.from, way: 'trade', kind: 'bench', ...wins(mine, Math.min(100, s.depth + p.value)), cost: chips(price), chips: price, can: win.open && price <= s.assets, why: !win.open ? closedWhy(s) : price > s.assets ? short(s, price) : undefined });
+    list.push({ id: p.id, name: benchName(p, s.idx), pos: p.pos, age: ageOfBench(p, s.idx), teamId: p.from, way: 'trade', kind: 'bench', ...wins(mine, Math.min(100, s.depth + p.value)), cost: chips(price), chips: price, value: p.value, can: win.open && price <= s.assets, why: !win.open ? closedWhy(s) : price > s.assets ? short(s, price) : undefined });
   }
   if (s.phase === 'offseason') {
     for (const p of rolePlayers(s)) {
       if (p.signed) continue;
       const no = roleProblems(s, p)[0];
-      list.push({ id: p.id, name: p.archetype, pos: p.desc.pos, age: p.age, way: 'sign', kind: 'bench', ...wins(mine, Math.min(100, s.depth + p.value)), cost: chips(p.ask), chips: p.ask, can: !no, why: !no ? undefined : !signing.open ? closedWhy(s) : p.ask > s.assets ? short(s, p.ask) : p.kind === 'mle' ? 'You have used your one bigger bench signing.' : 'You have signed enough small deals this summer.' });
+      list.push({ id: p.id, name: p.archetype, pos: p.desc.pos, age: p.age, way: 'sign', kind: 'bench', ...wins(mine, Math.min(100, s.depth + p.value)), cost: chips(p.ask), chips: p.ask, value: p.value, can: !no, why: !no ? undefined : !signing.open ? closedWhy(s) : p.ask > s.assets ? short(s, p.ask) : p.kind === 'mle' ? 'You have used your one bigger bench signing.' : 'You have signed enough small deals this summer.' });
     }
   }
   return list.sort((a, b) => b.wins - a.wins || b.rank - a.rank || a.chips - b.chips || a.name.localeCompare(b.name));
@@ -149,25 +172,21 @@ function closedWhy(s: GameState): string {
   return 'Not open right now.';
 }
 
-function tradeTarget(s: GameState, l: Listing, ctx: Ctx, out: string | null, gain: Gains): Pick<Target, 'cost' | 'chips' | 'can' | 'why'> & Partial<Target> {
+function tradeTarget(s: GameState, l: Listing): Pick<Target, 'cost' | 'chips' | 'can' | 'why'> & Partial<Target> {
   const no = (why: string) => ({ cost: '', chips: 0, can: false, why });
   if (l.status === 'untouchable') return no(`${teamLabel(l.teamId, s.idx)} will not trade him.`);
   if (!windowStatus(s).open) return no(closedWhy(s));
-  const plans = shapes(s, l.id, l.teamId, ctx, out);
-  const mine = s.costars.map((c) => c.id);
-  const fits = plans.filter((t) => t.assets <= s.assets).map((t) => ({ t, g: gain([...mine.filter((x) => !t.give.includes(x)), l.id], s.depth - t.depth) }));
-  if (fits.length) {
-    // The price shown is the package that leaves the best team: what you see is what you get.
-    const best = fits.sort((a, b) => b.g.rank - b.t.assets * CHIP - (a.g.rank - a.t.assets * CHIP))[0];
-    return { cost: packageLabel(s, best.t), chips: best.t.assets, can: true, ...best.g, replaces: best.t.give[0] };
-  }
-  const close = plans.sort((a, b) => a.assets - b.assets)[0];
+  const { ready, close } = packages(s, l.id);
+  const best = ready[0];
+  // The price shown is the first deal on his card: what you see is what you get.
+  if (best) return { cost: packageLabel(best.t), chips: best.t.assets, can: true, wins: best.wins, rank: best.rank, replaces: best.t.give[0] };
   if (!close) return no('Players you just got cannot be traded again until the next window.');
-  return { cost: packageLabel(s, close), chips: close.assets, can: false, why: short(s, close.assets) };
+  return { cost: packageLabel(close), chips: close.assets, can: false, why: short(s, close.assets) };
 }
 
-/** Wins a chip is worth when two packages are compared: about what a chip buys on the bench. */
+/** Wins a chip, and a sure title, are worth when two packages are compared. A chip: about what it buys on the bench. */
 const CHIP = 0.12;
+const TITLE = 25;
 
 /** Below this chance to say yes, a free agent is not somebody he can get. He can still try from the player's card. */
 const LONG_SHOT = 0.1;
@@ -176,17 +195,14 @@ function signTarget(s: GameState, f: FreeAgent, closed: string | undefined, full
   const no = (why: string) => ({ cost: '', chips: 0, can: false, why });
   if (closed) return no(closed);
   if (full) return no('Your team is full. Trade a co-star first.');
-  const offers = offersFor(s, f);
-  const ok = offers.filter((o) => !o.c.problems.length);
-  if (ok.length) {
-    const cheap = [...ok].sort((a, b) => a.c.cost - b.c.cost || b.c.chance - a.c.chance)[0];
-    const best = Math.max(...ok.map((o) => o.c.chance));
-    if (best < LONG_SHOT) return { ...no(`Almost no chance he says yes (${pct(best)}).`), chips: cheap.c.cost, replaces: undefined };
-    const one = ok.every((o) => o.c.cost === cheap.c.cost);
-    return { cost: `${one ? '' : 'from '}${chips(cheap.c.cost)}, ${ok.length > 1 ? 'up to ' : ''}${pct(best)} chance`, chips: cheap.c.cost, can: true, replaces: undefined };
+  const { ready, all } = bids(s, f);
+  const first = ready[0]?.c;
+  if (first) {
+    if (first.chance < LONG_SHOT) return { ...no(`Almost no chance he says yes (${pct(first.chance)}).`), chips: first.cost, replaces: undefined };
+    return { cost: `${chips(first.cost)}, ${pct(first.chance)} chance`, chips: first.cost, can: true, replaces: undefined };
   }
   if (faStatus(s).bidsLeft <= 0) return no('You have made your three offers this summer.');
-  return no(signWhy(s, offers));
+  return no(signWhy(s, all));
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -244,10 +260,63 @@ function shapes(s: GameState, id: string, teamId: string, ctx: Ctx, out: string 
 
 const NUMBER = ['', 'A bench player', 'Two bench players', 'Three bench players'];
 
-function packageLabel(_s: GameState, t: Trade): string {
+function packageLabel(t: Trade): string {
   const n = t.bench?.length ?? 0;
   const parts = [...t.give.map(last), n ? (t.give.length ? NUMBER[n].toLowerCase() : NUMBER[n]) : '', t.assets > 0 ? chips(t.assets) : ''].filter(Boolean);
   return `${parts.join(' + ') || 'Nothing'}${t.assets < 0 ? `, and you get ${chips(-t.assets)}` : ''}`;
+}
+
+/** A package they accept, with what it does by the quick arithmetic (no playoffs). */
+interface Pack {
+  t: Trade;
+  wins: number;
+  rank: number;
+  score: number;
+}
+
+/** Points of title chance (0 to 1) a point of team strength is worth right now: a lot for a contender, nothing for a team far away. */
+const titleSlope = kept((s) => {
+  const ids = s.costars.map((c) => c.id);
+  const step = s.depth <= 90 ? 10 : -10;
+  const rank = winsOf(s, ids, s.depth + step).strength - winsOf(s, ids, s.depth).strength;
+  return rank ? Math.max(0, (outcome(s, { costars: ids, depth: s.depth + step }).title - outcome(s).title) / rank) : 0;
+});
+
+const packed = kept((_s) => new Map<string, { ready: Pack[]; close: Trade | null }>());
+
+/**
+ * The packages for a player that can be done now, best first: the best of chips only, of
+ * one co-star and of bench players. The list shows the first one and his card shows them all,
+ * so both read from here. `close` is the nearest thing when nothing works.
+ */
+function packages(s: GameState, id: string): { ready: Pack[]; close: Trade | null } {
+  const known = packed(s);
+  const hit = known.get(id);
+  if (hit) return hit;
+  const teamId = whereIs(s, STAR_BY_ID[id]);
+  const ctx = contextOf(s);
+  const all = teamId ? shapes(s, id, teamId, ctx, s.costars.length >= MAX_COSTARS ? weakest(s) : null) : [];
+  const gain = gains(s);
+  const slope = titleSlope(s);
+  const can: Pack[] = [];
+  for (const t of all) {
+    if (t.assets > s.assets) continue;
+    const e = evaluate(s, t, ctx);
+    if (!e.valid || !e.accepted) continue;
+    const after = rosterAfter(s, t);
+    const trust = clamp(s.trust + reaction(s, t, projectCast(s, after)).trust);
+    const g = gain(after.costars, after.depth, trust);
+    can.push({ t, ...g, score: g.wins + g.rank * slope * TITLE - t.assets * CHIP + (trust - s.trust) * 0.1 });
+  }
+  const kindOf = (x: Pack) => (x.t.bench?.length ? 'bench' : x.t.give.length ? 'costar' : 'chips');
+  const by = (a: Pack, b: Pack) => b.score - a.score;
+  let ready = (['chips', 'costar', 'bench'] as const).map((k) => can.filter((x) => kindOf(x) === k).sort(by)[0]).filter(Boolean);
+  // When one way makes the team better, a way that makes it worse is only noise.
+  if (ready.some((x) => x.wins >= 0)) ready = ready.filter((x) => x.wins >= 0);
+  // The closest thing: the package that asks for the fewest chips he does not have.
+  const out = { ready: ready.sort(by), close: ready.length ? null : [...all].sort((a, b) => a.assets - b.assets)[0] ?? null };
+  known.set(id, out);
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -298,60 +367,42 @@ export function readyDeals(s: GameState, id: string): ReadyDeal[] {
   return marketStatus(s, id).status === 'untouchable' ? [] : tradeDeals(s, id);
 }
 
-function tradeDeals(s: GameState, id: string): ReadyDeal[] {
-  const ctx = marketContext(s);
-  const teamId = whereIs(s, STAR_BY_ID[id]);
-  if (!teamId) return [];
-  const before = side(outcome(s));
-  const deal = (t: Trade): ReadyDeal => {
-    const after = rosterAfter(s, t);
-    const r = reaction(s, t, projectCast(s, after));
-    after.trust = clamp(s.trust + r.trust);
-    const e = evaluate(s, t, ctx);
-    const ok = e.valid && e.accepted;
-    const bench = (s.bench ?? []).filter((p) => t.bench?.includes(p.id));
-    return {
-      id: `t:${id}:${t.give.join(',')}:${t.bench?.join(',') ?? ''}:${t.assets}`,
-      way: 'trade',
-      target: id,
-      label: packageLabel(s, t),
-      out: [...t.give.map((g) => STAR_BY_ID[g].name), ...bench.map((p) => `your ${benchLabel(p, s.idx, '')}`)].join(', '),
-      chips: t.assets,
-      chipsLeft: Math.round(s.assets - t.assets),
-      chance: 1,
-      before,
-      after: side(outcome(s, after)),
-      trust: r.trust,
-      owner: r.patience,
-      ok,
-      missing: ok ? undefined : whyNot(s, t, e.problems),
-      trade: t,
-    };
+function tradeDeal(s: GameState, id: string, t: Trade): ReadyDeal {
+  const after = rosterAfter(s, t);
+  const r = reaction(s, t, projectCast(s, after));
+  after.trust = clamp(s.trust + r.trust);
+  const e = evaluate(s, t, contextOf(s));
+  const ok = e.valid && e.accepted;
+  const bench = (s.bench ?? []).filter((p) => t.bench?.includes(p.id));
+  return {
+    id: `t:${id}:${t.give.join(',')}:${t.bench?.join(',') ?? ''}:${t.assets}`,
+    way: 'trade',
+    target: id,
+    label: packageLabel(t),
+    out: [...t.give.map((g) => STAR_BY_ID[g].name), ...bench.map((p) => `your ${benchLabel(p, s.idx, '')}`)].join(', '),
+    chips: t.assets,
+    chipsLeft: Math.round(s.assets - t.assets),
+    chance: 1,
+    before: side(outcome(s)),
+    after: side(outcome(s, after)),
+    trust: r.trust,
+    owner: r.patience,
+    ok,
+    missing: ok ? undefined : whyNot(s, t, e.problems),
+    trade: t,
   };
-  const all = shapes(s, id, teamId, ctx, s.costars.length >= MAX_COSTARS ? weakest(s) : null);
-  const can = all.filter((t) => {
-    const e = evaluate(s, t, ctx);
-    return e.valid && e.accepted;
-  });
-  if (!can.length) {
-    // The closest thing: the package that asks for the fewest chips he does not have.
-    const close = [...all].sort((a, b) => a.assets - b.assets)[0];
-    return close ? [deal(close)] : [];
-  }
-  const deals = can.map(deal);
-  const kindOf = (d: ReadyDeal) => (d.trade!.bench?.length ? 'bench' : d.trade!.give.length ? 'costar' : 'chips');
-  // The best of each kind, then drop any that only gives up more than another for no better a team.
-  const score = (d: ReadyDeal) => d.after.wins + d.after.title * 25 + d.chipsLeft * CHIP + d.trust * 0.1;
-  let best = (['chips', 'costar', 'bench'] as const).map((k) => deals.filter((d) => kindOf(d) === k).sort((a, b) => score(b) - score(a))[0]).filter(Boolean);
-  // When one way makes the team better, a way that makes it worse is only noise.
-  const helps = (d: ReadyDeal) => d.after.wins >= d.before.wins;
-  if (best.some(helps)) best = best.filter(helps);
-  return prune(best, (a, b) => a.after.wins >= b.after.wins && a.after.title >= b.after.title && a.chipsLeft >= b.chipsLeft && a.trust >= b.trust && a.owner >= b.owner).sort((a, b) => score(b) - score(a));
 }
 
-/** Drop every deal another one beats on all counts. */
-function prune(list: ReadyDeal[], beats: (a: ReadyDeal, b: ReadyDeal) => boolean): ReadyDeal[] {
-  return list.filter((b, i) => !list.some((a, j) => i !== j && beats(a, b) && (!beats(b, a) || j < i)));
+function tradeDeals(s: GameState, id: string): ReadyDeal[] {
+  const { ready, close } = packages(s, id);
+  if (!ready.length) return close ? [tradeDeal(s, id, close)] : [];
+  // Drop any that only gives up more than another for no better a team.
+  return prune(ready.map((x) => tradeDeal(s, id, x.t)), (a, b) => a.after.wins >= b.after.wins && a.after.title >= b.after.title && a.chipsLeft >= b.chipsLeft && a.trust >= b.trust && a.owner >= b.owner);
+}
+
+/** Drop every deal another one beats on all counts. The first one is the pick of them, and stays. */
+function prune<T>(list: T[], beats: (a: T, b: T) => boolean): T[] {
+  return list.filter((b, i) => i === 0 || !list.some((a, j) => i !== j && beats(a, b) && (!beats(b, a) || j < i)));
 }
 
 function whyNot(s: GameState, t: Trade, problems: string[]): string {
@@ -380,44 +431,60 @@ function offersFor(s: GameState, f: FreeAgent): { o: Offer; c: Chance }[] {
   return out;
 }
 
+type Bid = { o: Offer; c: Chance };
+
+const bidding = kept((_s) => new Map<string, { ready: Bid[]; all: Bid[] }>());
+
+/** The offers worth making to a free agent: the best chance, a middle way and the cheapest. The list shows the first. */
+function bids(s: GameState, f: FreeAgent): { ready: Bid[]; all: Bid[] } {
+  const known = bidding(s);
+  const hit = known.get(f.id);
+  if (hit) return hit;
+  const all = offersFor(s, f);
+  const ok = all.filter((x) => !x.c.problems.length);
+  let ready: Bid[] = [];
+  if (ok.length) {
+    const byChance = [...ok].sort((a, b) => b.c.chance - a.c.chance || a.c.cost - b.c.cost);
+    const top = byChance[0];
+    // The cheapest offer that is not a waste of one of his three bids.
+    const fair = ok.filter((x) => x.c.chance >= Math.min(0.12, top.c.chance));
+    const cheap = [...fair].sort((a, b) => a.c.cost - b.c.cost || b.c.chance - a.c.chance)[0];
+    const mid = byChance.filter((x) => x.c.cost < top.c.cost && x.c.cost > cheap.c.cost && x.c.chance > cheap.c.chance + 0.03 && x.c.chance < top.c.chance - 0.03)[0];
+    ready = prune([...new Set([top, mid, cheap].filter(Boolean))], (a, b) => a.c.chance >= b.c.chance && a.c.cost <= b.c.cost && a.c.patience >= b.c.patience);
+  }
+  const out = { ready, all };
+  known.set(f.id, out);
+  return out;
+}
+
+function signDeal(s: GameState, f: FreeAgent, { o, c }: Bid): ReadyDeal {
+  const before = side(outcome(s));
+  const full = s.costars.length >= MAX_COSTARS;
+  const ok = !c.problems.length;
+  return {
+    id: `s:${f.id}:${o.tier}:${o.years}`,
+    way: 'sign',
+    target: f.id,
+    label: `${TIER_NAME[o.tier][0].toUpperCase()}${TIER_NAME[o.tier].slice(1)}, ${o.years} ${o.years === 1 ? 'year' : 'years'}`,
+    out: '',
+    chips: c.cost,
+    chipsLeft: Math.round(s.assets - c.cost),
+    chance: c.chance,
+    before,
+    after: full ? before : side(outcome(s, { costars: [...s.costars.map((x) => x.id), f.id], depth: s.depth, trust: clamp(s.trust + c.trust) })),
+    trust: c.trust,
+    owner: c.patience,
+    ok,
+    missing: ok ? undefined : !faStatus(s).open ? closedWhy(s) : f.bid ? 'He has already turned you down this summer.' : full ? 'Your team is full. Trade a co-star first.' : faStatus(s).bidsLeft <= 0 ? 'You have made your three offers this summer.' : signWhy(s, bids(s, f).all),
+    offer: o,
+  };
+}
+
 function signDeals(s: GameState, id: string): ReadyDeal[] {
   const f = freeAgents(s).find((x) => x.id === id);
   if (!f) return [];
-  const before = side(outcome(s));
-  const full = s.costars.length >= MAX_COSTARS;
-  const offers = offersFor(s, f);
-  const deal = ({ o, c }: { o: Offer; c: Chance }): ReadyDeal => {
-    const with_: Roster = { costars: [...s.costars.map((x) => x.id), id].slice(-MAX_COSTARS), depth: s.depth, trust: clamp(s.trust + c.trust) };
-    const ok = !c.problems.length;
-    return {
-      id: `s:${id}:${o.tier}:${o.years}`,
-      way: 'sign',
-      target: id,
-      label: `${TIER_NAME[o.tier][0].toUpperCase()}${TIER_NAME[o.tier].slice(1)}, ${o.years} ${o.years === 1 ? 'year' : 'years'}`,
-      out: '',
-      chips: c.cost,
-      chipsLeft: Math.round(s.assets - c.cost),
-      chance: c.chance,
-      before,
-      after: full ? before : side(outcome(s, with_)),
-      trust: c.trust,
-      owner: c.patience,
-      ok,
-      missing: ok ? undefined : !faStatus(s).open ? closedWhy(s) : f.bid ? 'He has already turned you down this summer.' : full ? 'Your team is full. Trade a co-star first.' : faStatus(s).bidsLeft <= 0 ? 'You have made your three offers this summer.' : signWhy(s, offers),
-      offer: o,
-    };
-  };
-  const ok = offers.filter((x) => !x.c.problems.length);
-  if (!ok.length) return [deal([...offers].sort((a, b) => a.c.cost - b.c.cost || b.c.chance - a.c.chance)[0])];
-  const byChance = [...ok].sort((a, b) => b.c.chance - a.c.chance || a.c.cost - b.c.cost);
-  const top = byChance[0];
-  // The cheapest offer that is not a waste of one of his three bids.
-  const fair = ok.filter((x) => x.c.chance >= Math.min(0.12, top.c.chance));
-  const cheap = [...fair].sort((a, b) => a.c.cost - b.c.cost || b.c.chance - a.c.chance)[0];
-  const mid = byChance.filter((x) => x.c.cost < top.c.cost && x.c.cost > cheap.c.cost && x.c.chance > cheap.c.chance + 0.03 && x.c.chance < top.c.chance - 0.03)[0];
-  const seen = new Set<string>();
-  const list = [top, mid, cheap].filter((x): x is { o: Offer; c: Chance } => !!x).map(deal).filter((d) => !seen.has(d.id) && !!seen.add(d.id));
-  return prune(list, (a, b) => a.chance >= b.chance && a.chips <= b.chips && a.owner >= b.owner);
+  const { ready, all } = bids(s, f);
+  return ready.length ? ready.map((x) => signDeal(s, f, x)) : [signDeal(s, f, [...all].sort((a, b) => a.c.cost - b.c.cost || b.c.chance - a.c.chance)[0])];
 }
 
 // ---------------------------------------------------------------------------
@@ -428,7 +495,66 @@ function benchDeals(s: GameState, id: string): ReadyDeal[] {
   const t = targets(s).find((x) => x.id === id);
   if (!t) return [];
   const h = t.can ? (t.way === 'trade' ? buyRolePlayer(s, id) : signRolePlayer(s, id)).state : s;
-  return [{ id: `b:${id}`, way: t.way, target: id, label: t.cost, out: '', chips: t.chips, chipsLeft: Math.round(s.assets - t.chips), chance: 1, before: side(outcome(s)), after: side(outcome(h)), trust: Math.round(h.trust - s.trust), owner: Math.round(h.patience - s.patience), ok: t.can, missing: t.why, bench: id }];
+  return [{ ...benchDeal(s, t), trust: Math.round(h.trust - s.trust), owner: Math.round(h.patience - s.patience) }];
+}
+
+/** A bench player at his price. His reactions are left out: they need the deal done on a copy, and the list does not show them. */
+function benchDeal(s: GameState, t: Target): ReadyDeal {
+  const before = side(outcome(s));
+  const after = t.can ? side(outcome(s, { costars: s.costars.map((c) => c.id), depth: Math.min(100, s.depth + t.value!) })) : before;
+  return { id: `b:${t.id}`, way: t.way, target: t.id, label: t.cost, out: '', chips: t.chips, chipsLeft: Math.round(s.assets - t.chips), chance: 1, before, after, trust: 0, owner: 0, ok: t.can, missing: t.why, bench: t.id };
+}
+
+// ---------------------------------------------------------------------------
+// The list, by the number the Season tab is watching
+// ---------------------------------------------------------------------------
+
+export interface Row {
+  t: Target;
+  /** The first deal on his card (none when he cannot be got now) */
+  deal: ReadyDeal | null;
+  /** Change to the chance being watched, in whole points (0 when wins are watched, or he cannot be got) */
+  chance: number;
+}
+
+/** What a deal does to the chance of getting at least this far, in whole points: the same figure on the list, the card and the confirm. */
+export const chanceGain = (d: ReadyDeal, goal: Goal): number => (goal ? points(d.after.reach[goal]) - points(d.before.reach[goal]) : 0);
+
+/** The first deal for a player he can get, without working out the others. */
+function firstDeal(s: GameState, t: Target): ReadyDeal {
+  if (t.kind === 'bench') return benchDeal(s, t);
+  if (t.way === 'trade') return tradeDeal(s, t.id, packages(s, t.id).ready[0].t);
+  const f = freeAgents(s).find((x) => x.id === t.id)!;
+  return signDeal(s, f, bids(s, f).ready[0]);
+}
+
+const ranks = kept((_s) => new Map<Goal, Row[]>());
+
+/** The list as it is shown, if it has been worked out. */
+export const rankedNow = (s: GameState, goal: Goal): Row[] | undefined => ranks(s).get(goal);
+
+/**
+ * The list as it is shown: everyone he can get, by what the first deal for them does to the
+ * number being watched and then by wins; after them the players out of reach, by wins.
+ */
+export const ranked = (s: GameState, goal: Goal): Row[] => finish(ranking(s, goal));
+
+/** The same in steps of a few milliseconds: at the end `rankedNow` has it. */
+export function* ranking(s: GameState, goal: Goal): Steps<Row[]> {
+  const known = rankedNow(s, goal);
+  if (known) return known;
+  const list = yield* listing(s);
+  const can: (Row & { wins: number })[] = [];
+  for (const t of list) {
+    if (!t.can) continue;
+    yield;
+    const deal = firstDeal(s, t);
+    can.push({ t, deal, chance: chanceGain(deal, goal), wins: deal.after.wins - deal.before.wins });
+  }
+  can.sort((a, b) => b.chance - a.chance || b.wins - a.wins || b.t.rank - a.t.rank || a.t.chips - b.t.chips || a.t.name.localeCompare(b.t.name));
+  const rows: Row[] = [...can.map(({ t, deal, chance }) => ({ t, deal, chance })), ...list.filter((t) => !t.can).map((t) => ({ t, deal: null, chance: 0 }))];
+  ranks(s).set(goal, rows);
+  return rows;
 }
 
 // ---------------------------------------------------------------------------

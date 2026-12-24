@@ -1,5 +1,5 @@
 import { HOT_SEAT } from '../game/engine';
-import { LEAVES } from '../game/status';
+import { LEAVES, bodyLeft } from '../game/status';
 import type { Delta, GameState } from '../game/types';
 import { ratingWord } from './glossary';
 import { Term } from './Term';
@@ -9,14 +9,14 @@ export const METER_LABEL: Record<Delta['key'], string> = {
   cast: 'Supporting cast',
   assets: 'Chips',
   patience: 'Owner’s patience',
-  wear: 'Body wear',
+  wear: 'Body',
 };
 
 /** The same five in the header's words, for "+4 LeBron" */
 const SHORT: Record<Delta['key'], string> = { trust: 'LeBron', cast: 'Team', assets: 'Chips', patience: 'Owner', wear: 'Body' };
 
-/** Where a number turns red: he leaves, you lose the job, the chips are nearly gone. */
-const inTrouble = (k: Delta['key'], v: number) => (k === 'wear' ? v >= 70 : k === 'trust' ? v < LEAVES : k === 'patience' ? v <= HOT_SEAT : v <= 25);
+/** Where a number, as it is shown, turns red: he leaves, you lose the job, the chips are nearly gone, his body is. */
+const inTrouble = (k: Delta['key'], v: number) => (k === 'wear' ? v <= 30 : k === 'trust' ? v < LEAVES : k === 'patience' ? v <= HOT_SEAT : v <= 25);
 
 /** The glossary entry that explains each meter */
 export const METER_TERM: Record<Delta['key'], string> = { trust: 'trust', cast: 'cast', assets: 'assets', patience: 'patience', wear: 'wear' };
@@ -26,7 +26,7 @@ export function Meters({ game }: { game: GameState }) {
   return (
     <dl className="meters">
       {keys.map((k) => {
-        const v = game[k];
+        const v = k === 'wear' ? bodyLeft(game.wear) : game[k];
         const bad = inTrouble(k, v);
         return (
           <div key={k} className={bad ? 'meter bad' : 'meter'}>
@@ -37,7 +37,7 @@ export function Meters({ game }: { game: GameState }) {
             </dt>
             <dd>
               <span className="num">{v}</span>
-              {bad && <span className="warn-mark" aria-label={k === 'wear' ? ' (high)' : ' (low)'}>!</span>}
+              {bad && <span className="warn-mark" aria-label=" (low)">!</span>}
               <span className="mw">· {ratingWord(METER_TERM[k], v)}</span>
               <span className="bar" aria-hidden="true">
                 <i style={{ width: `${v}%` }} />
