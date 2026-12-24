@@ -251,18 +251,18 @@ function guardGrade(age: number): number {
 // ---------------------------------------------------------------------------
 
 /** Below this his legs cost you games. A normal night never takes him there. */
-export const LEGS_OK = 70;
+export const LEGS_OK = 80;
 
 /** How fast he tires: faster past 33 and with a lot of wear on his body. */
 export function drainRate(s: GameState): number {
   return clamp(1 + Math.max(0, ageAt(s.idx) - 33) * 0.07 + Math.max(0, s.wear - 45) * 0.008, 1, 1.8);
 }
 
-const MINUTES_COST = { save: -5, normal: 2, all: 11 } as const;
+const MINUTES_COST = { save: -5, normal: 1, all: 17 } as const;
 
 function legsCost(s: GameState, c: Calls): number {
-  const work = Math.max(0, MINUTES_COST[c.minutes]) + (c.defence === 'star' ? 4 : 0) + (c.offence === 'lebron' ? 4 : 0);
-  return work * drainRate(s) + Math.min(0, MINUTES_COST[c.minutes]) - (c.offence === 'share' ? 2 : 0);
+  const work = Math.max(0, MINUTES_COST[c.minutes]) + (c.defence === 'star' ? 6 : 0) + (c.offence === 'lebron' ? 6 : 0);
+  return work * drainRate(s) + Math.min(0, MINUTES_COST[c.minutes]) - (c.offence === 'share' ? 1 : 0);
 }
 
 /** His legs after tonight on these calls, with the night's recovery before the next game. */
@@ -277,14 +277,14 @@ function restAfter(legs: number, games: number): number {
 }
 
 export function legsWord(legs: number): 'fresh' | 'good' | 'tired' | 'very tired' | 'worn out' {
-  return legs >= 88 ? 'fresh' : legs >= LEGS_OK ? 'good' : legs >= 52 ? 'tired' : legs >= 34 ? 'very tired' : 'worn out';
+  return legs >= 90 ? 'fresh' : legs >= LEGS_OK ? 'good' : legs >= 60 ? 'tired' : legs >= 40 ? 'very tired' : 'worn out';
 }
 
 /** What tired legs take off tonight's logit. */
-const tiredness = (legs: number) => Math.max(0, LEGS_OK - legs) * 0.0125;
+const tiredness = (legs: number) => Math.max(0, LEGS_OK - legs) * 0.005;
 
 /** All-out nights it takes to add a point of wear at the end of the season, and the most they can add. */
-export const HEAVY_NIGHTS = 5;
+export const HEAVY_NIGHTS = 8;
 export const MAX_EXTRA_WEAR = 3;
 
 /** Wear the playoffs add at the end of the season, from the all-out nights so far. */
@@ -297,7 +297,7 @@ export function extraWear(post: Pick<PostRun, 'heavy'>): number {
 // ---------------------------------------------------------------------------
 
 /** What is left of a call the opponent has seen: 1 the first time, less with every repeat. */
-const surprise = (seen = 0) => Math.max(-0.2, 1 - 0.5 * seen);
+const surprise = (seen = 0) => Math.max(-0.6, 1 - 1.1 * seen);
 
 /** Good calls add up with diminishing returns, so the best night is worth about 8 points of win chance. */
 const together = (e: number) => (e <= 0.18 ? e : Math.min(0.34, 0.18 + (e - 0.18) * 0.6));
@@ -311,13 +311,13 @@ function rawDefence(s: GameState, c: DefenceCall): number {
     if (!st) return -0.02;
     // He is at his best against wings and guards; a true centre is a bad match for him.
     const match = st.rim >= 9 && st.pos === 'C' ? 0.35 : st.pos === 'C' || st.rim >= 9 ? 0.6 : st.pos === 'PG' ? 0.85 : 1;
-    return (0.23 * (st.value / 24) * match * guardGrade(ageAt(s.idx)) - 0.045) * Math.min(1, post.legs / LEGS_OK);
+    return (0.36 * (st.value / 24) * match * guardGrade(ageAt(s.idx)) - 0.14) * Math.min(1, post.legs / LEGS_OK);
   }
   if (c === 'paint') {
     // Stars who live at the rim against how well the whole team shoots.
     const inside = stars.length ? stars.reduce((a, x) => a + (Math.max(x.rim, x.creation) - x.shooting * 0.75) * x.value, 0) / stars.reduce((a, x) => a + x.value, 0) : 1.5;
     const weight = clamp(stars.reduce((a, x) => a + x.value, 0) / 30, 0.3, 1);
-    return clamp(inside * weight * 0.035 - (teamShooting(stars, post.series.opp, s.idx) - 5.2) * 0.055, -0.22, 0.14);
+    return clamp(inside * weight * 0.04 - (teamShooting(stars, post.series.opp, s.idx) - 4.6) * 0.065, -0.24, 0.15);
   }
   return 0;
 }
@@ -325,12 +325,12 @@ function rawDefence(s: GameState, c: DefenceCall): number {
 function rawOffence(s: GameState, c: OffenceCall): number {
   if (c === 'lebron') {
     const crowd = mates(s).filter((m) => describeStar(m.id).profile.ballNeed >= 8 && m.value >= 8).length;
-    return (0.02 + 0.12 * prime(s) - 0.03 * crowd) * Math.min(1, s.post!.legs / LEGS_OK);
+    return (0.21 * prime(s) - 0.09 - 0.05 * crowd) * Math.min(1, s.post!.legs / LEGS_OK);
   }
   if (c === 'share') {
     const m = mates(s)[0];
     if (!m) return 0;
-    return clamp(((m.value * (m.creation + m.shooting)) / 20 - 10) * 0.013, -0.11, 0.07);
+    return clamp(((m.value * (m.creation + m.shooting)) / 20 - 15.5) * 0.013, -0.12, 0.1);
   }
   return 0;
 }
@@ -338,7 +338,7 @@ function rawOffence(s: GameState, c: OffenceCall): number {
 /** Firing from three: a wilder game. It drags the odds toward even, and good shooters keep more of it. */
 function threesEffect(s: GameState, x: number): number {
   const shoot = teamShooting([...mates(s), { value: 20, shooting: lebronProfile(s.idx).shooting }], s.teamId, s.idx);
-  return -Math.sign(x) * Math.min(Math.abs(x) * 0.3, 0.17) + clamp((shoot - 6.4) * 0.035, -0.09, 0.05);
+  return -Math.sign(x) * Math.min(Math.abs(x) * 0.27, 0.16) + clamp((shoot - 7) * 0.035, -0.1, 0.05);
 }
 
 /** Tonight's logit on these calls. */
@@ -349,7 +349,7 @@ function gameLogit(s: GameState, c: Calls): number {
   const base = sr.logit + (homeGame(sr) ? edge0 : -edge0) - tiredness(post.legs);
   const worth = (raw: number, id: DefenceCall | OffenceCall) => (raw > 0 ? raw * surprise(sr.seen[id]) : raw);
   const matters = 0.45 + 0.55 * prime(s);
-  let edge = c.minutes === 'all' ? 0.16 * matters * Math.min(1, post.legs / LEGS_OK) : c.minutes === 'save' ? -0.19 * matters : 0;
+  let edge = c.minutes === 'all' ? 0.18 * matters * Math.min(1, post.legs / LEGS_OK) : c.minutes === 'save' ? -0.19 * matters : 0;
   edge += worth(rawDefence(s, c.defence), c.defence);
   edge += c.offence === 'threes' ? worth(threesEffect(s, base + edge), 'threes') : worth(rawOffence(s, c.offence), c.offence);
   return base + together(edge);
@@ -368,6 +368,8 @@ function legal(s: GameState, c: Calls): Calls {
 export interface CallOption {
   id: Calls[keyof Calls];
   label: string;
+  /** The same in a word or two, for a narrow button */
+  short: string;
   /** One plain line: what it does */
   why: string;
   /** Win chance tonight with this option and your other two calls, 0 to 1 */
@@ -395,16 +397,16 @@ export function callOptions(s: GameState, calls: Calls = s.post!.calls): CallGro
   const stars = oppStars(s);
   const star = stars[0];
   const mate = mates(s)[0];
-  const group = <K extends keyof Calls>(key: K, label: string, neutral: Calls[K], list: [Calls[K], string, string][]): CallGroup => {
+  const group = <K extends keyof Calls>(key: K, label: string, neutral: Calls[K], list: [Calls[K], string, string, string][]): CallGroup => {
     const base = pct(winChance(s, { ...now, [key]: neutral }));
     return {
       key,
       label,
-      options: list.map(([id, text, why]) => {
+      options: list.map(([id, text, short, why]) => {
         const c = { ...now, [key]: id };
         const chance = winChance(s, c);
         const seen = id === neutral ? 0 : sr.seen[id as DefenceCall] ?? 0;
-        return { id, label: text, why, chance, delta: pct(chance) - base, legs: legsAfter(s, c), adjusted: seen >= 1 ? 'yes' : seen >= 0.5 ? 'starting' : 'no' };
+        return { id, label: text, short, why, chance, delta: pct(chance) - base, legs: legsAfter(s, c), adjusted: seen >= 1 ? 'yes' : seen >= 0.5 ? 'starting' : 'no' };
       }),
     };
   };
@@ -415,26 +417,29 @@ export function callOptions(s: GameState, calls: Calls = s.post!.calls): CallGro
   const shareWorth = rawOffence(s, 'share');
   const under = winChance(s, { ...now, offence: 'normal' }) < 0.5;
   const threes = threesEffect(s, 0);
+  const nights = s.post!.heavy;
+  const allOut = `About 45 minutes. ${extraWear(s.post!) >= MAX_EXTRA_WEAR ? `Already at the most wear it can add this summer (${MAX_EXTRA_WEAR}).` : `Every ${HEAVY_NIGHTS} nights like this add 1 wear this summer${nights ? ` (${nights} so far)` : ''}.`}`;
   return [
     group('minutes', "LeBron's minutes", 'normal', [
-      ['save', 'Save his legs', 'About 34 minutes. His legs come back for the next games.'],
-      ['normal', 'Normal', 'About 39 minutes. He can do this every night.'],
-      ['all', 'All he has', 'About 45 minutes. Tired legs next game, and a little wear this summer.'],
+      ['save', 'Save his legs', 'Save him', 'About 34 minutes. His legs come back for the next games.'],
+      ['normal', 'Normal', 'Normal', 'About 39 minutes. He can do this every night.'],
+      ['all', 'All he has', 'All he has', allOut],
     ]),
     group('defence', 'Defence', 'team', [
-      ['team', 'Team defence', 'Everyone guards their own man. Nothing to adjust to.'],
+      ['team', 'Team defence', 'Team', 'Everyone guards their own man. Nothing to adjust to.'],
       [
         'star',
         star ? `LeBron on ${star.short}` : 'LeBron on their best',
+        star && star.short.length <= 11 ? `On ${star.short}` : 'On their star',
         !star ? 'They have no star worth the effort.' : onStar < 0.02 ? `${star.short} is a poor match for him${ageAt(s.idx) > 36 ? ' at this age' : ''}. Costs his legs.` : `He takes ${star.short} himself. Costs his legs.`,
       ],
-      ['paint', 'Pack the paint', paint > 0.02 && big ? `${big.short} scores inside. Close the lane.` : paint > 0.02 ? 'They cannot shoot. Close the lane.' : shooter && shooter.shooting >= 8 ? `Risky: it leaves ${shooter.short} open outside.` : 'Risky: it leaves their shooters open.'],
+      ['paint', 'Pack the paint', 'Pack paint', paint > 0.02 && big ? `${big.short} scores inside. Close the lane.` : paint > 0.02 ? 'They cannot shoot. Close the lane.' : shooter && shooter.shooting >= 8 ? `Risky: it leaves ${shooter.short} open outside.` : 'Risky: it leaves their shooters open.'],
     ]),
     group('offence', 'Offence', 'normal', [
-      ['normal', 'Normal', 'The ball moves. Nothing to adjust to.'],
-      ['lebron', 'All LeBron', 'Every play runs through him. Costs his legs.'],
-      ...(mate ? ([['share', `Share with ${mate.short}`, shareWorth > 0 ? `${mate.short} can carry a night. Saves his legs a little.` : `${mate.short} is not that player now, but it saves his legs a little.`]] as [OffenceCall, string, string][]) : []),
-      ['threes', 'Fire from three', `A wilder game: good for the underdog. ${threes >= 0 ? 'You have the shooters.' : 'You are short of shooters.'}${under ? '' : ' Tonight that is them.'}`],
+      ['normal', 'Normal', 'Normal', 'The ball moves. Nothing to adjust to.'],
+      ['lebron', 'All LeBron', 'All LeBron', 'Every play runs through him. Costs his legs.'],
+      ...(mate ? ([['share', `Share with ${mate.short}`, 'Share', shareWorth > 0 ? `${mate.short} can carry a night. Saves his legs a little.` : `${mate.short} is not that player now, but it saves his legs a little.`]] as [OffenceCall, string, string, string][]) : []),
+      ['threes', 'Fire from three', 'Threes', `A wilder game: good for the underdog. ${threes >= 0 ? 'You have the shooters.' : 'You are short of shooters.'}${under ? '' : ' Tonight that is them.'}`],
     ]),
   ];
 }
@@ -623,7 +628,7 @@ function finishGame(s: GameState, calls: Calls, p: number, won: boolean, night: 
   for (const id of ['star', 'paint', 'lebron', 'share', 'threes'] as const) {
     const used = calls.defence === id || calls.offence === id;
     const now = sr.seen[id] ?? 0;
-    const next = used ? now + (won ? 1 : 0.5) : Math.max(0, now - 0.5);
+    const next = used ? now + (won ? 1.1 : 0.6) : Math.max(0, now - 0.15);
     if (next) sr.seen[id] = next;
     else delete sr.seen[id];
   }
@@ -800,6 +805,28 @@ export function postResult(s: GameState, post: PostRun): PostResult {
 // ---------------------------------------------------------------------------
 // Reading the bracket
 // ---------------------------------------------------------------------------
+
+/** Who comes next once his series is won: the winner of the series beside his in the bracket. */
+export function nextOpponent(s: GameState): string | null {
+  const post = s.post!;
+  const sr = post.series;
+  if (sr.round === 3 || wins(sr) < 4) return null;
+  const ties = post.rounds[sr.round];
+  const beside = ties[ties.findIndex((t) => t.a === s.teamId || t.b === s.teamId) ^ 1];
+  return beside ? winnerOf(beside) : null;
+}
+
+/** Where his series stands, in words. */
+export function seriesWords(sr: PostSeries): string {
+  const [w, l] = [wins(sr), losses(sr)];
+  if (w === 4) return `You win the series ${w}-${l}.`;
+  if (l === 4) return `You lose the series ${w}-${l}.`;
+  if (w === 3 && l === 3) return sr.round === 3 ? 'Level at 3-3. One game for the title.' : 'Level at 3-3. One game decides it.';
+  if (l === 3) return `You trail ${w}-${l}. Lose and the season is over.`;
+  if (w === 3) return sr.round === 3 ? `You lead ${w}-${l}. One more win and you are champions.` : `You lead ${w}-${l}. One more win ends it.`;
+  if (w + l === 0) return 'First to four wins.';
+  return w === l ? `Level at ${w}-${l}.` : w > l ? `You lead ${w}-${l}.` : `You trail ${w}-${l}.`;
+}
 
 export interface TieView {
   a: string;

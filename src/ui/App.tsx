@@ -16,6 +16,7 @@ import { Ledger, Timeline } from './Ledger';
 import { Meters, MetersCompact } from './Meters';
 import { popToRoot, unwindNav, useNavView } from './nav';
 import { reducedMotion } from './phone';
+import { Playoffs } from './Playoffs';
 import { Recap } from './Recap';
 import { Roster } from './Roster';
 import { Title } from './Title';
@@ -146,7 +147,7 @@ export function App() {
   const toAnswer = live ? game.inbox.filter((i) => !i.resolved).length : 0;
   const dots = officeDots(game);
   // [id, label, short label for narrow screens, icon]
-  const desk = game.phase === 'recap' ? ['Front page', 'Paper', 'paper'] : game.phase === 'finale' ? ['Retrospective', 'Career', 'star'] : ['Inbox', 'Inbox', 'inbox'];
+  const desk = game.phase === 'playoffs' ? ['Playoffs', 'Playoffs', 'star'] : game.phase === 'recap' ? ['Front page', 'Paper', 'paper'] : game.phase === 'finale' ? ['Retrospective', 'Career', 'star'] : ['Inbox', 'Inbox', 'inbox'];
   const tabs: [Tab, string, string, Parameters<typeof Icon>[0]['name']][] = [
     ['desk', desk[0], desk[1], desk[2]],
     ['roster', 'Front office', 'Office', 'office'],
@@ -256,7 +257,9 @@ export function App() {
         {tab === 'timeline' && <Timeline game={game} />}
         {tab === 'awards' && <Awards game={game} />}
         {tab === 'desk' &&
-          (game.phase === 'recap' ? (
+          (game.phase === 'playoffs' ? (
+            <Playoffs game={game} onChange={setGame} onDone={step} />
+          ) : game.phase === 'recap' ? (
             <Recap game={game} onNext={step} />
           ) : game.phase === 'finale' ? (
             <Finale game={game} onRestart={askRestart} />

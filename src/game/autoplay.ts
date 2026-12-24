@@ -597,13 +597,14 @@ export const sensibleCoach: PlayoffPolicy = stepWith(
     const must = l === 3;
     const last = must && w === 3 && sr.round === 3;
     // What a point of his legs is worth, in points of win chance: nothing when there is no tomorrow, more when he is tired.
+    // An all-out night costs a little on top: it adds up to wear in the summer.
     const price = last ? 0 : must ? 0.04 : w === 3 ? 0.3 : post.legs < LEGS_OK ? 0.34 : 0.2;
     let best: Calls = { minutes: 'normal', defence: 'team', offence: 'normal' };
     let score = -Infinity;
     const groups = callOptions(s);
     for (const m of groups[0].options) for (const d of groups[1].options) for (const o of groups[2].options) {
       const c = { minutes: m.id, defence: d.id, offence: o.id } as Calls;
-      const v = winChance(s, c) * 100 + legsAt(s, c) * price;
+      const v = winChance(s, c) * 100 + legsAt(s, c) * price - (m.id === 'all' ? 1.5 : 0);
       if (v > score) {
         score = v;
         best = c;
