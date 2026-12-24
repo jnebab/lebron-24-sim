@@ -1,15 +1,14 @@
 import { seasonAwards } from './awards';
 import { GHOST, LOTTERY, OVR_CURVE, SEASONS, TEAMS, actAt, ageAt, seasonLength, teamLabel } from './data';
 import { EVENTS, MIDSEASON_HINGE, OFFSEASON_HINGE, actPoolIds, midPoolIds } from './events';
-import { arrivalsFor, conferenceRivals, names, onRoster, placeStar, rosterFits, rosterTurnover, syncCast, type Rival } from './league';
-import { describeStar, seasonInjury } from './players';
+import { arrivalsFor, conferenceRivals, names, onRoster, placeStar, rosterTurnover, syncCast, type Rival } from './league';
 import { closeDraft, developProspects, openDraft } from './draft';
 import { closeFreeAgency, openFa } from './freeagency';
 import { STARS } from './stars';
 import { hotSeat, incumbentCoach, openStaff, seasonRapport } from './coach';
 import { AUTO_ROTATION, developmentStep, effectiveWorkload, floorCast, floorEffects, minutesPlan, planTerms } from './rotation';
 import { finalWhistle, tipOff } from './season';
-import { STAR_BY_ID, starValue } from './stars';
+import { STAR_BY_ID } from './stars';
 import { closeOffice, emptyTalks, syncOffice } from './trades';
 import { newOwner, ownerVerdict } from './owner';
 import { benchSeasonEnd, freshBench, reconcileBench, repairBench } from './bench';
@@ -397,25 +396,6 @@ export function playoffs(s: GameState, power: number | null, rng: Rng, rivalsBy?
     log.push('Missed the playoffs.');
   }
   return { level, champion: champ.teamId, log, beat };
-}
-
-/**
- * Co-stars who miss time this season (deterministic from the seed): the share of
- * each one's contribution lost, and a line for the recap.
- */
-export function costarInjuries(s: GameState, seed: number): { loss: number; lines: string[] } {
-  const ids = s.costars.map((c) => c.id);
-  const fits = rosterFits(ids, s.idx);
-  const len = seasonLength(s.idx);
-  let loss = 0;
-  const lines: string[] = [];
-  for (const id of ids) {
-    const frac = seasonInjury(describeStar(id), s.idx, seed);
-    if (!frac) continue;
-    loss += starValue(STAR_BY_ID[id], s.idx) * fits[id].mult * frac;
-    lines.push(`${STAR_BY_ID[id].name} missed about ${Math.round(frac * len)} games through injury.`);
-  }
-  return { loss, lines };
 }
 
 /**

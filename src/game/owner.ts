@@ -13,7 +13,7 @@
  * die, and the on-track estimate uses the projection's private generator, so
  * looking never moves the save's rng. Owners are fictional roles, not real people.
  */
-import { FIRST_YEAR, SEASONS, actAt, teamName } from './data';
+import { SEASONS, actAt } from './data';
 import { cachedProjection, capSheet } from './freeagency';
 import { hash } from './players';
 import type { Choice, EventDef, GameState, Mandate, MandateResult, OwnerState, PlayoffLevel, Target } from './types';
@@ -637,8 +637,3 @@ export const mandateEvent: EventDef = {
     return out;
   },
 };
-
-/** The summer header line for the mandate screen. */
-export function mandateTitle(s: GameState): string {
-  return `${teamName(s.teamId)}, summer of ${FIRST_YEAR + s.idx}`;
-}

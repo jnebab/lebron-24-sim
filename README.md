@@ -24,6 +24,10 @@ This is an unofficial fan project. It is not affiliated with the NBA, its teams 
 - **The ledger** compares your version of the career with the real one after every season.
 - **Awards** follow from the season you built: All-Star selections and the game itself (East against West, then captains' teams from 2017–18), All-NBA and All-Defensive teams, Rookie of the Year, scoring titles, MVP and Finals MVP. MVP and All-NBA need enough games (65 from 2023–24). The **Awards** tab is the trophy case, set against the real career's honours.
 
+## Saves and past careers
+
+The career is saved in the browser after every step, with a backup from the start of each of the last two summers. A save that cannot be read (damaged, from another version, or naming something the game does not know) is never deleted: it is set aside and the title screen says what happened. **Back up** (in the header, and on the title screen) copies the career as a code or a file and restores one, with a preview first; do that now and then, because Safari can clear a website's data after about a week without a visit. A finished career, or one given up after three seasons or more, is kept under **Past careers** and compared with the real one (40 at most). Raising `SAVE_VERSION` needs a step in `MIGRATIONS` (`src/game/save.ts`); a test fails without it.
+
 ## Run it
 
 ```sh
@@ -42,6 +46,7 @@ Live: https://jnebab.github.io/lebron-24-sim/
 
 ## Layout
 
+- `src/game/save.ts`, `vault.ts`, `backup.ts`, `shelf.ts`: reading and checking a save, what is stored on the device, backup codes, and past careers (`src/ui/useSave.ts` connects them to the app)
 - `src/game/data.ts`: teams, acts, landing spots, rating curves, and the real career's season lines
 - `src/game/stars.ts`: the real stars, their prime years, values and real teams season by season
 - `src/game/league.ts`: the derived cast (value times fit), co-star arrivals, contracts and departures, and rival strength

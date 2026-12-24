@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { first, firstDesk, firstOffice, frontOfficeDesk, play, randomDesk, savvy, scatter, scatterOffice, sensible, sensibleDesk, sensibleOffice, sensibleRotation, withOffice, type DeskPolicy, type Policy } from './autoplay';
 import { BUYOUT_COST, HIRE_COST, SYSTEMS, SYSTEM_ORDER, candidates, changeCost, coachEffects, hireCoach, incumbentCoach, neutralCoach, staffStatus, systemMod } from './coach';
 import { FA_2010, PPG_CURVE, ageAt, seasonLength } from './data';
-import { SAVE_VERSION, advance, availabilityPlan, choose, costarInjuries, newGame, overall, teamRating } from './engine';
+import { SAVE_VERSION, advance, availabilityPlan, choose, newGame, overall, teamRating } from './engine';
 import { EVENTS, midPoolIds, moveTeam } from './events';
 import { ownFreeAgents, openFa } from './freeagency';
 import { deriveCast, rivalField, syncCast } from './league';
@@ -23,7 +23,7 @@ import {
   setRotation,
 } from './rotation';
 import { currentRoster, expectedCast, projectSeason, throwaway } from './scouting';
-import { marksFor, missedBy, seasonLine, winsBy } from './season';
+import { floorInjuries, marksFor, missedBy, seasonLine, winsBy } from './season';
 import { STARS, STAR_BY_ID, starValue } from './stars';
 import type { GameState, Rotation, Workload } from './types';
 
@@ -80,7 +80,7 @@ describe('neutral modifiers', () => {
 
   it('play a season with the old simulator formula, given the same dice', () => {
     const legacy = (s: GameState, dice: number[], seed: number) => {
-      const inj = costarInjuries(s, seed);
+      const inj = floorInjuries(s, seed);
       const seasonCast = Math.max(0, s.cast - inj.loss);
       const len = seasonLength(s.idx);
       const ovr = overall(s);

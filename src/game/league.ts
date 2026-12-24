@@ -43,10 +43,6 @@ export function whereIs(s: GameState, star: Star, idx = s.idx, lebronTeam = s.te
   return realTeam(star, idx, lebronTeam);
 }
 
-export function costarValue(s: GameState, id: string, idx = s.idx): number {
-  return starValue(STAR_BY_ID[id], idx);
-}
-
 /** Fit of each named co-star beside LeBron and the others (by star id). */
 export function rosterFits(ids: string[], idx: number, mod?: FitMod): Record<string, Fit> {
   const group = ids.map(describeStar);
