@@ -14,14 +14,17 @@ import { rosterFitsFor } from './scouting';
 import { availableAt, bestAvailable, draftPlayer, draftStatus, pickValue, prospectView, reportCost, scout, sellPick, tradeUp, tradeUpEval, valueScore } from './draft';
 import { OFFER_TIERS, SIGN_COST, capSheet, decideOwn, faStatus, freeAgents, ownFreeAgents, rolePlayers, signRolePlayer, signingChance, submitBid, type FreeAgent, type Offer, type Pitch } from './freeagency';
 import { hash } from './players';
-import type { Choice, Coach, GameState, Rotation } from './types';
+import type { Calls, Choice, Coach, GameState, Rotation } from './types';
 import { candidates, changeCost, coachEffects, hireCoach, staffStatus } from './coach';
 import { floorCast, moodOf, profileScores } from './rotation';
 import { describeStar } from './players';
 import { mandatePick, workOffers } from './autoOffice';
+import { LEGS_OK, NEUTRAL, bestShot, callOptions, lastShot, legsAfter, losses, nextGame, playGame, runOver, winChance, wins } from './playoffs';
 
 export type Policy = (s: GameState, itemId: string, choices: Choice[]) => number;
 export type DeskPolicy = (s: GameState) => GameState;
+/** One step of the playoffs by hand (a game, a last shot, moving on). Without one the playoffs are skipped to the end. */
+export type PlayoffPolicy = (s: GameState) => GameState;
 
 /** What happened along the way, for the balance report. */
 export interface Trace {
@@ -39,9 +42,9 @@ export function play(
   seed: number,
   mode: 'history' | 'lottery',
   policy: Policy,
-  opts: { desk?: DeskPolicy; trace?: Trace; onSeason?: (s: GameState) => void; onStep?: (s: GameState) => void } = {},
+  opts: { desk?: DeskPolicy; playoffs?: PlayoffPolicy; trace?: Trace; onSeason?: (s: GameState) => void; onStep?: (s: GameState) => void } = {},
 ): GameState {
-  const { desk, trace, onSeason, onStep } = opts;
+  const { desk, playoffs, trace, onSeason, onStep } = opts;
   let s = newGame(mode, seed);
   let guard = 0;
   let deskDone = '';
@@ -76,9 +79,16 @@ export function play(
       onStep?.(s);
       continue;
     }
-    const wasMid = s.phase === 'midseason';
+    if (s.phase === 'playoffs' && playoffs && !runOver(s.post!)) {
+      const next = playoffs(s);
+      if (next === s) throw new Error(`the playoffs stopped at ${s.post!.stage}`);
+      s = next;
+      onStep?.(s);
+      continue;
+    }
+    const playing = s.phase === 'midseason' || s.phase === 'playoffs';
     s = advance(s);
-    if (wasMid) onSeason?.(s);
+    if (playing && s.phase === 'recap') onSeason?.(s);
     onStep?.(s);
   }
   return s;
@@ -562,3 +572,59 @@ export function randomStaff(s: GameState): GameState {
   }
   return s;
 }
+
+// ---------------------------------------------------------------------------
+// Coaching the playoffs
+// ---------------------------------------------------------------------------
+
+const stepWith = (calls: (s: GameState) => Calls, shot: (s: GameState) => string): PlayoffPolicy => (s) => {
+  const stage = s.post!.stage;
+  if (stage === 'shot') return lastShot(s, shot(s));
+  if (stage === 'result' || stage === 'between') return nextGame(s);
+  return playGame(s, calls(s));
+};
+
+/**
+ * A sensible coach: reads the odds on screen, spends his legs when the season is on the
+ * line (or when he is fresh and the game matters), and rests him when the series allows it.
+ */
+export const sensibleCoach: PlayoffPolicy = stepWith(
+  (s) => {
+    const post = s.post!;
+    const sr = post.series;
+    const w = wins(sr);
+    const l = losses(sr);
+    const must = l === 3;
+    const last = must && w === 3 && sr.round === 3;
+    // What a point of his legs is worth, in points of win chance: nothing when there is no tomorrow, more when he is tired.
+    const price = last ? 0 : must ? 0.04 : w === 3 ? 0.3 : post.legs < LEGS_OK ? 0.34 : 0.2;
+    let best: Calls = { minutes: 'normal', defence: 'team', offence: 'normal' };
+    let score = -Infinity;
+    const groups = callOptions(s);
+    for (const m of groups[0].options) for (const d of groups[1].options) for (const o of groups[2].options) {
+      const c = { minutes: m.id, defence: d.id, offence: o.id } as Calls;
+      const v = winChance(s, c) * 100 + legsAt(s, c) * price;
+      if (v > score) {
+        score = v;
+        best = c;
+      }
+    }
+    return best;
+  },
+  (s) => bestShot(s.post!.shot!),
+);
+
+/** Legs after tonight, as the screen shows them (more than a fresh pair is worth nothing extra). */
+const legsAt = (s: GameState, c: Calls) => Math.min(92, legsAfter(s, c));
+
+/** Neutral calls every night, and the best option at the end: plays out like the simulator. */
+export const neutralCoaching: PlayoffPolicy = stepWith(
+  () => ({ ...NEUTRAL }),
+  (s) => bestShot(s.post!.shot!),
+);
+
+/** A bad coach: everything he has, every night, the same calls every time, and the ball in his hands at the end. */
+export const badCoach: PlayoffPolicy = stepWith(
+  () => ({ minutes: 'all', defence: 'star', offence: 'lebron' }),
+  (s) => (s.post!.shot!.kind === 'down' ? 'pull' : 'foul'),
+);
