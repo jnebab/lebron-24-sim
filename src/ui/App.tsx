@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SEASONS, actAt, seasonLabel, teamName } from '../game/data';
-import { SAVE_VERSION, advance, choose, newGame, repairSave } from '../game/engine';
+import { advance, choose, newGame } from '../game/engine';
 import { hotSeat, staffStatus } from '../game/coach';
 import { draftStatus } from '../game/draft';
 import { faStatus, ownFreeAgents } from '../game/freeagency';
 import { currentMandate, defaultMandate } from '../game/owner';
 import { deskOffers, offerState, windowStatus } from '../game/trades';
 import type { GameState } from '../game/types';
+import { shelvable } from '../game/shelf';
 import { Awards } from './Awards';
 import { Finale } from './Finale';
 import { Inbox } from './Inbox';
@@ -25,8 +26,9 @@ import { Coach } from './Coach';
 import { MandateLine, Owner } from './Owner';
 import { Glossary } from './Glossary';
 import { openGlossary, setGlossaryOpener } from './Term';
+import { BackupLink } from './SaveCare';
+import { useSave } from './useSave';
 
-const SAVE_KEY = 'twentyfour-seasons.save';
 type Tab = 'desk' | 'roster' | 'ledger' | 'timeline' | 'awards';
 export type OfficeView = 'roster' | 'desk' | 'draft' | 'fa' | 'owner' | 'coach';
 const OFFICE_VIEWS: [OfficeView, string, string][] = [
@@ -37,16 +39,6 @@ const OFFICE_VIEWS: [OfficeView, string, string][] = [
   ['owner', 'Owner', 'Owner'],
   ['coach', 'Head coach', 'Coach'],
 ];
-
-function load(): GameState | null {
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    const s = raw ? (JSON.parse(raw) as GameState) : null;
-    return s && s.version === SAVE_VERSION ? repairSave(s) : null;
-  } catch {
-    return null;
-  }
-}
 
 /** Something to act on in each office view (a dot on its chip; the reason goes to screen readers). */
 function officeDots(game: GameState): Partial<Record<OfficeView, string>> {
@@ -66,7 +58,7 @@ function officeDots(game: GameState): Partial<Record<OfficeView, string>> {
 }
 
 export function App() {
-  const [game, setGame] = useState<GameState | null>(load);
+  const { game, setGame, restart: endCareer, problem, problemRaw } = useSave();
   const [tab, setTab] = useState<Tab>('desk');
   const [rosterView, setRosterView] = useState<OfficeView>('roster');
   const [deskFocus, setDeskFocus] = useState<string | null>(null);
@@ -88,15 +80,6 @@ export function App() {
     return () => setGlossaryOpener(null);
   });
 
-  useEffect(() => {
-    try {
-      if (game) localStorage.setItem(SAVE_KEY, JSON.stringify(game));
-      else localStorage.removeItem(SAVE_KEY);
-    } catch {
-      // Storage can be unavailable (private mode); the game still works for the session.
-    }
-  }, [game]);
-
   // A reload that landed on a pushed card: start from the screen's root.
   useEffect(() => unwindNav(), []);
 
@@ -116,7 +99,7 @@ export function App() {
     else if (b.offsetLeft + b.offsetWidth > nav.scrollLeft + nav.clientWidth - 8) nav.scrollLeft = b.offsetLeft + b.offsetWidth - nav.clientWidth + 16;
   }, [screen]);
 
-  if (!game) return <Title onStart={(mode) => setGame(newGame(mode, Date.now() % 2147483647))} />;
+  if (!game) return <Title onStart={(mode) => setGame(newGame(mode, Date.now() % 2147483647))} problem={problem} problemRaw={problemRaw} />;
 
   /** Switch screens. `top`: a genuinely new screen (opened from a card in the inbox), not a return to one. */
   const show = (t: Tab, v: OfficeView = rosterView, top = false) => {
@@ -153,7 +136,7 @@ export function App() {
     if (glossOpen) gl.reset('', true);
     else unwindNav();
     memo.current.clear();
-    setGame(null);
+    endCareer();
     setTab('desk');
   };
   const askRestart = () => (game.phase === 'finale' ? restart() : setAsking(true));
@@ -191,9 +174,12 @@ export function App() {
         <div className="top-more" id="top-more">
           <div className="top-row">
             <span className="wordmark">24 Seasons</span>
-            <button className="link restart" onClick={askRestart}>
-              New career
-            </button>
+            <span className="top-links">
+              <BackupLink />
+              <button className="link restart" onClick={askRestart}>
+                New career
+              </button>
+            </span>
           </div>
           <div className="where">
             <strong>{teamName(game.teamId)}</strong>
@@ -295,7 +281,8 @@ export function App() {
       <TopButton />
       <Sheet open={asking} title="Abandon this career?" onClose={() => setAsking(false)}>
         <p className="note">
-          {teamName(game.teamId)}, year {game.idx + 1} of {SEASONS}. Starting over replaces this save; it cannot be undone.
+          {teamName(game.teamId)}, year {game.idx + 1} of {SEASONS}. Starting over ends this career; you cannot pick it up again.{' '}
+          {shelvable(game) ? 'It will be kept under past careers, on the title screen.' : 'It is too short to be kept under past careers.'}
         </p>
         <div className="sheet-actions">
           <button className="primary wide" data-autofocus onClick={() => setAsking(false)}>

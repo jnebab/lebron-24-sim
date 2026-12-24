@@ -1,0 +1,42 @@
+/* Saves, past careers and the recovery screen. Uses the theme tokens; needs nothing from the app's layout classes. */
+.savecare { display: grid; gap: 10px; min-width: 0; }
+.savecare h3, .savecare h4 { margin: 0; font-family: var(--serif); }
+.savecare .note, .past .note { font-size: 14px; color: var(--muted); }
+.sv-restore, .sv-aside { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.sv-field { display: grid; gap: 4px; font-size: 14px; color: var(--muted); min-width: 0; }
+.sv-field textarea { width: 100%; min-width: 0; font: 16px/1.4 ui-monospace, Menlo, monospace; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; resize: vertical; overflow-wrap: anywhere; }
+.sv-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.sv-row > textarea, .sv-row > .sv-field { grid-column: 1 / -1; }
+.sv-file { position: relative; display: grid; place-content: center; text-align: center; cursor: pointer; }
+.sv-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0; }
+.sv-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sv-preview { display: grid; gap: 8px; border: 1px solid var(--gold); border-radius: 8px; padding: 10px 12px; }
+.sv-notice { display: grid; gap: 10px; text-align: left; border-color: var(--bad); }
+.sv-notice h2 { margin: 0; font: 700 20px var(--serif); }
+.sv-warning { position: fixed; z-index: 65; left: 12px; right: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; background: var(--surface); color: var(--ink); border: 2px solid var(--bad); border-radius: 12px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.25); font-size: 14px; }
+.sv-warning p { grid-column: 1 / -1; }
+
+.past { display: grid; gap: 10px; text-align: left; }
+.past h3 { margin: 0; }
+.pc-records { font-weight: 600; }
+.pc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pc-row, .pc-real { display: grid; gap: 2px; width: 100%; min-width: 0; min-height: 44px; text-align: left; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.pc-row.current { border: 2px solid var(--gold); }
+.pc-real { background: none; border-style: dashed; }
+.pc-title { font: 700 19px/1.2 var(--serif); }
+.pc-real .pc-title { font-size: 16px; color: var(--muted); }
+.pc-tag { font-size: 12px; font-weight: 700; color: var(--gold); text-transform: uppercase; letter-spacing: 0.06em; }
+.pc-nums { font-size: 14px; font-variant-numeric: tabular-nums; }
+.pc-best { color: var(--gold); white-space: nowrap; }
+.pc-nums span { white-space: nowrap; }
+.pc-path { font-size: 13px; color: var(--muted); }
+
+.top-links { display: inline-flex; gap: 16px; align-items: center; }
+.title-save { display: flex; justify-content: center; margin-top: 16px; }
+
+.recovery { max-width: 420px; margin: 0 auto; padding: max(32px, env(safe-area-inset-top)) 16px 32px; display: flex; flex-direction: column; gap: 12px; }
+.recovery h1 { font: 700 28px var(--serif); margin: 0; }
+.recovery button { display: block; width: 100%; min-height: 48px; }
+.recovery button small { display: block; font-weight: 400; font-size: 13px; }
+.recovery textarea { width: 100%; font-size: 16px; }
+.title-save .link { min-height: 44px; }
