@@ -17,7 +17,6 @@ import {
   floorValue,
   minutesPlan,
   moodOf,
-  presetOf,
   projectPlan,
   readyProspects,
   roleOf,
@@ -222,12 +221,10 @@ const STRETCHES: { key: 'b2b' | 'post' | 'last'; label: string; games: number }[
 /** LeBron's minutes plan: a nightly target, rest by stretch, and the projection before you commit. */
 function MinutesCard({ game, onChange, editable }: { game: GameState; onChange: (s: GameState) => void; editable: boolean }) {
   const plan = minutesPlan(game);
-  const preset = presetOf(plan);
   const proj = useMemo(() => projectPlan(game, plan), [game, plan]);
   const base = useMemo(() => projectPlan(game, PRESETS[game.workload]), [game]);
   const odds = useMemo(() => projectSeason(game, currentRoster(game), 300), [game]);
   const set = (p: MinutesPlan) => onChange(setMinutes(game, p));
-  const trainerOpen = game.phase === 'offseason' && game.inbox.some((i) => i.id === 'workload' && !i.resolved);
 
   return (
     <div className="card rotation">
@@ -235,11 +232,10 @@ function MinutesCard({ game, onChange, editable }: { game: GameState; onChange: 
         <h3>
           <Term id="minutes">Minutes plan</Term>
         </h3>
-        <span className={`chip ${game.minutes ? 'ok' : 'off'}`}>{game.minutes ? 'Custom' : `Trainer: ${game.workload}`}</span>
+        <span className={`chip ${game.minutes ? 'ok' : 'off'}`}>{game.minutes ? 'Custom' : `Standard plan: ${PRESETS[game.workload].target}`}</span>
       </div>
       <p className="note">
-        {trainerOpen ? 'The trainer’s memo is still open: answering it sets one of three presets (heavy 40, standard 36, managed 32). ' : ''}
-        A finer plan than the memo: his nightly target and whether he plays or rests each stretch.
+        The same minutes as on the Season tab, with the rest split into three stretches of the season.
       </p>
       <h4>Minutes a night</h4>
       <nav className="seg small targets" aria-label="Minutes target">
@@ -285,7 +281,7 @@ function MinutesCard({ game, onChange, editable }: { game: GameState; onChange: 
         </div>
         <div>
           <dt>
-            <Term id="wear">Mileage</Term>
+            <Term id="wear">Body wear</Term>
           </dt>
           <dd>{signed(proj.wearGain, 1)}</dd>
         </div>
@@ -295,11 +291,11 @@ function MinutesCard({ game, onChange, editable }: { game: GameState; onChange: 
         </div>
       </dl>
       <p className="note model">
-        Against the trainer’s {game.workload} preset: {signed(proj.games - base.games)} games, {signed(proj.wins - base.wins)} wins, {signed(proj.wearGain - base.wearGain, 1)} wear. Seeding: {pct(odds.playoffOdds)} playoff odds and {pct(odds.titleOdds)} title odds on the current plan. Expected values (model); his own injuries can cost more.
+        Against the standard plan ({PRESETS[game.workload].target} minutes): {signed(proj.games - base.games)} games, {signed(proj.wins - base.wins)} wins, {signed(proj.wearGain - base.wearGain, 1)} wear. Seeding: {pct(odds.playoffOdds)} playoff odds and {pct(odds.titleOdds)} title odds on the current plan. Expected values (model); his own injuries can cost more.
       </p>
       {game.minutes && (
         <button className="link" disabled={!editable} onClick={() => onChange(setMinutes(game, null))}>
-          Back to the trainer’s {game.workload} preset{preset ? '' : ''}
+          Back to the standard plan
         </button>
       )}
     </div>
@@ -327,7 +323,7 @@ export function RotationHowTo() {
         <dt>Stacked rosters</dt>
         <dd>Every edge here fades as the supporting cast climbs past 60 (none at 90), and counts half the season after a title.</dd>
         <dt>Minutes plan</dt>
-        <dd>His nightly target (32 to 40) and rest by stretch. More minutes win more games now and add wear and injury risk. The trainer memo's answers are presets: heavy (40, plays everything), standard (36, rests the last two weeks), managed (32, rests back-to-backs and the last two weeks). From 2023–24 MVP and All-NBA need 65 games.</dd>
+        <dd>His nightly target (32 to 40) and rest by stretch. More minutes win more games now and add wear and injury risk. From 2023–24 MVP and All-NBA need 65 games.</dd>
       </dl>
           <p className="note">
         <button type="button" className="link" onClick={() => openGlossary()}>

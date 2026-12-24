@@ -23,30 +23,25 @@ import {
   type Ask,
 } from '../game/owner';
 import type { GameState, Target } from '../game/types';
-import { Flash, Fold, StickyAction } from './kit';
+import { Flash, Fold, StickyAction, ExitLink, type Exit } from './kit';
 import { Hint } from './Hint';
 import { Term, openGlossary } from './Term';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const signed = (n: number, digits = 0) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(digits)}`;
 
-/** The compact line under the meters: target, budget and whether the roster is on track. */
+/** The line under the five numbers: what the owner wants, and whether the team is on track for it. */
 export function MandateLine({ game, onOpen }: { game: GameState; onOpen?: () => void }) {
   const v = useMemo(() => mandateView(game), [game]);
   if (!v) return null;
-  const m = v.mandate;
   const text = (
     <>
-      <b>Mandate:</b> {TARGET_SHORT[v.effective]} · budget {budgetShort(m.budget)}
-      {m.horizon === 'two-year' ? ' · plan' : ''} ·{' '}
-      <span className={`track ${v.track === 'On track' ? 'up' : v.track === 'Off track' ? 'down' : 'risk'}`}>
-        {v.track.toLowerCase()} ({pct(v.odds)})
-      </span>
-      {!m.agreed && <em className="chip off">Not agreed</em>}
+      <b>Owner’s goal:</b> {TARGET_LABEL[v.effective].toLowerCase()} ·{' '}
+      <span className={`track ${v.track === 'On track' ? 'up' : v.track === 'Off track' ? 'down' : 'risk'}`}>{v.track.toLowerCase()}</span>
     </>
   );
   return onOpen ? (
-    <button className="mandate-line" onClick={onOpen} aria-label="Open the owner's mandate">
+    <button className="mandate-line" onClick={onOpen}>
       {text}
     </button>
   ) : (
@@ -57,7 +52,7 @@ export function MandateLine({ game, onOpen }: { game: GameState; onOpen?: () => 
 type Lever = 'stretch' | 'retool' | 'plan';
 
 /** The owner's mandate: his terms, his profile, the levers with their prices, and past verdicts. */
-export function Owner({ game, onChange }: { game: GameState; onChange: (next: GameState) => void }) {
+export function Owner({ game, onChange, exit }: { game: GameState; onChange: (next: GameState) => void; exit?: Exit }) {
   const [flash, setFlash] = useState<string | null>(null);
   const v = useMemo(() => mandateView(game), [game]);
   const prof = ownerProfile(game.teamId);
@@ -70,11 +65,12 @@ export function Owner({ game, onChange }: { game: GameState; onChange: (next: Ga
   return (
     <section className="owner">
       <div className="card">
+        <ExitLink exit={exit} />
         <div className="desk-title">
-          <h2>The owner's mandate</h2>
+          <h2>The owner's goal</h2>
           {m && <span className={`chip ${m.agreed ? 'ok' : 'off'}`}>{m.agreed ? 'Agreed' : `On the table · ${MAX_ASKS - m.rounds} of ${MAX_ASKS} proposals left`}</span>}
         </div>
-        <Hint id="owner">The owner sets this season's bar. Read the terms below, then accept them or negotiate.</Hint>
+        <Hint id="owner">The owner sets a goal for this season. Accept it, or negotiate below.</Hint>
         <p className="note">
           {teamLabel(game.teamId, game.idx)}, {summer ? `summer of ${FIRST_YEAR + game.idx}` : seasonLabel(game.idx)}. The owner is a fictional role: <Term id="profile" at={prof.key}>{prof.label.toLowerCase()}</Term>.
         </p>
@@ -123,7 +119,6 @@ export function Owner({ game, onChange }: { game: GameState; onChange: (next: Ga
                   }}
                 >
                   {m.kind === 'default' ? 'Accept his terms' : 'Agree the terms on the table'}
-                  <small>Answers the inbox card too</small>
                 </button>
               </div>
             )}
@@ -284,13 +279,13 @@ function Negotiate({ game, onChange, setFlash }: { game: GameState; onChange: (s
               }}
             />
             <span>
-              Picks & cap now <small>A one-time injection, paid when you agree</small>
+              Chips now <small>A one-time injection, paid when you agree</small>
             </span>
           </label>
           <label className="slider">
             <span>
               Ask for <b className="num">{want === 'budget' ? amount.toFixed(1) : amount}</b>
-              <small>{want === 'budget' ? `units (budget ${def.budget} → ${(def.budget + amount).toFixed(1)})` : 'picks & cap'}</small>
+              <small>{want === 'budget' ? `units (budget ${def.budget} → ${(def.budget + amount).toFixed(1)})` : 'chips'}</small>
             </span>
             <input type="range" min={want === 'budget' ? 0.5 : 2} max={want === 'budget' ? 4 : 24} step={want === 'budget' ? 0.5 : 1} value={amount} onChange={(e) => setAmount(Number(e.target.value))} />
           </label>
@@ -373,7 +368,7 @@ function HowToRead() {
         <dt>Budget</dt>
         <dd>A payroll ceiling in the free-agency cap sheet's units (cap line 9, tax line 12). A trade or signing that takes payroll past it costs patience at once, per unit past the higher of the ceiling and where payroll already stood.</dd>
         <dt>Promise more</dt>
-        <dd>One or two levels above his default, for more budget or picks & cap now. The more open he is, the more he pays per level; a bigger promise never gets less from him. Miss it and the verdict counts every level, plus a broken promise.</dd>
+        <dd>One or two levels above his default, for more budget or chips now. The more open he is, the more he pays per level; a bigger promise never gets less from him. Miss it and the verdict counts every level, plus a broken promise.</dd>
         <dt>Retool year</dt>
         <dd>A lower target for a lower budget. LeBron takes it badly in his prime (Acts 2 and 3), less so late in his career, and not at all as a teenager.</dd>
         <dt>Two-year plan</dt>

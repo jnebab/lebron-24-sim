@@ -95,7 +95,7 @@ function faCast(s: GameState, choiceId: string): number {
   return landingCast(s, known ?? { teamId, depth: 34, assets: 30, pitch: '' });
 }
 
-/** The best star the desk can buy outright with picks & cap (sensible: value and fit, no swaps). */
+/** The best star the desk can buy outright with chips (sensible: value and fit, no swaps). */
 function affordable(s: GameState, reserve: number): Listing[] {
   return market(s).filter((l) => l.status !== 'untouchable' && l.price <= s.assets - reserve);
 }
@@ -213,7 +213,7 @@ export const savvy: Policy = (s, id, choices) => {
   return sensible(s, id, choices);
 };
 
-/** The cheapest package of picks & cap (then depth, keeping `depthFloor`) that gets a deal accepted. */
+/** The cheapest package of chips (then depth, keeping `depthFloor`) that gets a deal accepted. */
 function cheapest(s: GameState, base: Trade, depthFloor: number, ctx: Ctx, reserve = 0): Trade | null {
   const budget = Math.max(0, s.assets - reserve);
   const ev = evaluate(s, base, ctx);

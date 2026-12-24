@@ -138,7 +138,7 @@ export function newDeal(p: PlayerDesc, start: number, years?: number): Deal {
   return { start, end: start + len - 1, tier: salaryTier(valueAt(p, start)) };
 }
 
-/** What it costs, in picks & cap, to re-sign him for the seasons from `idx`. */
+/** What it costs, in chips, to re-sign him for the seasons from `idx`. */
 export function resignCost(p: PlayerDesc, idx: number, early: boolean): number {
   const v = valueAt(p, idx);
   const base = { max: 5, 'near-max': 3, mid: 2, min: 1 }[salaryTier(v)];

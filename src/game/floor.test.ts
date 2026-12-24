@@ -242,7 +242,7 @@ describe('coaches', () => {
     const midTarget = candidates(mid)[0];
     expect(changeCost(mid, midTarget).hire).toBe(Math.round(HIRE_COST[midTarget.tier] * 1.5));
     expect(changeCost(mid, midTarget).buyout).toBe(Math.round(1.5 * BUYOUT_COST.premium * 1.5));
-    // Not enough picks & cap: refused, state untouched.
+    // Not enough chips: refused, state untouched.
     const poor = { ...s, assets: 0 };
     expect(hireCoach(poor, target.id).ok).toBe(cost.assets === 0);
   });

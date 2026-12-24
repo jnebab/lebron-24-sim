@@ -84,10 +84,12 @@ interface FoldProps {
   openWide?: boolean;
   className?: string;
   level?: 3 | 4;
+  /** Build the content only once it is opened (long or slow sections) */
+  lazy?: boolean;
   children: ReactNode;
 }
 
-export function Fold({ id, title, summary, open = false, openWide = true, className = '', level = 4, children }: FoldProps) {
+export function Fold({ id, title, summary, open = false, openWide = true, className = '', level = 4, lazy = false, children }: FoldProps) {
   const phone = usePhone();
   const [isOpen, setOpen] = useState(() => readFolds()[id] ?? (phone ? open : openWide));
   const H = level === 3 ? 'h3' : 'h4';
@@ -107,7 +109,7 @@ export function Fold({ id, title, summary, open = false, openWide = true, classN
         <H className="fold-title">{title}</H>
         {summary != null && summary !== '' && <span className="fold-sum">{summary}</span>}
       </summary>
-      <div className="fold-body">{children}</div>
+      <div className="fold-body">{(!lazy || isOpen) && children}</div>
     </details>
   );
 }
@@ -212,6 +214,15 @@ export function BackButton({ onClick, children = 'Back' }: { onClick: () => void
   );
 }
 
+/** A detailed screen opened over a simple one: how to leave it, and what to open first. */
+export interface Exit {
+  leave: () => void;
+  /** Where leaving goes: "Players" */
+  to: string;
+}
+
+export const ExitLink = ({ exit }: { exit?: Exit }) => (exit ? <BackButton onClick={exit.leave}>{exit.to}</BackButton> : null);
+
 /** "Top" after about two screens of scroll. */
 export function TopButton() {
   const [show, setShow] = useState(false);
@@ -246,12 +257,6 @@ export function TopButton() {
 }
 
 const ICON: Record<string, ReactNode> = {
-  inbox: (
-    <>
-      <path d="M3.5 13.5h5l1.5 2.5h4l1.5-2.5h5" />
-      <path d="M5.5 5h13l2 8.5V19a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-5.5z" />
-    </>
-  ),
   paper: (
     <>
       <path d="M4 5h13v14H6a2 2 0 0 1-2-2z" />
@@ -264,20 +269,6 @@ const ICON: Record<string, ReactNode> = {
     <>
       <rect x="3.5" y="7" width="17" height="12.5" rx="1.5" />
       <path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3.5 12.5h17" />
-    </>
-  ),
-  ledger: (
-    <>
-      <path d="M5 4.5h11.5a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z" />
-      <path d="M5 17a2 2 0 0 1 2-2h11.5M9 8.5h6M9 11.5h4" />
-    </>
-  ),
-  timeline: (
-    <>
-      <path d="M12 3v18" />
-      <circle cx="12" cy="7" r="2.2" />
-      <circle cx="12" cy="17" r="2.2" />
-      <path d="M14.5 7H20M4 17h5.5" />
     </>
   ),
   awards: (

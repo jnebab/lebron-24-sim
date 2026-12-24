@@ -34,7 +34,7 @@ function Views({ game, itemId }: { game: GameState; itemId: string }) {
   const [card, setCard] = useState<string | null>(null);
   return (
     <div className="hviews">
-      <p className="note model">What he would walk into at each team this season: its stars (with the same scouting cards as the Trade Desk), role players, picks & cap, and the coming season there. Model estimates, not real statistics. Read-only: it does not change the choices below.</p>
+      <p className="note model">What he would walk into at each team this season: its stars (with the same scouting cards as the Trade Desk), role players, chips, and the coming season there. Model estimates, not real statistics. Read-only: it does not change the choices below.</p>
       {views.map((v, i) => (
         <Destination key={v.teamId} v={v} game={game} stay={i === 0} card={card} setCard={setCard} />
       ))}
@@ -69,7 +69,7 @@ function Destination({ v, game, stay, card, setCard }: { v: LandingView; game: G
           </dd>
         </div>
         <div>
-          <dt>Picks & cap</dt>
+          <dt>Chips</dt>
           <dd>{v.assets}</dd>
         </div>
       </dl>

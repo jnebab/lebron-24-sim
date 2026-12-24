@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { picksAndCap } from '../game/prices';
+import { chipCount } from '../game/prices';
 import { TEAMS, seasonLabel, teamLabel } from '../game/data';
 import { MAX_COSTARS } from '../game/league';
 import { TIER_LABEL } from '../game/players';
@@ -35,14 +35,13 @@ import {
   type Trade,
 } from '../game/trades';
 import type { GameState, TradeOffer } from '../game/types';
-import { BackButton, Flash, Fold, StickyAction } from './kit';
+import { BackButton, ExitLink, Flash, Fold, StickyAction, type Exit } from './kit';
 import { BenchCard, BenchPicker, DepthScaleNote, RolePlayersDesk, depthPhrase, type Side as BenchSide } from './Bench';
 import { benchLabel, depthWord, joinNames } from '../game/bench';
 import { useNavView } from './nav';
-import { Hint } from './Hint';
 import { Term, openGlossary } from './Term';
 
-type View =
+export type DeskView =
   | { kind: 'home' }
   | { kind: 'market' }
   | { kind: 'card'; id: string; from: 'home' | 'market' }
@@ -50,6 +49,7 @@ type View =
   | { kind: 'sell'; id: string }
   | { kind: 'confirm'; trade: Trade }
   | { kind: 'bench'; id: string; side: BenchSide };
+type View = DeskView;
 type Push = (v: View, opener?: string) => void;
 const HOME: View = { kind: 'home' };
 /** Views that share a scroll position: a card per player, an offer per team; segments by name. */
@@ -58,16 +58,17 @@ const viewKey = (v: View) => (v.kind === 'card' ? `card:${v.id}` : v.kind === 'o
 interface Props {
   game: GameState;
   onChange: (next: GameState) => void;
-  /** Open this player's card first (e.g. the star he asked for) */
-  focus?: string | null;
+  /** Open on this view: a player's card or an offer. Back from it leaves the desk. */
+  start?: DeskView;
+  exit?: Exit;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const signed = (n: number, digits = 0) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(digits)}`;
 const name = (id: string) => STAR_BY_ID[id].name;
 
-export function TradeDesk({ game, onChange, focus }: Props) {
-  const nav = useNavView<View>('desk', HOME, viewKey, focus ? { kind: 'card', id: focus, from: 'home' } : undefined);
+export function TradeDesk({ game, onChange, start = HOME, exit }: Props) {
+  const nav = useNavView<View>('desk', start, viewKey, undefined, exit?.leave);
   const view = nav.view;
   const [flash, setFlash] = useState<string | null>(null);
   const done = (next: GameState, message: string) => {
@@ -80,11 +81,11 @@ export function TradeDesk({ game, onChange, focus }: Props) {
   return (
     <section className="desk">
       <div className="card desk-head">
+        {(view.kind === 'home' || view.kind === 'market' || view.kind === 'sell') && <ExitLink exit={exit} />}
         <div className="desk-title">
           <h2>Trade desk</h2>
           <span className={`chip ${win.open ? 'ok' : 'off'}`}>{win.open ? <>{win.name === 'summer' ? 'Summer' : 'Deadline'} <Term id="window">window</Term>: {win.left} of {MAX_TRADES} deals left</> : 'Closed'}</span>
         </div>
-        <Hint id="desk">Where you buy and sell stars. Start with the Overview, then browse the Market and open a player's card.</Hint>
         {!win.open && <p className="note">{win.reason}</p>}
         <nav className="seg" aria-label="Trade desk">
           <button className={view.kind === 'home' ? 'on' : ''} aria-current={view.kind === 'home' ? 'page' : undefined} onClick={() => nav.reset(HOME)}>
@@ -255,7 +256,7 @@ function Overview({ game, push, onChange }: { game: GameState; push: Push; onCha
                 </button>
                 {isExp && (
                   <div className="row-actions">
-                    <small><Term id="extension">Final year</Term>: he can leave next summer. Extend now for {picksAndCap(cost)}, or re-sign him in July at full price (if you have the room).</small>
+                    <small><Term id="extension">Final year</Term>: he can leave next summer. Extend now for {chipCount(cost)}, or re-sign him in July at full price (if you have the room).</small>
                     <button
                       className="small"
                       disabled={cost > game.assets}
@@ -336,7 +337,7 @@ function Market({ game, open }: { game: GameState; open: (id: string) => void })
         </label>
       </div>
       <p className="note">
-        {list.length} {list.length === 1 ? 'player' : 'players'}. Value is what he adds to your cast after fit; price is in picks & cap. You have {picksAndCap(game.assets)} and {depthPhrase(game.depth, game.cast)}.
+        {list.length} {list.length === 1 ? 'player' : 'players'}. Value is what he adds to your cast after fit; price is in chips. You have {chipCount(game.assets)} and {depthPhrase(game.depth, game.cast)}.
       </p>
       <ul className="mlist">
         {list.map((l) => (
@@ -362,7 +363,7 @@ function MarketRow({ l, idx, onClick }: { l: Listing; idx: number; onClick: () =
       <span className="val">
         <b>+{l.adjusted.toFixed(1)}</b>
         <small>fit {l.fit.toFixed(2)}</small>
-        <small className="price">{l.status === 'untouchable' ? '—' : `${l.price} picks`}</small>
+        <small className="price">{l.status === 'untouchable' ? '—' : chipCount(l.price)}</small>
       </span>
     </button>
   );
@@ -399,13 +400,13 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
         )}
         {rb && (
           <p className="rival">
-            <Term id="rivalbid">Another team</Term> has offered about {rb.lo === rb.hi ? rb.bid : `${rb.lo}–${rb.hi}`} picks & cap{rb.lo !== rb.hi ? ' (the range narrows the more you talk to his team)' : ''}.
+            <Term id="rivalbid">Another team</Term> has offered about {rb.lo === rb.hi ? rb.bid : `${rb.lo}–${rb.hi}`} chips{rb.lo !== rb.hi ? ' (the range narrows the more you talk to his team)' : ''}.
             {rb.risk > 0 ? ` If you open talks for him and do not close this summer, there is a ${pct(rb.risk)} chance he is gone by the deadline.` : ''}
           </p>
         )}
       </header>
 
-      <Fold id="scout.contract" className="sec" title="Contract" summary={`${c.yearsLeft} ${c.yearsLeft === 1 ? 'year' : 'years'} left · ${c.tierLabel}${listing && listing.status !== 'untouchable' ? ` · asks ${listing.price} picks` : ''}`}>
+      <Fold id="scout.contract" className="sec" title="Contract" summary={`${c.yearsLeft} ${c.yearsLeft === 1 ? 'year' : 'years'} left · ${c.tierLabel}${listing && listing.status !== 'untouchable' ? ` · asks ${chipCount(listing.price)}` : ''}`}>
         <dl className="facts">
           <div>
             <dt>Years left</dt>
@@ -426,7 +427,7 @@ function Card({ game, id, back, offer, sell }: { game: GameState; id: string; ba
               <dt>
                 <Term id="price">Asking price</Term>
               </dt>
-              <dd>{listing.price} picks</dd>
+              <dd>{chipCount(listing.price)}</dd>
             </div>
           )}
         </dl>
@@ -585,7 +586,7 @@ function Offer({ game, trade, setTrade, review, back, cancel, talk }: { game: Ga
         <legend>You send</legend>
         <label className="slider">
           <span>
-            Picks & cap <b className="num">{Math.max(0, trade.assets)}</b>
+            Chips <b className="num">{Math.max(0, trade.assets)}</b>
             <small>of {game.assets}</small>
           </span>
           <input type="range" min={0} max={game.assets} value={Math.max(0, trade.assets)} onChange={(e) => setTrade({ ...trade, assets: Number(e.target.value) })} />
@@ -627,7 +628,7 @@ function Offer({ game, trade, setTrade, review, back, cancel, talk }: { game: Ga
           <legend>They send back</legend>
           <label className="slider">
             <span>
-              Picks & cap <b className="num">{Math.max(0, -trade.assets)}</b>
+              Chips <b className="num">{Math.max(0, -trade.assets)}</b>
               <small>from them</small>
             </span>
             <input type="range" min={0} max={40} value={Math.max(0, -trade.assets)} onChange={(e) => setTrade({ ...trade, assets: -Number(e.target.value) })} />
@@ -687,7 +688,7 @@ function Offer({ game, trade, setTrade, review, back, cancel, talk }: { game: Ga
       <StickyAction className="actions">
         {canAdd ? (
           <button className="primary wide" onClick={() => setTrade(addAssets ? { ...trade, assets: trade.assets + addAssets } : { ...trade, depth: trade.depth + addDepth, bench: undefined })}>
-            {addAssets ? `Add ${picksAndCap(addAssets)}` : `Add ${addDepth} depth in role players`}
+            {addAssets ? `Add ${chipCount(addAssets)}` : `Add ${addDepth} depth in role players`}
             <small>{range && range.lo !== range.hi ? 'The top of their range: sure to be enough. Talking to them finds the real price.' : 'Enough for a yes; then review the deal.'}</small>
           </button>
         ) : (
@@ -758,7 +759,7 @@ function Sell({ game, id, pick, review }: { game: GameState; id: string; pick: (
         <ul className="offers">
           {offers.map((o) => {
             const t = o.trade;
-            const back = [...t.get.map((x) => `${name(x)} (+${starValue(STAR_BY_ID[x], game.idx)})`), t.assets < 0 ? `${picksAndCap(-t.assets)}` : '', t.depth < 0 ? `role players worth ${-t.depth} depth` : ''].filter(Boolean).join(' and ');
+            const back = [...t.get.map((x) => `${name(x)} (+${starValue(STAR_BY_ID[x], game.idx)})`), t.assets < 0 ? chipCount(-t.assets) : '', t.depth < 0 ? `role players worth ${-t.depth} depth` : ''].filter(Boolean).join(' and ');
             return (
               <li key={t.teamId}>
                 <span className="who">
@@ -820,7 +821,7 @@ function Confirm({ game, trade, back, confirm }: { game: GameState; trade: Trade
           {row(<Term id="projected">Projected wins</Term>, winsLabel(b.season.wins, b.season.wins82), winsLabel(a.season.wins, a.season.wins82), a.season.wins === b.season.wins ? null : a.season.wins > b.season.wins)}
           {row(<Term id="odds">Playoff odds</Term>, pct(b.season.playoffOdds), pct(a.season.playoffOdds), sign(a.season.playoffOdds - b.season.playoffOdds))}
           {row('Title odds', pct(b.season.titleOdds), pct(a.season.titleOdds), sign(a.season.titleOdds - b.season.titleOdds))}
-          {row(<Term id="assets" value={game.assets}>Picks & cap</Term>, `${game.assets}`, `${Math.max(0, Math.min(100, game.assets - trade.assets))}`)}
+          {row(<Term id="assets" value={game.assets}>Chips</Term>, `${game.assets}`, `${Math.max(0, Math.min(100, game.assets - trade.assets))}`)}
           {row(<Term id="depth" value={game.depth}>Depth</Term>, `${game.depth} ${depthWord(game.depth).toLowerCase()}`, `${a.roster.depth} ${depthWord(a.roster.depth).toLowerCase()}`)}
         </tbody>
       </table>
@@ -869,7 +870,7 @@ function Confirm({ game, trade, back, confirm }: { game: GameState; trade: Trade
       {r.budget && r.budget.budget > 0 && (
         <p className={`budget-line${r.budget.patience < 0 ? ' over' : ''}`}>
           <b>
-            <Term id="budget">The mandate's budget:</Term>
+            <Term id="budget">The owner’s budget:</Term>
           </b> payroll {r.budget.before} → {r.budget.after} units against a ceiling of {r.budget.budget}. {r.budget.line ?? 'Within the budget: no cost.'}
         </p>
       )}
@@ -892,8 +893,8 @@ const sign = (d: number) => (Math.abs(d) < 0.005 ? null : d > 0);
 function describeTrade(game: GameState, t: Trade): string {
   const sent = benchSent(game, t);
   const bench = t.depth > 0 ? (sent.length ? `${joinNames(sent.map((p) => benchLabel(p, game.idx)))} (${t.depth} depth)` : `${t.depth} depth`) : '';
-  const out = [...t.give.map(name), t.assets > 0 ? `${picksAndCap(t.assets)}` : '', bench].filter(Boolean);
-  const inn = [...t.get.map(name), t.assets < 0 ? `${picksAndCap(-t.assets)}` : '', t.depth < 0 ? `role players worth ${-t.depth} depth` : '', ...(t.takeBack ?? []).map((id) => `${name(id)}'s contract`)].filter(Boolean);
+  const out = [...t.give.map(name), t.assets > 0 ? chipCount(t.assets) : '', bench].filter(Boolean);
+  const inn = [...t.get.map(name), t.assets < 0 ? chipCount(-t.assets) : '', t.depth < 0 ? `role players worth ${-t.depth} depth` : '', ...(t.takeBack ?? []).map((id) => `${name(id)}'s contract`)].filter(Boolean);
   return `You send ${out.join(', ') || 'nothing'} to ${teamLabel(t.teamId, game.idx)} and get ${inn.join(', ') || 'cap space'}.`;
 }
 
@@ -925,9 +926,9 @@ function HowToRead() {
         <dt>Status</dt>
         <dd>Untouchable: not for sale. Listening: available at a fair price. On the block: his team wants to move him and asks less.</dd>
         <dt>Price and interest</dt>
-        <dd>Price is what his team asks in picks & cap. Interest compares what your package is worth to them with what they want: 100% or more is a yes, and adding to an offer never turns a yes into a no.</dd>
+        <dd>Price is what his team asks in chips. Interest compares what your package is worth to them with what they want: 100% or more is a yes, and adding to an offer never turns a yes into a no.</dd>
         <dt>Contracts</dt>
-        <dd>Deals run 2 to 5 years. In a player's final year he is cheaper to get, but he can leave next summer: extend him early, or re-sign him in July at a higher price if you have the picks & cap.</dd>
+        <dd>Deals run 2 to 5 years. In a player's final year he is cheaper to get, but he can leave next summer: extend him early, or re-sign him in July at a higher price if you have the chips.</dd>
         <dt>Depth and role players</dt>
         <dd>
           <DepthScaleNote />
@@ -947,8 +948,8 @@ function HowToRead() {
         <dd>A player on the block has another bidder. The card shows that bid as a range, which narrows the more you talk to his team. If you open talks for him and do not close in the summer, he may be gone by the deadline, at the risk shown (decided from the save, not at random on the day).</dd>
         <dt>Offers on your desk</dt>
         <dd>Up to three teams a window bring you proposals built from what they need and what you have spare. They are priced so they would say yes by their own model (never a free lunch, now and then a low opening bid). Review, counter or decline; the usual limits apply.</dd>
-        <dt>The mandate's budget</dt>
-        <dd>A deal that takes payroll past the owner's budget for the season costs patience at once (shown in the before/after). The Owner screen in the front office has the terms.</dd>
+        <dt>The owner’s budget</dt>
+        <dd>A deal that takes payroll past the owner's budget for the season costs patience at once (shown in the before/after). The Owner screen has the terms.</dd>
       </dl>
           <p className="note">
         <button type="button" className="link" onClick={() => openGlossary()}>

@@ -42,10 +42,6 @@ main > section { display: grid; gap: 16px; }
 /* Header */
 .top { padding: 12px 0 0; }
 .top-row { display: flex; justify-content: space-between; align-items: baseline; }
-.wordmark { font: 700 18px var(--serif); letter-spacing: 0.02em; }
-.where { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 14px; color: var(--muted); margin: 2px 0 10px; }
-.where strong { color: var(--ink); }
-.where .act { color: var(--gold); }
 
 .meters { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 0 0 10px; }
 .meter dt { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -83,13 +79,9 @@ main > section { display: grid; gap: 16px; }
 .inbox { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .msg { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .msg.open { border-color: var(--ink); }
-.msg.locked { opacity: 0.55; }
-.msg-head { display: grid; gap: 2px; width: 100%; text-align: left; background: none; border: 0; padding: 12px 16px; }
 .from { font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
 .hinge { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); border: 1px solid var(--gold); border-radius: 4px; padding: 0 5px; }
 .subject { font-weight: 700; }
-.status { font-size: 12px; color: var(--muted); }
-.msg:not(.done):not(.locked) .status { color: var(--accent); font-weight: 600; }
 .msg-body { padding: 0 16px 16px; display: grid; gap: 12px; }
 .text { white-space: pre-line; max-width: 62ch; }
 .reply { font-size: 14px; color: var(--muted); font-style: italic; }
@@ -179,7 +171,6 @@ tbody th { font-weight: 500; }
 .tabs { overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .tabs button { white-space: nowrap; }
-.tabs .short { display: none; }
 
 /* Honours on the front page */
 .honours { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
@@ -212,8 +203,6 @@ tbody th { font-weight: 500; }
 
 @media (max-width: 420px) {
   .tabs button { overflow-wrap: normal; padding: 8px 4px; }
-  .tabs .long { display: none; }
-  .tabs .short { display: inline; }
   .trophies ul { gap: 6px; }
   .trophies b { font-size: 22px; }
 }
@@ -357,13 +346,7 @@ button.small:disabled { opacity: 0.5; }
   .depth-actions { grid-template-columns: 1fr; }
 }
 
-/* Front office: draft room and free agency */
-.seg.office .short { display: none; }
-@media (max-width: 420px) {
-  .seg.office .long { display: none; }
-  .seg.office .short { display: inline; }
-  .seg.office button { padding: 8px 2px; font-size: 13px; }
-}
+/* Draft room and free agency */
 .filters.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .dots { letter-spacing: 0.1em; color: var(--gold) !important; }
 .sub { font: 400 12px var(--sans); color: var(--muted); }
@@ -458,7 +441,6 @@ button.mandate-line:hover { border-color: var(--ink); }
 .verdicts small { color: var(--muted); font-size: 13px; }
 .verdicts b { font-family: var(--serif); }
 .negotiate { justify-self: start; text-align: left; }
-.offers-card b { font-family: var(--serif); }
 .talks { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 10px; }
 .talkbar i.mid { background: var(--gold); }
 .counter { display: grid; gap: 6px; border: 1px solid var(--gold); border-radius: 8px; padding: 10px 12px; background: var(--bg); }
@@ -472,29 +454,15 @@ button.mandate-line:hover { border-color: var(--ink); }
 .verdict p b { font-family: var(--serif); font-size: 17px; }
 .tl .tl-mandate { font-size: 13px; color: var(--muted); }
 .owner-note { font-style: italic; }
-@media (max-width: 420px) {
-  .seg.office button { padding: 8px 1px; font-size: 12px; }
-}
 .owner .slider span { flex-wrap: wrap; }
 .owner .offer, .owner .card { min-width: 0; }
 
-/* Front office: six views as a grid of equal buttons, one row on wide screens and two rows of three on phones (full labels fit) */
-.seg.office { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
-@media (max-width: 600px) {
-  .seg.office { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .seg.office .long { display: inline; }
-  .seg.office .short { display: none; }
-  .seg.office button { font-size: 14px; padding: 8px 4px; }
-}
 
 /* ---------- Phase 2: shared pieces (the phone layout itself is in iphone.css) ---------- */
-.top-bar { display: none; }
 .tabs .icon { display: none; }
 .tabs button { position: relative; }
 .badge { display: inline-block; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; vertical-align: 1px; }
 .warn-mark { font-weight: 800; color: var(--bad); margin-left: 1px; }
-.seg.office button { position: relative; }
-.dot { position: absolute; top: 5px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
 
 /* Disclosure sections */
 .fold > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding-right: 24px; position: relative; }

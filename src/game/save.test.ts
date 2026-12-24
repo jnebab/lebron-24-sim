@@ -89,6 +89,11 @@ describe('readSave', () => {
     expect((r.state as unknown as Loose).post).toEqual({ round: 2 });
   });
 
+  it('calls picks and cap room chips in lines saved before they had that name', () => {
+    const r = read({ ...fresh(), moves: ['Traded 25 picks & cap to New Jersey for Jason Kidd.', 'Sold the pick for 1 picks & cap.'] });
+    expect(r).toMatchObject({ kind: 'ok', repaired: [], state: { moves: ['Traded 25 chips to New Jersey for Jason Kidd.', 'Sold the pick for 1 chip.'] } });
+  });
+
   it('fills in what an early version-6 save lacks', () => {
     const r = broken((s) => {
       for (const k of ['coach', 'staff', 'rotation', 'minutes', 'run', 'reports', 'owner', 'talks', 'bench']) delete s[k];

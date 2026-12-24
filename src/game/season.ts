@@ -427,7 +427,7 @@ export function suggestions(s: GameState, line: Line, at: number, shop: Shop, no
   const late = at >= marksFor(s.idx)[2];
   const where = late ? 'the summer market' : 'the deadline market';
   if (noShooter) {
-    out.push({ v: noShooter, text: shop.shooters ? `Spacing is the problem: lineups without a shooter score ${noShooter.toFixed(1)} fewer per 100. ${cap(where)} has ${shop.shooters} ${shop.shooters === 1 ? 'shooter' : 'shooters'} you can afford, from ${shop.price} picks & cap.` : `Spacing is the problem: lineups without a shooter score ${noShooter.toFixed(1)} fewer per 100, and nobody on ${where} who shoots is affordable right now.` });
+    out.push({ v: noShooter, text: shop.shooters ? `Spacing is the problem: lineups without a shooter score ${noShooter.toFixed(1)} fewer per 100. ${cap(where)} has ${shop.shooters} ${shop.shooters === 1 ? 'shooter' : 'shooters'} you can afford, from ${shop.price} chips.` : `Spacing is the problem: lineups without a shooter score ${noShooter.toFixed(1)} fewer per 100, and nobody on ${where} who shoots is affordable right now.` });
   }
   // Two ball-dominant starters: try the lesser as sixth man.
   const dom = ids.filter((id) => describeStar(id).profile.ballNeed >= 7 && roleOf(s, id) === 'starter').sort((a, b) => starValue(STAR_BY_ID[a], s.idx) - starValue(STAR_BY_ID[b], s.idx));

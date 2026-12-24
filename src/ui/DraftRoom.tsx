@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { depthPhrase } from './Bench';
 import { WINS_PER_POINT } from '../game/bench';
-import { picksAndCap } from '../game/prices';
+import { chipCount } from '../game/prices';
 import { FIRST_YEAR, SEASONS, seasonLabel, teamLabel } from '../game/data';
 import {
   FREE_REPORTS,
@@ -36,7 +36,7 @@ import { MAX_COSTARS, YOUTH_SHARE, prospectValue } from '../game/league';
 import { STAR_BY_ID } from '../game/stars';
 import type { GameState } from '../game/types';
 import { FitBlock, MetricsBlock, ProjectionBars, pct, signed } from './ScoutBody';
-import { BackButton, Flash, Fold, StickyAction } from './kit';
+import { BackButton, ExitLink, Flash, Fold, StickyAction, type Exit } from './kit';
 import { useNavView } from './nav';
 import { metricsSummary } from './TradeDesk';
 import { Hint } from './Hint';
@@ -49,12 +49,13 @@ const viewKey = (v: View) => (v.kind === 'card' ? `card:${v.id}` : v.kind);
 interface Props {
   game: GameState;
   onChange: (next: GameState) => void;
+  exit?: Exit;
 }
 
 const ordinal = (n: number) => `No. ${n}`;
 
-export function DraftRoom({ game, onChange }: Props) {
-  const nav = useNavView<View>('draft', HOME, viewKey);
+export function DraftRoom({ game, onChange, exit }: Props) {
+  const nav = useNavView<View>('draft', HOME, viewKey, undefined, exit?.leave);
   const view = nav.view;
   const [flash, setFlash] = useState<string | null>(null);
   const apply = (r: { state: GameState; ok: boolean; message: string }, home = false) => {
@@ -69,6 +70,7 @@ export function DraftRoom({ game, onChange }: Props) {
   return (
     <section className="desk">
       <div className="card desk-head">
+        {view.kind === 'home' && <ExitLink exit={exit} />}
         <div className="desk-title">
           <h2>Draft room</h2>
           <span className={`chip ${st.open ? 'ok' : 'off'}`}>{room?.slot && !room.done ? `Your pick: ${ordinal(room.slot)}` : room?.done ? 'Draft held' : room ? 'No pick' : 'Closed'}</span>
@@ -84,7 +86,7 @@ export function DraftRoom({ game, onChange }: Props) {
         {st.open && room && (
           <p className="note">
             <Term id="report">Scouting</Term>: {Math.max(0, FREE_REPORTS - room.reports)} of {FREE_REPORTS} free reports left this summer
-            {room.reports >= FREE_REPORTS ? `; more cost ${picksAndCap(REPORT_COST)} each` : `, then ${picksAndCap(REPORT_COST)} each`}. Pick trades: {MAX_PICK_MOVES - room.moves} of {MAX_PICK_MOVES} left.
+            {room.reports >= FREE_REPORTS ? `; more cost ${chipCount(REPORT_COST)} each` : `, then ${chipCount(REPORT_COST)} each`}. Pick trades: {MAX_PICK_MOVES - room.moves} of {MAX_PICK_MOVES} left.
           </p>
         )}
         <Flash msg={flash} />
@@ -244,13 +246,13 @@ function Decisions({ game, up, apply }: { game: GameState; up: () => void; apply
         <Term id="pick">Your pick</Term>: {ordinal(room.slot)}
       </h3>
       <p className="note">
-        On the trade market the <Term id="pickvalue">pick is worth</Term> about <b>{pickValue(room.slot)}</b> picks & cap. Draft from the board below, or move it.
+        On the trade market the <Term id="pickvalue">pick is worth</Term> about <b>{pickValue(room.slot)}</b> chips. Draft from the board below, or move it.
       </p>
       <ul className="offers">
         <li>
           <span className="who">
             <b>Trade up</b>
-            <small>Pay picks & cap, or next year's first, to pick earlier. The team ahead says yes or no, and what it would take.</small>
+            <small>Pay chips, or next year's first, to pick earlier. The team ahead says yes or no, and what it would take.</small>
           </span>
           <span className="get">
             <span />
@@ -268,7 +270,7 @@ function Decisions({ game, up, apply }: { game: GameState; up: () => void; apply
               <small>{teamLabel(o.teamId, game.idx)} move up into your slot and pay the difference.</small>
             </span>
             <span className="get">
-              <span>+{picksAndCap(o.assets)}</span>
+              <span>+{chipCount(o.assets)}</span>
               <button className="small" disabled={!st.open || !movesLeft} onClick={() => apply(tradeDown(game, o.to))}>
                 Trade down
               </button>
@@ -285,7 +287,7 @@ function Decisions({ game, up, apply }: { game: GameState; up: () => void; apply
             </span>
             <span className="get">
               <span>
-                +{x.amount} {x.kind === 'assets' ? 'picks & cap' : `depth now (≈${(x.amount * WINS_PER_POINT).toFixed(1)} wins)`}
+                {x.kind === 'assets' ? `+${chipCount(x.amount)}` : `+${x.amount} depth now (≈${(x.amount * WINS_PER_POINT).toFixed(1)} wins)`}
               </span>
               <button className="small" disabled={!st.open || !movesLeft} onClick={() => apply(sellPick(game, x.kind))}>
                 {x.kind === 'assets' ? 'Sell' : 'Trade'}
@@ -425,14 +427,14 @@ function ProspectCard({ game, id, back, apply }: { game: GameState; id: string; 
         </dl>
         <p className="note">
           Rookie scale: four cheap years (half a payroll unit), then restricted free agency, where you can match any offer.{' '}
-          {mySlot && v.projected < mySlot ? `He is projected to go before you: moving up to ${ordinal(v.projected)} would take about ${picksAndCap(toReach)}.` : mySlot && available ? 'He should be there at your pick.' : ''}
+          {mySlot && v.projected < mySlot ? `He is projected to go before you: moving up to ${ordinal(v.projected)} would take about ${chipCount(toReach)}.` : mySlot && available ? 'He should be there at your pick.' : ''}
         </p>
       </Fold>
 
       <div className="actions">
         <button className="primary alt wide" disabled={!st.open || v.level >= MAX_REPORTS || cost > game.assets} onClick={() => apply(scout(game, id))}>
           {v.level >= MAX_REPORTS ? 'Fully scouted' : `Commission a ${v.level ? 'second ' : ''}report`}
-          <small>{v.level >= MAX_REPORTS ? 'Nothing more to learn before the draft' : cost ? `${picksAndCap(cost)}` : 'Free (staff time)'}</small>
+          <small>{v.level >= MAX_REPORTS ? 'Nothing more to learn before the draft' : cost ? chipCount(cost) : 'Free (staff time)'}</small>
         </button>
       </div>
       <StickyAction className="actions">
@@ -498,7 +500,7 @@ function TradeUp({ game, back, apply }: { game: GameState; back: () => void; app
         <legend>You send</legend>
         <label className="slider">
           <span>
-            Picks & cap <b className="num">{assets}</b>
+            Chips <b className="num">{assets}</b>
             <small>of {game.assets}</small>
           </span>
           <input type="range" min={0} max={game.assets} value={assets} onChange={(e) => setAssets(Number(e.target.value))} />
@@ -537,7 +539,7 @@ function TradeUp({ game, back, apply }: { game: GameState; back: () => void; app
       {fix !== null && (
         <div className="actions">
           <button className="primary alt wide" onClick={() => setAssets(fix)}>
-            Add {fix - assets} picks & cap
+            Add {chipCount(fix - assets)}
           </button>
         </div>
       )}
@@ -618,7 +620,7 @@ function HowToRead() {
         <dt>Readiness</dt>
         <dd>How much of his likely peak he brings as a rookie: ready now, in a year or two, or a project.</dd>
         <dt>Pick value</dt>
-        <dd>What the pick is worth on the trade market in picks & cap, on the same scale as the Trade Desk. Trading up costs the difference plus a premium; trading down or selling returns a bit less than face value.</dd>
+        <dd>What the pick is worth on the trade market in chips, on the same scale as the Trade Desk. Trading up costs the difference plus a premium; trading down or selling returns a bit less than face value.</dd>
         <dt>Prospects in development</dt>
         <dd>A drafted player adds {Math.round(YOUTH_SHARE * 100)}% of his value to the cast while on his rookie deal. After four years he is a restricted free agent: re-sign him on the free-agency board (a generated player then joins the role players for good) or let him go.</dd>
         <dt>Reactions</dt>

@@ -1,75 +1,88 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { SEASONS, actAt, seasonLabel, teamName } from '../game/data';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { SEASONS, seasonLabel, teamName } from '../game/data';
 import { advance, choose, newGame } from '../game/engine';
-import { hotSeat, staffStatus } from '../game/coach';
-import { draftStatus } from '../game/draft';
-import { faStatus, ownFreeAgents } from '../game/freeagency';
-import { currentMandate, defaultMandate } from '../game/owner';
-import { deskOffers, offerState, windowStatus } from '../game/trades';
-import type { GameState } from '../game/types';
+import { headline, outcome, points, startSeason, storyItems, type Goal } from '../game/plan';
+import { readyDeals, type Target } from '../game/quickdeals';
+import { market } from '../game/trades';
 import { shelvable } from '../game/shelf';
-import { Awards } from './Awards';
-import { Finale } from './Finale';
-import { Inbox } from './Inbox';
-import { Icon, Sheet, TopButton } from './kit';
-import { Ledger, Timeline } from './Ledger';
-import { Meters, MetersCompact } from './Meters';
-import { popToRoot, unwindNav, useNavView } from './nav';
-import { reducedMotion } from './phone';
-import { Recap } from './Recap';
-import { Roster } from './Roster';
-import { Title } from './Title';
-import { TradeDesk } from './TradeDesk';
-import { DraftRoom } from './DraftRoom';
-import { FreeAgency } from './FreeAgency';
+import type { GameState } from '../game/types';
+import { CAREER_VIEWS, Career, type CareerView } from './Career';
 import { Coach } from './Coach';
-import { MandateLine, Owner } from './Owner';
+import { CoachPick } from './CoachPick';
+import { DraftRoom } from './DraftRoom';
+import { Finale } from './Finale';
+import { FreeAgency, type FaView } from './FreeAgency';
+import { GetPlayers } from './GetPlayers';
 import { Glossary } from './Glossary';
-import { openGlossary, setGlossaryOpener } from './Term';
-import { BackupLink } from './SaveCare';
+import { Header } from './Header';
+import { Fold, Icon, Sheet, TopButton, type Exit } from './kit';
+import { MyTeam } from './MyTeam';
+import { popToRoot, unwindNav, useNavView } from './nav';
+import { Owner } from './Owner';
+import { reducedMotion } from './phone';
+import { Plan } from './Plan';
+import { Recap } from './Recap';
+import { setGlossaryOpener } from './Term';
+import { Title } from './Title';
+import { TradeDesk, type DeskView } from './TradeDesk';
 import { useSave } from './useSave';
 
-type Tab = 'desk' | 'roster' | 'ledger' | 'timeline' | 'awards';
-export type OfficeView = 'roster' | 'desk' | 'draft' | 'fa' | 'owner' | 'coach';
-const OFFICE_VIEWS: [OfficeView, string, string][] = [
-  ['roster', 'Roster', 'Roster'],
-  ['desk', 'Trade desk', 'Trades'],
-  ['draft', 'Draft room', 'Draft'],
-  ['fa', 'Free agency', 'Signings'],
-  ['owner', 'Owner', 'Owner'],
-  ['coach', 'Head coach', 'Coach'],
+type Tab = 'season' | 'players' | 'career';
+type PlayersView = 'team' | 'get' | 'coach';
+const PLAYERS_VIEWS: [PlayersView, string][] = [
+  ['team', 'My team'],
+  ['get', 'Get players'],
+  ['coach', 'Coach'],
 ];
 
-/** Something to act on in each office view (a dot on its chip; the reason goes to screen readers). */
-function officeDots(game: GameState): Partial<Record<OfficeView, string>> {
-  const out: Partial<Record<OfficeView, string>> = {};
-  const live = game.phase === 'offseason' || game.phase === 'midseason';
-  if (!live) return out;
-  if (windowStatus(game).open && deskOffers(game).some((o) => offerState(game, o).state === 'open')) out.desk = 'Offers waiting on your desk';
-  const d = draftStatus(game);
-  if (d.open && d.room?.slot && !d.room.done) out.draft = 'Your pick is still to make';
-  if (faStatus(game).open && ownFreeAgents(game).length > 0) out.fa = 'Free agents of yours to decide on';
-  if (game.phase === 'offseason') {
-    const m = currentMandate(game) ?? defaultMandate(game);
-    if (m && !m.agreed) out.owner = 'The mandate is not agreed';
-  }
-  if (hotSeat(game).hot && staffStatus(game).open) out.coach = 'Your coach is on the hot seat';
-  return out;
+/** A detailed screen, opened over a simple one. Back returns to where it was opened. */
+type Detail =
+  | { screen: '' }
+  | { screen: 'desk'; start?: DeskView }
+  | { screen: 'fa'; start?: FaView }
+  | { screen: 'draft' }
+  | { screen: 'owner' }
+  | { screen: 'coach'; start?: string };
+const CLOSED: Detail = { screen: '' };
+const DETAILS: [Exclude<Detail['screen'], ''>, string, string][] = [
+  ['desk', 'Full trade desk', 'Every price, every team, your own offers'],
+  ['draft', 'Draft room', 'The board, scouting reports, trading your pick'],
+  ['fa', 'Free-agency board', 'The salary cap and every offer you can make'],
+  ['owner', 'The owner', 'Negotiate your goal and your budget'],
+];
+
+const isLive = (s: GameState) => s.phase === 'offseason' || s.phase === 'midseason';
+
+/** The number to watch stays the same through a window, unless a move puts it in the bag or puts something bigger within reach. */
+function useGoal(game: GameState | null): Goal | null {
+  const kept = useRef<{ key: string; goal: Goal }>({ key: '', goal: 5 });
+  if (!game || !isLive(game)) return null;
+  const key = `${game.career}:${game.idx}:${game.phase}:${game.teamId}`;
+  const now = kept.current;
+  if (now.key !== key) kept.current = { key, goal: headline(game) };
+  else if (now.goal !== 5 && points(outcome(game).title) >= 5) now.goal = 5;
+  else if (now.goal === 0 && points(outcome(game).reach[1]) >= 5) now.goal = headline(game);
+  else if (now.goal > 0 && now.goal < 5 && points(outcome(game).reach[now.goal]) >= 97) now.goal = headline(game);
+  return kept.current.goal;
 }
 
 export function App() {
   const { game, setGame, restart: endCareer, problem, problemRaw } = useSave();
-  const [tab, setTab] = useState<Tab>('desk');
-  const [rosterView, setRosterView] = useState<OfficeView>('roster');
-  const [deskFocus, setDeskFocus] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('season');
+  const [playersView, setPlayersView] = useState<PlayersView>('team');
+  const [careerView, setCareerView] = useState<CareerView>('compare');
+  const [focus, setFocus] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [more, setMore] = useState(false);
+  const goal = useGoal(game);
   const memo = useRef(new Map<string, number>());
   const restore = useRef<number | null>(null);
-  const officeNav = useRef<HTMLElement>(null);
-  const screen = tab === 'roster' ? `office:${rosterView}` : tab;
-  // The glossary is a pushed view over whatever screen you were on: back and the edge swipe return to it.
+  const screen = tab === 'players' ? `players:${playersView}` : tab === 'career' ? `career:${careerView}` : tab;
+
+  // Two layers can sit over a tab, each a pushed view: a detailed screen, and the glossary over anything.
+  const dt = useNavView<Detail>('detail', CLOSED, (v) => v.screen);
   const gl = useNavView<string>('glossary', '', (v) => v);
+  const detail = dt.view;
   const glossOpen = gl.view !== '';
   useEffect(() => {
     setGlossaryOpener((id) => {
@@ -83,136 +96,97 @@ export function App() {
   // A reload that landed on a pushed card: start from the screen's root.
   useEffect(() => unwindNav(), []);
 
-  // Each tab and office view comes back where it was left.
+  // Each screen comes back where it was left.
   useLayoutEffect(() => {
     if (restore.current === null) return;
     window.scrollTo(0, restore.current);
     restore.current = null;
   }, [screen, game?.idx, game?.phase]);
 
-  // The active office chip stays in view in the scrolling row.
-  useEffect(() => {
-    const nav = officeNav.current;
-    const b = nav?.querySelector<HTMLElement>('button.on');
-    if (!nav || !b || nav.scrollWidth <= nav.clientWidth) return;
-    if (b.offsetLeft < nav.scrollLeft + 8) nav.scrollLeft = b.offsetLeft - 16;
-    else if (b.offsetLeft + b.offsetWidth > nav.scrollLeft + nav.clientWidth - 8) nav.scrollLeft = b.offsetLeft + b.offsetWidth - nav.clientWidth + 16;
-  }, [screen]);
-
   if (!game) return <Title onStart={(mode) => setGame(newGame(mode, Date.now() % 2147483647))} problem={problem} problemRaw={problemRaw} />;
 
-  /** Switch screens. `top`: a genuinely new screen (opened from a card in the inbox), not a return to one. */
-  const show = (t: Tab, v: OfficeView = rosterView, top = false) => {
-    const next = t === 'roster' ? `office:${v}` : t;
+  const closeLayers = () => {
     setMore(false);
-    if (next === screen && !top) {
+    dt.clear();
+    gl.clear();
+    unwindNav();
+  };
+
+  /** Switch screens. `top`: a genuinely new screen, not a return to one. */
+  const show = (t: Tab, v: { players?: PlayersView; career?: CareerView; focus?: string | null } = {}, top = false) => {
+    const next = t === 'players' ? `players:${v.players ?? playersView}` : t === 'career' ? `career:${v.career ?? careerView}` : t;
+    const covered = glossOpen || detail.screen !== '';
+    if (next === screen && !top && !covered) {
       // Tapping the tab you are on: back to its root, then to the top (as iOS does).
+      setMore(false);
       if (!popToRoot()) window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
       return;
     }
-    if (!glossOpen) memo.current.set(screen, window.scrollY);
-    if (glossOpen) gl.reset('', true);
-    else unwindNav();
+    if (!covered) memo.current.set(screen, window.scrollY);
+    closeLayers();
     restore.current = top ? 0 : memo.current.get(next) ?? 0;
+    if (next === screen) window.scrollTo(0, restore.current);
     setTab(t);
-    if (t === 'roster') setRosterView(v);
+    setFocus(v.focus ?? null);
+    if (v.players) setPlayersView(v.players);
+    if (v.career) setCareerView(v.career);
   };
 
-  const step = () => {
-    setGame(advance(game));
-    setDeskFocus(null);
+  const step = (next: GameState) => {
+    setGame(next);
+    setFocus(null);
     memo.current.clear();
-    unwindNav();
+    closeLayers();
     window.scrollTo({ top: 0 });
   };
-  const openDesk = (focus: string | null = null) => {
-    setDeskFocus(focus);
-    show('roster', 'desk', true);
+  const openDetail = (d: Detail, opener?: string) => {
+    setMore(false);
+    dt.push(d, opener);
   };
-  const openOffice = (view: OfficeView) => show('roster', view, true);
-  const deskAvailable = game.phase === 'offseason' || game.phase === 'midseason';
+  const openPlayers = (id?: string) => show('players', { players: 'get', focus: id ?? null }, true);
+
+  /** The detailed desk for one player: the offer builder starts from the best ready-made deal. */
+  const openDesk = (what: 'offer' | 'card', t: Target) => {
+    const opener = `${what === 'offer' ? 'o' : 'r'}:${t.id}`;
+    const deal = what === 'offer' ? readyDeals(game, t.id)[0] : undefined;
+    if (t.way === 'sign') openDetail({ screen: 'fa', start: deal?.offer ? { kind: 'offer', offer: deal.offer } : { kind: 'card', id: t.id } }, opener);
+    else if (what === 'card' || !t.teamId) openDetail({ screen: 'desk', start: { kind: 'card', id: t.id, from: 'home' } }, opener);
+    else {
+      const price = market(game).find((l) => l.id === t.id)?.price ?? 0;
+      openDetail({ screen: 'desk', start: { kind: 'offer', trade: deal?.trade ?? { teamId: t.teamId, get: [t.id], give: [], assets: Math.min(price, game.assets), depth: 0 } } }, opener);
+    }
+  };
+
   const restart = () => {
     setAsking(false);
-    if (glossOpen) gl.reset('', true);
-    else unwindNav();
+    closeLayers();
     memo.current.clear();
     endCareer();
-    setTab('desk');
+    setTab('season');
   };
   const askRestart = () => (game.phase === 'finale' ? restart() : setAsking(true));
 
-  const act = actAt(game.idx);
-  const live = game.phase === 'offseason' || game.phase === 'midseason';
-  const toAnswer = live ? game.inbox.filter((i) => !i.resolved).length : 0;
-  const dots = officeDots(game);
-  // [id, label, short label for narrow screens, icon]
-  const desk = game.phase === 'recap' ? ['Front page', 'Paper', 'paper'] : game.phase === 'finale' ? ['Retrospective', 'Career', 'star'] : ['Inbox', 'Inbox', 'inbox'];
-  const tabs: [Tab, string, string, Parameters<typeof Icon>[0]['name']][] = [
-    ['desk', desk[0], desk[1], desk[2]],
-    ['roster', 'Front office', 'Office', 'office'],
-    ['ledger', 'Ledger', 'Ledger', 'ledger'],
-    ['timeline', 'Timeline', 'Timeline', 'timeline'],
-    ['awards', 'Awards', 'Awards', 'awards'],
+  const live = isLive(game);
+  const toAnswer = storyItems(game).filter((i) => !i.resolved).length;
+  const tabs: [Tab, string, Parameters<typeof Icon>[0]['name']][] = [
+    ['season', game.phase === 'finale' ? 'Career story' : 'Season', game.phase === 'recap' ? 'paper' : 'star'],
+    ['players', 'Players', 'office'],
+    ['career', 'Career', 'awards'],
   ];
+  /** Detailed screens start fresh every window and with every team. */
+  const window_ = `${game.idx}:${game.phase}:${game.teamId}`;
+  const exit: Exit = { leave: dt.back, to: tab === 'season' ? 'Season' : tab === 'players' ? 'Players' : 'Career' };
 
   return (
     <div className="app">
-      <header className={`top${more ? ' open' : ''}`}>
-        {/* Phones: one compact line under the Dynamic Island; tap for the full header. */}
-        <button className="top-bar" aria-expanded={more} aria-controls="top-more" onClick={() => setMore(!more)}>
-          <span className="tb-where">
-            <b>{teamName(game.teamId)}</b> · {seasonLabel(game.idx)} · Year {game.idx + 1}/{SEASONS}
-          </span>
-          {game.phase !== 'finale' && <MetersCompact game={game} />}
-          <span className="tb-more" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18">
-              <path d="m6 9.5 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
-          <span className="sr">{more ? 'Hide' : 'Show'} the meters in full, the mandate and the menu</span>
-        </button>
-        <div className="top-more" id="top-more">
-          <div className="top-row">
-            <span className="wordmark">24 Seasons</span>
-            <span className="top-links">
-              <BackupLink />
-              <button className="link restart" onClick={askRestart}>
-                New career
-              </button>
-            </span>
-          </div>
-          <div className="where">
-            <strong>{teamName(game.teamId)}</strong>
-            <span>
-              Year {game.idx + 1} of {SEASONS} · {seasonLabel(game.idx)}
-            </span>
-            <span className="act">
-              Act {act.n}: {act.name}
-            </span>
-          </div>
-          {game.phase !== 'finale' && <Meters game={game} />}
-          {live && <MandateLine game={game} onOpen={() => openOffice('owner')} />}
-          <button className="link glossary-link" onClick={() => openGlossary()}>
-            How this game works
-          </button>
-        </div>
-      </header>
+      <Header game={game} goal={goal} open={more} setOpen={setMore} onOwner={() => openDetail({ screen: 'owner' })} onRestart={askRestart} />
 
       <nav className="tabs" aria-label="Views">
-        {tabs.map(([id, label, short, icon]) => (
+        {tabs.map(([id, label, icon]) => (
           <button key={id} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => show(id)}>
             <Icon name={icon} />
-            <span className="tab-label">
-              {label === short ? (
-                label
-              ) : (
-                <>
-                  <span className="long">{label}</span>
-                  <span className="short">{short}</span>
-                </>
-              )}
-            </span>
-            {id === 'desk' && toAnswer > 0 && (
+            <span className="tab-label">{label}</span>
+            {id === 'season' && toAnswer > 0 && (
               <span className="badge" aria-label={`, ${toAnswer} to answer`}>
                 {toAnswer}
               </span>
@@ -221,59 +195,75 @@ export function App() {
         ))}
       </nav>
 
-      <main className={glossOpen ? 'gl-open' : undefined}>
+      <main className={glossOpen || detail.screen ? 'covered' : undefined}>
         {glossOpen && <Glossary focus={gl.view} onBack={gl.back} />}
-        {tab === 'roster' && (
+        {detail.screen !== '' && (
+          <div className={`layer${glossOpen ? ' under' : ''}`} key={`${detail.screen}:${window_}`}>
+            {detail.screen === 'desk' && <TradeDesk game={game} onChange={setGame} start={detail.start} exit={exit} />}
+            {detail.screen === 'fa' && <FreeAgency game={game} onChange={setGame} start={detail.start} exit={exit} />}
+            {detail.screen === 'draft' && <DraftRoom game={game} onChange={setGame} exit={exit} />}
+            {detail.screen === 'owner' && <Owner game={game} onChange={setGame} exit={exit} />}
+            {detail.screen === 'coach' && <Coach game={game} onChange={setGame} start={detail.start} exit={exit} />}
+          </div>
+        )}
+
+        {tab === 'season' && (
+          <Season
+            game={game}
+            plan={
+              <Plan
+                key={window_}
+                game={game}
+                goal={goal ?? 5}
+                onChange={setGame}
+                onChoose={(item, choice) => {
+                  const next = choose(game, item, choice);
+                  setGame(next);
+                  // "Go and get him": straight to the deals for the star he named.
+                  if (next !== game && choice === 'pursue' && next.want) openPlayers(next.want);
+                }}
+                onNext={() => step(startSeason(game))}
+                openCoach={() => show('players', { players: 'coach' }, true)}
+                openPlayers={openPlayers}
+                openTeam={() => show('players', { players: 'team' }, true)}
+                openDraft={() => openDetail({ screen: 'draft' })}
+                openOffer={() => openDetail({ screen: 'desk' })}
+              />
+            }
+            recap={<Recap game={game} onNext={() => step(advance(game))} />}
+            finale={<Finale game={game} onRestart={askRestart} />}
+          />
+        )}
+
+        {tab === 'players' && (
           <section>
-            <nav className="seg office" aria-label="Front office" ref={officeNav}>
-              {OFFICE_VIEWS.map(([id, long, short]) => (
-                <button
-                  key={id}
-                  className={rosterView === id ? 'on' : ''}
-                  aria-current={rosterView === id ? 'page' : undefined}
-                  aria-describedby={dots[id] ? `dot-${id}` : undefined}
-                  onClick={() => show('roster', id)}
-                >
-                  <span className="long">{long}</span>
-                  <span className="short">{short}</span>
-                  {dots[id] && (
-                    <span className="dot" id={`dot-${id}`} aria-hidden="true">
-                      <span className="sr">{dots[id]}</span>
-                    </span>
-                  )}
-                </button>
-              ))}
-            </nav>
-            {rosterView === 'roster' && <Roster game={game} onChange={setGame} onOpenDesk={deskAvailable ? () => openDesk() : undefined} />}
-            {rosterView === 'desk' && <TradeDesk key={`${game.idx}:${game.phase}:${deskFocus ?? ''}`} game={game} onChange={setGame} focus={deskFocus} />}
-            {rosterView === 'draft' && <DraftRoom key={`${game.idx}:${game.phase}:${game.teamId}`} game={game} onChange={setGame} />}
-            {rosterView === 'fa' && <FreeAgency key={`${game.idx}:${game.phase}:${game.teamId}`} game={game} onChange={setGame} />}
-            {rosterView === 'coach' && <Coach key={`${game.idx}:${game.phase}:${game.teamId}`} game={game} onChange={setGame} />}
-            {rosterView === 'owner' && <Owner key={`${game.idx}:${game.phase}:${game.teamId}`} game={game} onChange={setGame} />}
+            <Segments label="Players" list={PLAYERS_VIEWS} on={playersView} pick={(v) => show('players', { players: v })} />
+            {playersView === 'team' && <MyTeam key={window_} game={game} goal={goal ?? 5} onChange={setGame} openPlayers={() => openPlayers()} openDesk={() => openDetail({ screen: 'desk' })} />}
+            {playersView === 'get' && <GetPlayers key={`${window_}:${focus ?? ''}`} game={game} goal={goal ?? 5} onChange={setGame} focus={focus} openDesk={openDesk} />}
+            {playersView === 'coach' && <CoachPick key={window_} game={game} goal={goal ?? 5} onChange={setGame} openReport={(id) => openDetail({ screen: 'coach', start: id }, id ? `full:${id}` : 'full')} />}
+            {live && (
+              <Fold id="details" className="card details" level={3} openWide={false} title="Detailed screens" summary="For when you want every number">
+                <ul className="links">
+                  {DETAILS.map(([id, label, note]) => (
+                    <li key={id}>
+                      <button data-nav={`dt:${id}`} onClick={() => openDetail({ screen: id }, `dt:${id}`)}>
+                        <b>{label}</b>
+                        <small>{note}</small>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </Fold>
+            )}
           </section>
         )}
-        {tab === 'ledger' && <Ledger game={game} />}
-        {tab === 'timeline' && <Timeline game={game} />}
-        {tab === 'awards' && <Awards game={game} />}
-        {tab === 'desk' &&
-          (game.phase === 'recap' ? (
-            <Recap game={game} onNext={step} />
-          ) : game.phase === 'finale' ? (
-            <Finale game={game} onRestart={askRestart} />
-          ) : (
-            <Inbox
-              game={game}
-              onChoose={(item, choice) => {
-                const next = choose(game, item, choice);
-                setGame(next);
-                // "Go after a star" and "Go and get him" open the desk (his card first, when he named one).
-                if (next !== game && (choice === 'desk' || choice === 'pursue')) openDesk(choice === 'pursue' ? next.want ?? null : null);
-              }}
-              onOpenDesk={deskAvailable ? () => openDesk(game.want ?? null) : undefined}
-              onOpenOffice={openOffice}
-              onNext={step}
-            />
-          ))}
+
+        {tab === 'career' && (
+          <section>
+            <Segments label="Career" list={CAREER_VIEWS} on={careerView} pick={(v) => show('career', { career: v })} />
+            <Career game={game} view={careerView} />
+          </section>
+        )}
       </main>
 
       <footer className="fine">An unofficial fan-made alternate history. Not affiliated with the NBA, its teams or any player. Every message and quote is fiction.</footer>
@@ -281,8 +271,8 @@ export function App() {
       <TopButton />
       <Sheet open={asking} title="Abandon this career?" onClose={() => setAsking(false)}>
         <p className="note">
-          {teamName(game.teamId)}, year {game.idx + 1} of {SEASONS}. Starting over ends this career; you cannot pick it up again.{' '}
-          {shelvable(game) ? 'It will be kept under past careers, on the title screen.' : 'It is too short to be kept under past careers.'}
+          {teamName(game.teamId)}, {seasonLabel(game.idx)}, year {game.idx + 1} of {SEASONS}. Starting over ends this career; you cannot pick it up again.{' '}
+          {shelvable(game) ? 'It will be kept under Career, Past careers.' : 'It is too short to be kept under Past careers.'}
         </p>
         <div className="sheet-actions">
           <button className="primary wide" data-autofocus onClick={() => setAsking(false)}>
@@ -297,3 +287,27 @@ export function App() {
   );
 }
 
+/** The Season tab: the current step of the year. */
+function Season({ game, plan, recap, finale }: { game: GameState; plan: ReactNode; recap: ReactNode; finale: ReactNode }) {
+  switch (game.phase) {
+    // The played playoffs go here, between the deadline and the review: case 'playoffs': return playoffs;
+    case 'recap':
+      return <>{recap}</>;
+    case 'finale':
+      return <>{finale}</>;
+    default:
+      return <>{plan}</>;
+  }
+}
+
+function Segments<T extends string>({ label, list, on, pick }: { label: string; list: [T, string][]; on: T; pick: (v: T) => void }) {
+  return (
+    <nav className="seg main" aria-label={label}>
+      {list.map(([id, text]) => (
+        <button key={id} className={on === id ? 'on' : ''} aria-current={on === id ? 'page' : undefined} onClick={() => pick(id)}>
+          {text}
+        </button>
+      ))}
+    </nav>
+  );
+}

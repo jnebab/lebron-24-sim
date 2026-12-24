@@ -489,7 +489,7 @@ export interface Mandate {
   forgive: number;
   /** How the terms came about */
   kind: 'default' | 'stretch' | 'retool' | 'plan';
-  /** Picks & cap the owner puts in for a promise (paid when agreed) */
+  /** Chips the owner puts in for a promise (paid when agreed) */
   injection: number;
   /** Agreed: the terms bind for the season */
   agreed: boolean;

@@ -11,6 +11,7 @@
  * Every rating and effect is the game's own model, not a real statistic.
  */
 import { benchLose } from './bench';
+import { chipCount } from './prices';
 import { actAt, seasonLength } from './data';
 import { hash, NEUTRAL_FIT, type FitMod } from './players';
 import type { Coach, CoachRatings, CoachSystem, CoachTier, GameState } from './types';
@@ -202,9 +203,9 @@ const LEAN: Record<string, CoachSystem> = { 'first-timer': 'pace', 'veteran assi
 const KEYS: (keyof CoachRatings)[] = ['offence', 'defence', 'development', 'stars', 'playoffs'];
 
 export const TIER_LABEL: Record<CoachTier, string> = { budget: 'Budget', standard: 'Standard', premium: 'Premium' };
-/** Picks & cap to hire, by tier */
+/** Chips to hire, by tier */
 export const HIRE_COST: Record<CoachTier, number> = { budget: 0, standard: 2, premium: 5 };
-/** Picks & cap owed per remaining season when you fire him, by tier */
+/** Chips owed per remaining season when you fire him, by tier */
 export const BUYOUT_COST: Record<CoachTier, number> = { budget: 1, standard: 2, premium: 3 };
 
 function tierFor(r: CoachRatings): CoachTier {
@@ -251,7 +252,7 @@ export function incumbentCoach(career: number, teamId: string, idx: number): Coa
 
 /** The neutral coach: a balanced system and league-average ratings (for tests and the balance baseline). */
 export function neutralCoach(teamId: string, idx: number): Coach {
-  return { id: `neutral:${teamId}:${idx}`, archetype: 'Adaptable veteran head coach', background: 'coach, average in every way the model measures', age: 52, experience: 6, system: 'balanced', ratings: { ...NEUTRAL_RATINGS }, tier: 'standard', until: idx + 2, since: idx, teamId, rapport: 50 };
+  return { id: `neutral:${teamId}:${idx}`, archetype: 'Adaptable veteran head coach', background: 'coach, average in every way', age: 52, experience: 6, system: 'balanced', ratings: { ...NEUTRAL_RATINGS }, tier: 'standard', until: idx + 2, since: idx, teamId, rapport: 50 };
 }
 
 export type StaffWindow = 'summer' | 'deadline';
@@ -370,7 +371,7 @@ export function hotSeat(s: GameState): { hot: boolean; why: string } {
 }
 
 export interface ChangeCost {
-  /** Buyout of the current coach plus the new one's price, in picks & cap */
+  /** Buyout of the current coach plus the new one's price, in chips */
   assets: number;
   patience: number;
   trust: number;
@@ -389,7 +390,7 @@ export function changeCost(s: GameState, c: Coach): ChangeCost {
   let patience = 0;
   if (left > 0) {
     patience -= Math.round(left * 2);
-    lines.push(`${left} ${left === 1 ? 'season' : 'seasons'} left on his deal: a ${buyout}-point buyout and ${Math.round(left * 2)} owner patience.`);
+    lines.push(`${left} ${left === 1 ? 'season' : 'seasons'} left on his deal: a ${buyout}-chip buyout and ${Math.round(left * 2)} owner patience.`);
   } else lines.push('His contract has run out: no buyout.');
   if (c.tier === 'premium') {
     patience -= 3;
@@ -452,7 +453,7 @@ export function hireCoach(prev: GameState, id: string): StaffResult {
   const c = candidates(prev).find((x) => x.id === id);
   if (!c) return { state: prev, ok: false, message: 'That candidate is not available.' };
   const cost = changeCost(prev, c);
-  if (cost.assets > prev.assets) return { state: prev, ok: false, message: `The change costs ${cost.assets} picks & cap; you have ${prev.assets}.` };
+  if (cost.assets > prev.assets) return { state: prev, ok: false, message: `The change costs ${chipCount(cost.assets)}; you have ${prev.assets}.` };
   const s = structuredClone(prev);
   const old = s.coach;
   s.assets = clamp(s.assets - cost.assets);
@@ -462,7 +463,7 @@ export function hireCoach(prev: GameState, id: string): StaffResult {
   s.coach = { ...c, since: s.idx, rapport: clamp(45 + op * 4) };
   s.staff = { changed: staffKey(s), news: [...(s.staff?.news ?? [])] };
   const when = s.phase === 'midseason' ? 'at the deadline' : 'in the summer';
-  const line = `Coaching change ${when}: you let the ${old.archetype.toLowerCase()} go${cost.buyout ? ` (a ${cost.buyout}-point buyout)` : ''} and hired a ${c.archetype.toLowerCase()} (${SYSTEMS[c.system].label.toLowerCase()}).`;
+  const line = `Coaching change ${when}: you let the ${old.archetype.toLowerCase()} go${cost.buyout ? ` (a ${cost.buyout}-chip buyout)` : ''} and hired a ${c.archetype.toLowerCase()} (${SYSTEMS[c.system].label.toLowerCase()}).`;
   s.staff.news.push(line);
   s.news.push(line);
   return { state: s, ok: true, message: line };
@@ -488,7 +489,7 @@ export function seasonRapport(s: GameState, level: number, heavy: boolean): void
   s.coach = { ...s.coach, rapport: clamp(Math.round(s.coach.rapport + d)) };
   // Champions get raided: rivals hire his best assistants, and his strongest suit slips a point.
   if (level === 5) {
-    // A title-winning coach who is better than average gets paid: the raise comes out of picks & cap.
+    // A title-winning coach who is better than average gets paid: the raise comes out of chips.
     const best = Math.max(s.coach.ratings.offence, s.coach.ratings.defence, s.coach.ratings.playoffs);
     if (best >= 6) {
       const raise = best >= 8 ? 6 : 4;
@@ -497,7 +498,7 @@ export function seasonRapport(s: GameState, level: number, heavy: boolean): void
       const poached = (best - 5) * 2;
       s.depth = clamp(s.depth - poached);
       const who = benchLose(s, poached, 'poached');
-      s.news.push(`The title-winning head coach got a raise (${raise} picks & cap), and rivals poached role players his staff had developed${who ? ` (${who})` : ''}: −${poached} depth.`);
+      s.news.push(`The title-winning head coach got a raise (${chipCount(raise)}), and rivals poached role players his staff had developed${who ? ` (${who})` : ''}: −${poached} depth.`);
     }
     // Every above-average side of his staff loses its best assistant.
     const r = { ...s.coach.ratings };
@@ -535,7 +536,7 @@ export function interimChange(s: GameState): string | null {
   s.trust = clamp(s.trust + pick.cost.trust);
   s.coach = { ...pick.c, since: s.idx, rapport: clamp(45 + lebronOpinion(s, pick.c).score * 4) };
   s.staff = { changed: staffKey(s), news: [...(s.staff?.news ?? [])] };
-  const line = `Coaching change at the deadline: you let the ${old.archetype.toLowerCase()} go${pick.cost.buyout ? ` (a ${pick.cost.buyout}-point buyout)` : ''} and named a ${pick.c.archetype.toLowerCase()} interim head coach (${SYSTEMS[pick.c.system].label.toLowerCase()}).`;
+  const line = `Coaching change at the deadline: you let the ${old.archetype.toLowerCase()} go${pick.cost.buyout ? ` (a ${pick.cost.buyout}-chip buyout)` : ''} and named a ${pick.c.archetype.toLowerCase()} interim head coach (${SYSTEMS[pick.c.system].label.toLowerCase()}).`;
   s.staff.news.push(line);
   s.news.push(line);
   return line;

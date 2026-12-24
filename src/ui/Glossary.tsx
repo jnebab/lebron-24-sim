@@ -11,21 +11,19 @@ function InSixtySeconds() {
       <dl>
         <div>
           <dt>Each summer</dt>
-          <dd>
-            Read your messages in the Inbox. Every reply moves the five meters at the top: trust, cast, picks and cap, owner patience and mileage. Then, if you want, use the Front office: draft a player, sign free agents, trade for a star, set the rotation. Agree the owner’s terms for the season, then tap Start the season.
-          </dd>
+          <dd>Answer the message on the Season tab. Set the plan: LeBron’s minutes, who runs the offence, the owner’s goal. Get better players if you can. Every option shows what it does before you pick it. Then tap Start the season.</dd>
         </div>
         <div>
           <dt>At the trade deadline</dt>
-          <dd>One more short inbox, about 50 games in. The Trade Desk, the coach and the rotation open again, and the record so far is locked in. Tap Play out the season.</dd>
+          <dd>About 50 games in, you can change the plan and make trades once more.</dd>
         </div>
         <div>
           <dt>What wins titles</dt>
-          <dd>A strong cast that fits around LeBron (65 or more is contender level), a LeBron who trusts you, a body that is not worn down, and some luck. Even a 30% favourite misses seven years in ten.</dd>
+          <dd>Good players who fit around LeBron, a LeBron who is happy with you, a body that is not worn down, and some luck. Even a 30% favourite misses seven years in ten.</dd>
         </div>
         <div>
           <dt>What gets you fired</dt>
-          <dd>Owner patience at 20 or below. It falls when seasons miss the owner’s target and when you spend past his budget. Then LeBron saves your job at a cost, or you follow him to a new team.</dd>
+          <dd>An owner who runs out of patience. It drops when you miss his goal or overspend. On the hot seat, LeBron saves your job at a cost, or you follow him to a new team.</dd>
         </div>
       </dl>
       <p className="note model">Every number about a player is this game’s own estimate for an alternate timeline, not a real statistic. Every message and quote is fiction.</p>

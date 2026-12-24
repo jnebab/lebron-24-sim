@@ -16,7 +16,7 @@
  * new state (structuredClone); the helpers that take a draft state say so.
  */
 import { benchAdd, benchLabel, incomingPlayers, joinNames, makePlayer } from './bench';
-import { picksAndCap } from './prices';
+import { chipCount } from './prices';
 import { FIRST_YEAR, SEASONS, TEAMS, actAt, teamLabel } from './data';
 import { EVENTS } from './events';
 import { ARRIVAL_MIN, MAX_COSTARS, addCostar, onRoster, placeStar, prospectDesc, rivalField, syncCast, walkTo } from './league';
@@ -33,9 +33,9 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 export const BOARD_SIZE = 30;
 /** Prospects on the board: the first round's worth plus the best of the rest, so a late pick still has choices. */
 export const CLASS_SIZE = 40;
-/** Scouting reports the staff can write each summer before they cost picks & cap. */
+/** Scouting reports the staff can write each summer before they cost chips. */
 export const FREE_REPORTS = 3;
-/** Picks & cap per extra report (travel, workouts, private medicals). */
+/** Chips per extra report (travel, workouts, private medicals). */
 export const REPORT_COST = 2;
 /** Reports per prospect: the second one reveals his ceiling band. */
 export const MAX_REPORTS = 2;
@@ -53,7 +53,7 @@ export function expectedPeak(rank: number): number {
   return 3.5 + 11 * Math.exp(-(rank - 1) / 5.5);
 }
 
-/** What a pick is worth on the trade market, in picks & cap points. Same scale as the Trade Desk's prices. */
+/** What a pick is worth on the trade market, in chips. Same scale as the Trade Desk's prices. */
 export function pickValue(slot: number): number {
   return Math.round((1.5 + 12.5 * Math.exp(-(slot - 1) / 6.5)) * 10) / 10;
 }
@@ -303,7 +303,7 @@ export function projectedSlots(s: GameState): Record<string, number> {
 export function officeClosed(s: GameState): string | undefined {
   if (s.phase !== 'offseason') return 'The draft and free agency happen in the summer.';
   const blocking = s.inbox.find((i) => !i.resolved && EVENTS[i.id]?.blocking);
-  if (blocking) return `Answer "${EVENTS[blocking.id].subject(s)}" in the inbox first.`;
+  if (blocking) return `Answer "${EVENTS[blocking.id].subject(s)}" on the Season tab first.`;
   return undefined;
 }
 
@@ -584,12 +584,12 @@ export function scout(prev: GameState, id: string): DraftResult {
   const have = st.room.scouted[id] ?? 0;
   if (have >= MAX_REPORTS) return fail(prev, 'Your scouts have already seen everything there is to see.');
   const cost = reportCost(prev);
-  if (cost > prev.assets) return fail(prev, `An extra report costs ${picksAndCap(cost)}; you have ${prev.assets}.`);
+  if (cost > prev.assets) return fail(prev, `An extra report costs ${chipCount(cost)}; you have ${prev.assets}.`);
   const s = structuredClone(prev);
   s.assets = clamp(s.assets - cost);
   s.draft!.scouted[id] = have + 1;
   s.draft!.reports += 1;
-  return { state: s, ok: true, message: `${have === 0 ? 'Report' : 'Second report'} on ${nameOf(s, id)} filed${cost ? ` for ${picksAndCap(cost)}` : ''}.` };
+  return { state: s, ok: true, message: `${have === 0 ? 'Report' : 'Second report'} on ${nameOf(s, id)} filed${cost ? ` for ${chipCount(cost)}` : ''}.` };
 }
 
 export interface PickEval {
@@ -622,7 +622,7 @@ export function tradeUpEval(s: GameState, target: number, assets: number, future
   else if (!slot) problems.push('You do not have a pick in this draft.');
   else if (target >= slot) problems.push('Pick an earlier slot than yours.');
   if (room && room.moves >= MAX_PICK_MOVES) problems.push(`You have made ${MAX_PICK_MOVES} pick trades this summer.`);
-  if (assets > s.assets) problems.push(`You have ${picksAndCap(s.assets)}, not ${assets}.`);
+  if (assets > s.assets) problems.push(`You have ${chipCount(s.assets)}, not ${assets}.`);
   if (future && !canTradeFuture(s)) problems.push('Next year\'s first is not yours to trade.');
   const owners = draftOwners(s);
   const teamId = owners[Math.max(0, target - 1)] ?? s.teamId;
@@ -641,8 +641,8 @@ export function tradeUpEval(s: GameState, target: number, assets: number, future
   if (!accepted && problems.length === 0) {
     const gap = ask - offered;
     const need = Math.ceil(gap / pref.assets);
-    if (assets + need <= s.assets) close = `Add ${picksAndCap(need)} to get it done.`;
-    else if (!future && canTradeFuture(s) && Math.ceil(Math.max(0, gap - fut.value * pref.assets) / pref.assets) + assets <= s.assets) close = `Add next year's first${gap - fut.value * pref.assets > 0 ? ` and ${picksAndCap(Math.ceil((gap - fut.value * pref.assets) / pref.assets))}` : ''} to get it done.`;
+    if (assets + need <= s.assets) close = `Add ${chipCount(need)} to get it done.`;
+    else if (!future && canTradeFuture(s) && Math.ceil(Math.max(0, gap - fut.value * pref.assets) / pref.assets) + assets <= s.assets) close = `Add next year's first${gap - fut.value * pref.assets > 0 ? ` and ${chipCount(Math.ceil((gap - fut.value * pref.assets) / pref.assets))}` : ''} to get it done.`;
     else close = 'You do not have enough to move that far up.';
   }
   return { teamId, valid: problems.length === 0, problems, ask, offered, accepted, reasons, close };
@@ -665,7 +665,7 @@ export function tradeUp(prev: GameState, target: number, assets: number, future:
   swapPick(s, from, target, ev.teamId);
   s.assets = clamp(s.assets - assets);
   if (future) s.picksOwed[String(s.idx + 1)] = ev.teamId;
-  const paid = [assets ? `${picksAndCap(assets)}` : '', future ? 'next year\'s first' : ''].filter(Boolean).join(' and ');
+  const paid = [assets ? chipCount(assets) : '', future ? 'next year\'s first' : ''].filter(Boolean).join(' and ');
   const line = `Traded up from No. ${from} to No. ${target} with ${teamLabel(ev.teamId, s.idx)}, sending ${paid || 'nothing'}.`;
   s.news.push(line);
   return { state: s, ok: true, message: line };
@@ -700,7 +700,7 @@ export function tradeDown(prev: GameState, to: number): DraftResult {
   const from = s.draft!.slot!;
   swapPick(s, from, to, offer.teamId);
   s.assets = clamp(s.assets + offer.assets);
-  const line = `Traded down from No. ${from} to No. ${to} with ${teamLabel(offer.teamId, s.idx)} for ${picksAndCap(offer.assets)}.`;
+  const line = `Traded down from No. ${from} to No. ${to} with ${teamLabel(offer.teamId, s.idx)} for ${chipCount(offer.assets)}.`;
   s.news.push(line);
   return { state: s, ok: true, message: line };
 }
@@ -712,7 +712,7 @@ export interface PickSale {
   pitch: string;
 }
 
-/** Selling the pick outright (picks & cap back) or for a rotation veteran now (depth). */
+/** Selling the pick outright (chips back) or for a rotation veteran now (depth). */
 export function pickSales(s: GameState): PickSale[] {
   const room = draftStatus(s).room;
   const slot = room?.slot;
@@ -728,7 +728,7 @@ export function pickSales(s: GameState): PickSale[] {
   const buyer = pickTeam('rebuilding', 'assets');
   const vets = pickTeam('contending', 'depth');
   return [
-    { kind: 'assets', teamId: buyer, amount: Math.max(1, Math.floor(pv * 0.8)), pitch: `${teamLabel(buyer, s.idx)} are rebuilding and want another first: they pay in future picks and cap room.` },
+    { kind: 'assets', teamId: buyer, amount: Math.max(1, Math.floor(pv * 0.8)), pitch: `${teamLabel(buyer, s.idx)} are rebuilding and want another first: they pay in chips.` },
     { kind: 'depth', teamId: vets, amount: Math.max(1, Math.round(pv * 0.5)), pitch: `${teamLabel(vets, s.idx)} are contending and will send rotation veterans for a cheap rookie.` },
   ];
 }
@@ -749,7 +749,7 @@ export function sellPick(prev: GameState, kind: 'assets' | 'depth'): DraftResult
   let line: string;
   if (kind === 'assets') {
     s.assets = clamp(s.assets + sale.amount);
-    line = `Sold the No. ${slot} pick to ${teamLabel(sale.teamId, s.idx)} for ${picksAndCap(sale.amount)}.`;
+    line = `Sold the No. ${slot} pick to ${teamLabel(sale.teamId, s.idx)} for ${chipCount(sale.amount)}.`;
   } else {
     const was = s.depth;
     s.depth = clamp(s.depth + sale.amount);
@@ -923,7 +923,7 @@ export function resolveProspect(s: GameState, id: string, keep: boolean): boolea
     p.deal = { start: s.idx, end: d.end, tier: d.tier };
     if (p.star) {
       s.contracts[p.star] = p.deal;
-      s.news.push(`Re-signed ${mention(p)}, drafted in ${FIRST_YEAR + p.drafted}, for ${picksAndCap(cost)}.`);
+      s.news.push(`Re-signed ${mention(p)}, drafted in ${FIRST_YEAR + p.drafted}, for ${chipCount(cost)}.`);
     } else {
       // A generated player on his second deal is a full rotation player now: he joins the role players.
       const add = Math.round(prospectNow(p, s.idx).value * GRADUATE_SHARE);
@@ -933,7 +933,7 @@ export function resolveProspect(s: GameState, id: string, keep: boolean): boolea
       // He joins the bench as himself: his archetype, age and grades.
       const v = Math.round(s.depth) - Math.round(was);
       if (v > 0) benchAdd(s, [graduate(s, p, v)], { key: `grad:${p.id}`, cause: 'draft', how: 'drafted' });
-      s.news.push(`Re-signed ${mention(p)}, drafted in ${FIRST_YEAR + p.drafted}, for ${picksAndCap(cost)}: he joins the rotation for good (+${add} depth).`);
+      s.news.push(`Re-signed ${mention(p)}, drafted in ${FIRST_YEAR + p.drafted}, for ${chipCount(cost)}: he joins the rotation for good (+${add} depth).`);
     }
     syncCast(s);
     return true;

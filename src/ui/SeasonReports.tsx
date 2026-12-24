@@ -77,7 +77,7 @@ export function Report({ r, n, idx }: { r: Checkpoint; n: number; idx: number })
         </>
       )}
       <h4>
-        <Term id="wear">Mileage</Term>
+        <Term id="wear">Body wear</Term>
       </h4>
       <p className="note">{r.wear}</p>
       <h4>What the data says</h4>
@@ -134,7 +134,7 @@ export function ReportsHowTo() {
     <Fold id="glossary" openWide={false} className="howto" title="How to read the reports">
       <dl>
         <dt>Checkpoints</dt>
-        <dd>Reports at about 20 games, at the trade deadline (about 50) and at about 60, scaled for short seasons. The first two arrive with the deadline inbox; the third with the season review.</dd>
+        <dd>Reports at about 20 games, at the trade deadline (about 50) and at about 60, scaled for short seasons. The first two are on the Season tab at the deadline; the third comes with the season review.</dd>
         <dt>Record, pace and seed</dt>
         <dd>The record so far, the 82-game pace it is on, and where it would seed in the conference today. The deadline record is locked in: changes you make at the deadline shape the rest of the season.</dd>
         <dt>Offence and defence</dt>

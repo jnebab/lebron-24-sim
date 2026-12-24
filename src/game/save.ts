@@ -112,10 +112,13 @@ function tryOut(state: GameState): void {
   yourTotals(s);
 }
 
+/** Lines written before draft picks and cap room were called chips (moves, offers on the desk) keep the words of their day: say it the way the screens do now. */
+const inTodaysWords = (raw: string): string => raw.replace(/\b1 picks (?:&|and) cap\b/g, '1 chip').replace(/\bpicks (?:&|and) cap\b/g, 'chips');
+
 export function readSave(raw: string): ReadResult {
   let data: unknown;
   try {
-    data = JSON.parse(raw);
+    data = JSON.parse(inTodaysWords(raw));
   } catch {
     return { kind: 'damaged', reason: 'the text is cut off or scrambled' };
   }

@@ -1,0 +1,201 @@
+/*
+ * The simple screens: the header's status in words, the season plan and its controls, one list of players,
+ * and the layers (a detailed screen, the glossary) that sit over them. Loaded last. Same tokens as the rest.
+ */
+
+/* ---------- Header: the state of things in words; tap for the numbers ---------- */
+.top { padding-top: calc(8px + env(safe-area-inset-top)); }
+.top-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px;
+  column-gap: 8px;
+  row-gap: 3px;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 7px 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  color: var(--ink);
+}
+html.phone .top { padding-top: env(safe-area-inset-top); }
+html.phone .top-bar:active { box-shadow: none; opacity: 0.7; }
+.tb-where { grid-column: 1; font-size: 13px; line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-where b { color: var(--ink); font-family: var(--serif); font-size: 14px; }
+.tb-more { grid-column: 2; grid-row: 1 / span 2; display: grid; place-items: center; color: var(--muted); transition: transform 0.2s ease; }
+.top.open .tb-more { transform: rotate(180deg); }
+.words { grid-column: 1; display: flex; justify-content: space-between; gap: 6px; min-width: 0; max-width: 460px; }
+.word { display: grid; min-width: 0; line-height: 1.2; }
+.word-l { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.word b { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.word.is-warn b { color: var(--gold); }
+.word.is-bad b { color: var(--bad); }
+@media (max-width: 375px) {
+  .words { gap: 4px; }
+  .word b { font-size: 12px; }
+}
+@media (min-width: 601px) {
+  .tb-where { font-size: 15px; }
+  .tb-where b { font-size: 18px; }
+  .words { justify-content: flex-start; gap: 24px; max-width: none; }
+  .word b { font-size: 15px; }
+  .word-l { font-size: 12px; }
+}
+.top-more { padding: 4px 0 12px; }
+.top-more .act { font-size: 13px; color: var(--gold); }
+.top-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.top-row .link { font-weight: 600; color: var(--ink); }
+html.phone .top-row .link { margin: 0; }
+html.phone .top-row .restart { padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; color: var(--bad); }
+
+/* ---------- Layers: a detailed screen or the glossary over the tab you were on ---------- */
+main.covered > :not(.layer):not(.glossary), main > .layer.under { display: none !important; }
+.layer > section { display: grid; gap: 16px; }
+.layer .desk-title { width: 100%; }
+
+/* ---------- Segments under a tab ---------- */
+.seg.main { position: relative; }
+.seg.main { display: flex; }
+.seg.main button { flex: 1 1 auto; min-width: 0; min-height: 44px; padding-left: 4px; padding-right: 4px; font-size: 14px; white-space: nowrap; }
+.seg button.on { font-weight: 700; }
+
+/* ---------- The one number worth watching ---------- */
+.plan { gap: 12px !important; }
+.plan-head { display: grid; gap: 2px; }
+.plan-head .phase { font-size: 18px; }
+.plan-head .act-name { color: var(--gold); }
+.big { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 14px; align-items: center; }
+.big-num { position: relative; font: 800 54px/1 var(--serif); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; min-width: 1.5em; }
+.big-num i { font: 700 26px/1 var(--serif); margin-left: 2px; }
+.big-bump { position: absolute; right: 0; top: -2px; font: 700 14px/1 var(--sans); letter-spacing: 0; animation: bump 0.35s ease-out; }
+@keyframes bump { from { transform: translateY(8px); opacity: 0; } }
+.big-label { font: 700 17px/1.25 var(--serif); }
+.big .note { font-size: 14px; line-height: 1.35; }
+.big .flash { grid-column: 1 / -1; margin-top: 8px; }
+
+/* ---------- The story message ---------- */
+.msg.open { border-width: 2px; border-color: var(--accent); }
+.msg-top { display: grid; gap: 1px; padding: 10px 14px 4px; }
+.msg-top .subject { font: 700 18px/1.25 var(--serif); }
+.msg-left { margin-left: auto; font-variant-numeric: tabular-nums; }
+.msg .msg-body { padding: 0 14px 12px; gap: 10px; }
+.msg.done .msg-body { padding-top: 10px; gap: 6px; }
+.msg.done .text { font-size: 15px; }
+.msg .choices { gap: 6px; }
+html.phone .msg .choice { padding: 8px 12px; min-height: 48px; }
+.msg .choice small { line-height: 1.3; }
+
+/* ---------- Controls: every option shows what it does before you pick it ---------- */
+.ctl { display: grid; gap: 6px; }
+.ctl + .ctl, .line-row { border-top: 1px solid var(--line); padding-top: 12px; }
+.card .ctl h4 { margin: 0; font: 600 15px/1.3 var(--sans); }
+.opts { display: grid; gap: 6px; }
+.opt {
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 6px 1px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  text-align: center;
+  line-height: 1.25;
+}
+.opt b { font-size: 15px; overflow-wrap: anywhere; }
+.opt small { font-size: 12px; letter-spacing: -0.01em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.opt small.up { color: var(--good); }
+.opt small.down { color: var(--bad); }
+.opt.on { background: var(--ink); border-color: var(--ink); color: var(--bg); box-shadow: 0 0 0 1px var(--ink); }
+.opt.on b::before { content: '✓ '; content: '✓ ' / ''; font-size: 0.85em; }
+.opt.on small { color: inherit; opacity: 0.8; }
+.opt:disabled { border-style: dashed; }
+.opt:disabled b { color: var(--muted); }
+
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 4px 0; background: none; border: 0; text-align: left; font-weight: 600; font-size: 15px; }
+.switch small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+.switch i { position: relative; flex: none; width: 50px; height: 30px; border-radius: 15px; background: var(--line); border: 1px solid var(--muted); transition: background 0.15s; }
+.switch i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fffdf8; box-shadow: 0 1px 3px rgb(0 0 0 / 0.4); transition: transform 0.15s; }
+.switch[aria-checked='true'] i { background: var(--good); border-color: var(--good); }
+.switch[aria-checked='true'] i::after { transform: translateX(20px); }
+
+.line-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.line-row span { min-width: 0; }
+.line-row small { display: block; font-size: 13px; color: var(--muted); }
+.line-row .small { flex: none; min-height: 44px; }
+
+/* ---------- One confirm tap ---------- */
+.ask { display: grid; gap: 8px; padding: 12px; border: 2px solid var(--accent); border-radius: 10px; background: var(--bg); }
+.ask-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ask-actions .primary { padding: 10px 8px; min-height: 48px; }
+.bits { display: flex; flex-wrap: wrap; gap: 2px 14px; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+.bits.none { font-weight: 400; color: var(--muted); font-size: 14px; }
+
+/* ---------- Your team ---------- */
+.team { list-style: none; margin: 0; padding: 0; display: grid; }
+.team > li { display: grid; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.team > li:last-child { border-bottom: 0; }
+.team-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; }
+button.team-row { background: none; border: 0; padding: 0; min-height: 44px; }
+.team-row > span { min-width: 0; }
+.team-row small { display: block; font-size: 13px; color: var(--muted); line-height: 1.35; }
+.team-wins { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.row-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.row-btns .small { flex: 1 1 auto; font-size: 14px; min-height: 44px; border-color: var(--muted); }
+.row-btns > small { align-self: center; color: var(--muted); font-size: 13px; }
+.row-btns.two { display: grid; grid-template-columns: 1fr 1fr; }
+.row-btns.two .primary { padding: 10px 8px; min-height: 48px; }
+
+/* ---------- Season review: what changed, in the header's words ---------- */
+.changed { list-style: none; margin: 0; padding: 0; display: grid; }
+.changed li { display: grid; grid-template-columns: 4.5em minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 44px; border-bottom: 1px solid var(--line); }
+.changed li:last-child { border-bottom: 0; }
+.changed .was { font-weight: 400; color: var(--muted); }
+.changed .by { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ---------- Get players ---------- */
+.get { display: grid; gap: 16px; }
+.have { font-size: 14px; color: var(--muted); }
+.have b { color: var(--ink); font: 700 18px var(--serif); }
+.plist, .dlist, .links { list-style: none; margin: 0; padding: 0; display: grid; }
+.plist li, .links li { border-bottom: 1px solid var(--line); }
+.plist li:last-child, .links li:last-child { border-bottom: 0; }
+.plist button, .links button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 9px 0; background: none; border: 0; text-align: left; }
+.links button { display: grid; gap: 0; }
+.plist .p-who, .plist small, .links small { min-width: 0; display: block; }
+.plist small, .links small { font-size: 13px; color: var(--muted); line-height: 1.35; }
+.plist .p-cost { color: var(--ink); }
+.plist .cant b, .plist .cant .p-cost { color: var(--muted); }
+.p-wins { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.p-name { font: 700 24px/1.2 var(--serif) !important; }
+.nowthen td, .nowthen thead th:not(:first-child) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nowthen td { font: 700 17px var(--serif); }
+.nowthen td.up { color: var(--good); }
+.nowthen td.down { color: var(--bad); }
+.dlist { gap: 8px; }
+.dlist button { display: grid; gap: 2px; width: 100%; min-height: 56px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--muted); border-radius: 8px; text-align: left; }
+.dlist button:disabled { border-style: dashed; border-color: var(--line); }
+.dlist b { font-size: 17px; }
+.dlist small, .dlist .d-chance { font-size: 14px; color: var(--muted); }
+.dlist .d-chance { color: var(--ink); }
+
+/* A folded card is one row, not a box around a row */
+.fold.card { padding-top: 4px; padding-bottom: 4px; }
+.fold.card[open] { padding-bottom: 14px; }
+.card > .link:not(.back) { justify-self: start; }
+
+/* A full desk card opened inside a fold needs no second frame */
+.fold .card { border: 0; padding: 0; background: none; }
+
+@media (min-width: 601px) {
+  .big-num { font-size: 72px; }
+  .big-label { font-size: 20px; }
+  .opt { padding: 8px 6px; }
+}
+
+/* One player, one deal or one coach at a time: no list of other screens underneath */
+.get:has(.back) ~ .details, .card:has(> .back) ~ .details { display: none; }

@@ -48,7 +48,7 @@ export function Ledger({ game }: { game: GameState }) {
   if (n === 0) {
     return (
       <section className="card">
-        <h2>The ledger</h2>
+        <h2>Against the real LeBron</h2>
         <p>Nothing to compare yet. After each season, your version of his career is set against the real one here.</p>
       </section>
     );
@@ -58,8 +58,8 @@ export function Ledger({ game }: { game: GameState }) {
   return (
     <section>
       <div className="card">
-        <h2>The ledger</h2>
-        <CompareTable you={you} real={ghostTotals(n)} caption={`Your timeline against the real one, through ${n} ${n === 1 ? 'season' : 'seasons'}`} />
+        <h2>Against the real LeBron</h2>
+        <CompareTable you={you} real={ghostTotals(n)} caption={`Your career and the real one, through ${n} ${n === 1 ? 'season' : 'seasons'}`} />
         <p className="note">
           {toRecord > 0
             ? `${toRecord.toLocaleString()} points short of the old all-time scoring record of ${SCORING_RECORD.toLocaleString()}.`
@@ -134,7 +134,7 @@ export function Ledger({ game }: { game: GameState }) {
                     <small className={h.playoff === 5 ? 'champ' : ''}>
                       {RESULT[h.playoff]}
                       {h.awards.mvp ? ' · MVP' : ''}
-                      {resultFor(game, h.idx) ? (resultFor(game, h.idx)!.met ? ' · mandate met' : ' · mandate missed') : ''}
+                      {resultFor(game, h.idx) ? (resultFor(game, h.idx)!.met ? ' · owner’s goal met' : ' · owner’s goal missed') : ''}
                     </small>
                   </td>
                   <td>
@@ -198,7 +198,7 @@ export function Timeline({ game }: { game: GameState }) {
                         {h.playoff === 5 ? ' Champions.' : ` ${teamLabel(h.champion, h.idx)} won the title.`}
                       </p>
                     )}
-                    {h && resultFor(game, i) && <p className="tl-mandate">{resultLine(resultFor(game, i)!)}.</p>}
+                    {h && !!resultFor(game, i)?.effective && <p className="tl-mandate">{resultLine(resultFor(game, i)!)}.</p>}
                   </li>
                 );
               })}

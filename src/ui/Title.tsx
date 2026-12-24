@@ -39,10 +39,10 @@ export function Title({ onStart, problem, problemRaw }: Props) {
 
       <h2>How it plays</h2>
       <ol className="how">
-        <li>Each summer and each midseason, messages arrive in your inbox. Every reply is a trade-off.</li>
-        <li>The season is simulated from the roster you built and the condition he is in.</li>
-        <li>Certain years are hinges, where his career can leave the path it really took.</li>
-        <li>The ledger tracks your version against the real career, season by season.</li>
+        <li>Each summer you set the plan: LeBron’s minutes, who runs the offence, who plays with him.</li>
+        <li>Every choice shows what it does to your chances before you make it.</li>
+        <li>Then the season is played. You can change the plan once, at the trade deadline.</li>
+        <li>Some years are turning points, where his career can leave the path it really took.</li>
       </ol>
 
       <h2>The four acts</h2>
