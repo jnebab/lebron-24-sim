@@ -416,8 +416,10 @@ describe('three checkpoints', () => {
     expect(s.reports).toHaveLength(2);
     const locked = s.run!.locked;
     expect(s.reports[1].wins).toBe(locked.wins);
-    const same = advance(s);
-    const changed = advance({ ...setRotation(s, { auto: false, roles: {}, usage: 'costar', closing: 'defence', bench: '' }), coach: { ...s.coach, ratings: { offence: 10, defence: 10, development: 5, stars: 5, playoffs: 5 } } });
+    // To the season review, past the playoffs when they were made.
+    const finish = (x: GameState) => (x.phase === 'playoffs' ? advance(x) : x);
+    const same = finish(advance(s));
+    const changed = finish(advance({ ...setRotation(s, { auto: false, roles: {}, usage: 'costar', closing: 'defence', bench: '' }), coach: { ...s.coach, ratings: { offence: 10, defence: 10, development: 5, stars: 5, playoffs: 5 } } }));
     const h1 = same.history[same.history.length - 1];
     const h2 = changed.history[changed.history.length - 1];
     expect(h1.reports![1]).toEqual(s.reports[1]);

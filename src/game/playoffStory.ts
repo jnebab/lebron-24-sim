@@ -47,8 +47,11 @@ interface View extends StoryCtx {
   /** The opponent mid-sentence and at the start of one */
   o: string;
   O: string;
+  /** Verb for them: "Boston is", "the Lakers are" */
+  is: (one: string, many: string) => string;
   margin: number;
-  /** Lead at half-time and after three quarters (negative: behind) */
+  /** Lead after the first quarter, at half-time and after three quarters (negative: behind) */
+  first: number;
   half: number;
   third: number;
   closeout: boolean;
@@ -121,11 +124,11 @@ export const LINES: Line[] = [
 
   // --- Facing elimination -----------------------------------------------------------------------
   line('e-31', 5, (c) => c.facing && c.won && c.l === 3 && c.w === 2 && c.calls.minutes === 'all', (c) => `Down 3-1, he played ${c.min} minutes and forced a sixth game.`),
-  line('e-31-b', 4, (c) => c.facing && c.won && c.l === 3 && c.w === 2, (c) => `Down 3-1, you are still here. ${c.O} has to pack for another game.`),
+  line('e-31-b', 4, (c) => c.facing && c.won && c.l === 3 && c.w === 2, (c) => `Down 3-1, you are still here. ${c.O} ${c.is('has', 'have')} to pack for another game.`),
   line('e-32', 5, (c) => c.facing && c.won && c.w === 3 && c.n === 6, (c) => `With the season on the line he scored ${c.pts}, and there will be a Game 7.`),
   floor('e-32-b', 4, (c) => c.facing && c.won && c.w === 3 && c.n === 6 && !c.home, (c) => `You went to ${c.o}'s floor to stay alive, and did.`),
   line('e-30', 4, (c) => c.facing && c.won && c.w === 1, () => 'Nobody comes back from 3-0, but you are playing at least one more.'),
-  line('swept', 5, (c) => c.out && c.w === 0, (c) => `Swept. ${c.O} was better every single night.`),
+  line('swept', 5, (c) => c.out && c.w === 0, (c) => `Swept. ${c.O} ${c.is('was', 'were')} better every single night.`),
   line('swept-2', 5, (c) => c.out && c.w === 0 && c.pts >= 28, (c) => `He scored ${c.pts} in the last one and it changed nothing. Swept.`),
   line('out-1', 4, (c) => c.out && c.w > 0, (c) => `The season ends in Game ${c.n}. He left the floor with ${c.pts} points and nothing to show for them.`),
   line('out-legs', 5, (c) => c.out && c.tired, (c) => `He had nothing left after ${c.min} minutes, and the season is over.`),
@@ -134,13 +137,13 @@ export const LINES: Line[] = [
 
   // --- Closing a series out ---------------------------------------------------------------------
   line('sweep', 5, (c) => c.closeout && c.l === 0 && c.round < 3, () => 'Four games, four wins. He gets extra days off before the next round.'),
-  line('sweep-2', 4, (c) => c.closeout && c.l === 0 && c.round < 3, (c) => `You swept ${c.o} and it never felt close.`),
+  line('sweep-2', 4, (c) => c.closeout && c.l === 0 && c.round < 3, (c) => `You swept ${c.o}. They never found an answer.`),
   line('close-1', 4, (c) => c.closeout && c.n < 7, (c) => `He closed ${c.o} out in ${c.n} games with ${c.pts} points.`),
   floor('close-road', 4, (c) => c.closeout && !c.home && c.n < 7, (c) => `You finished the series on ${c.o}'s floor.`),
   line('close-31', 5, (c) => c.closeout && c.n === 5, () => 'Done in five. You did not need the sixth game or want it.'),
 
   // --- Blowouts and comebacks ---------------------------------------------------------------------
-  line('bw-1', 3, (c) => quiet(c) && c.won && c.margin >= 20 && c.half >= 12, () => 'It was over by half-time, and he watched most of the fourth quarter from the bench.'),
+  line('bw-1', 3, (c) => quiet(c) && c.won && c.margin >= 20 && c.half >= 12 && c.min <= 37, () => 'It was over by half-time, and he watched most of the fourth quarter from the bench.'),
   line('bw-2', 3, (c) => quiet(c) && c.won && c.margin >= 20, (c) => `You won by ${c.margin}. ${c.O} looked ready to go home.`),
   floor('bw-3', 3, (c) => quiet(c) && c.won && c.margin >= 25 && !c.home, (c) => `You ran ${c.o} off their own floor by ${c.margin}.`),
   line('bl-1', 3, (c) => quiet(c) && !c.won && c.margin >= 20, (c) => `A ${c.margin}-point beating. The film session will be short and unpleasant.`),
@@ -160,7 +163,7 @@ export const LINES: Line[] = [
   line('d-paint-w2', 3, (c) => c.calls.defence === 'paint' && c.won && c.them < 95, (c) => `Five men in the lane, ${c.them} points allowed. It was ugly and it worked.`),
   line('d-paint-l', 3, (c) => c.calls.defence === 'paint' && !c.won, (c) => `You packed the paint, and ${c.o} made you pay from outside.`),
   line('d-ready-l', 4, (c) => c.ready.defence && !c.won, (c) => `${c.O} had seen that defence before and knew exactly where to go.`),
-  line('d-ready-w', 4, (c) => c.ready.defence && c.won && c.margin <= 10, (c) => `${c.O} was ready for your defence this time. You won anyway, by ${c.margin}.`),
+  line('d-ready-w', 4, (c) => c.ready.defence && c.won && c.margin <= 10, (c) => `${c.O} ${c.is('was', 'were')} ready for your defence this time. You won anyway, by ${c.margin}.`),
 
   // --- The offence you called -------------------------------------------------------------------------
   line('o-lbj-w', 3, (c) => c.calls.offence === 'lebron' && c.won && c.pts >= 25, (c) => `Everything ran through him, and he gave you ${c.pts} points and ${c.ast} assists.`),
@@ -191,7 +194,7 @@ export const LINES: Line[] = [
   line('s-10', 2, (c) => c.n === 1 && c.won, (c) => `A good start: you lead ${c.o} 1-0.`),
   floor('s-01-home', 3, (c) => c.n === 1 && !c.won && c.home, (c) => `${c.O} took home court away from you on the first night.`),
   line('s-01', 2, (c) => c.n === 1 && !c.won, () => 'The first one got away. There is time.'),
-  line('s-20', 3, (c) => c.n === 2 && c.w === 2, (c) => `Two games, two wins. ${c.O} is in trouble already.`),
+  line('s-20', 3, (c) => c.n === 2 && c.w === 2, (c) => `Two games, two wins. ${c.O} ${c.is('is', 'are')} in trouble already.`),
   line('s-02', 3, (c) => c.n === 2 && c.l === 2, () => 'Down 2-0. The next one decides whether this is a series.'),
   line('s-30', 3, (c) => c.n === 3 && c.w === 3, () => 'Up 3-0. Nobody loses from here.'),
   floor('s-03', 4, (c) => c.n === 3 && c.l === 3, () => 'Down 3-0. All that is left is pride and one very long flight.'),
@@ -200,12 +203,12 @@ export const LINES: Line[] = [
   line('s-13', 3, (c) => c.n === 4 && c.l === 3, () => 'Down 3-1. The next loss ends the season.'),
   line('s-32', 3, (c) => c.n === 5 && c.won && c.w === 3 && c.l === 2, () => 'The fifth game is the one that swings a series, and you have it.'),
   line('s-23', 3, (c) => c.n === 5 && !c.won && c.w === 2, () => 'You lost the swing game. One more like it and you are done.'),
-  line('s-33', 4, (c) => c.n === 6 && !c.won && c.w === 3, (c) => `You had a chance to finish it. Now ${c.o} gets a Game 7.`),
+  line('s-33', 4, (c) => c.n === 6 && !c.won && c.w === 3, (c) => `You had a chance to finish it. Now ${c.o} ${c.is('gets', 'get')} a Game 7.`),
 
   // --- Big nights and bad ones ------------------------------------------------------------------------------
   line('p-td', 3, (c) => c.pts >= 10 && c.reb >= 10 && c.ast >= 10, (c) => `A triple-double in the ${c.roundName}: ${c.pts} points, ${c.reb} rebounds, ${c.ast} assists.`),
   line('p-40-w', 4, (c) => c.pts >= 40 && c.won, (c) => `${c.pts} points. ${c.O} tried four different men on him.`),
-  line('p-40-l', 4, (c) => c.pts >= 40 && !c.won, (c) => `He scored ${c.pts} and lost. Nobody else showed up.`),
+  line('p-40-l', 4, (c) => c.pts >= 40 && !c.won && c.matePts < 22, (c) => `He scored ${c.pts} and lost. Nobody else showed up.`),
   line('p-low-w', 3, (c) => c.pts <= 18 && c.won, (c) => `Only ${c.pts} points from him, and the others carried the night.`),
   line('p-low-l', 3, (c) => c.pts <= 18 && !c.won, (c) => `${c.pts} points. He could not find his shot, and nobody covered for him.`),
   line('p-mate-w', 3, (c) => !!c.mate && c.matePts >= 30 && c.won, (c) => `${c.mate} scored ${c.matePts}. Nights like that are why you wanted a second star.`),
@@ -217,16 +220,23 @@ export const LINES: Line[] = [
   line('p-slip', 3, (c) => !c.won && c.p > 0.68, (c) => `This was one you were supposed to win. ${c.O} did not agree.`),
 
   // --- A night like any other -----------------------------------------------------------------------------------
-  line('n-w1', 1, (c) => c.won, (c) => `He had ${c.pts}, ${c.reb} and ${c.ast}, and you were in front when it counted.`),
-  line('n-w2', 1, (c) => c.won && c.margin <= 8, (c) => `Tight all the way, and yours by ${c.margin}.`),
+  line('n-w1', 1, (c) => c.won, (c) => `He had ${c.pts} points, ${c.reb} rebounds and ${c.ast} assists, and you did the rest.`),
+  line('n-w2', 1, (c) => c.won && c.margin <= 8 && Math.abs(c.third) <= 6, (c) => `Tight all the way, and yours by ${c.margin}.`),
   floor('n-w3', 1, (c) => c.won && c.home, () => 'The home crowd got what it came for.'),
   floor('n-w4', 1, (c) => c.won && !c.home, (c) => `A win on ${c.o}'s floor. Those are worth more at this time of year.`),
-  line('n-w5', 1, (c) => c.won && c.margin >= 9, (c) => `You pulled away late and won by ${c.margin}.`),
-  line('n-l1', 1, (c) => !c.won, (c) => `He had ${c.pts}, ${c.reb} and ${c.ast}. ${c.O} had the last word.`),
-  line('n-l2', 1, (c) => !c.won && c.margin <= 8, (c) => `Close most of the night, and lost by ${c.margin}.`),
+  line('n-w5', 2, (c) => c.won && c.margin >= 9 && c.third <= c.margin - 6, (c) => `You pulled away in the fourth quarter and won by ${c.margin}.`),
+  line('n-w6', 2, (c) => c.won && c.first > 0 && c.half > 0 && c.third > 0, (c) => `In front after every quarter. You won by ${c.margin}.`),
+  line('n-w7', 2, (c) => c.won && Math.abs(c.third) <= 3, (c) => `Nothing in it after three quarters. You had the better finish, ${c.us}-${c.them}.`),
+  line('n-w8', 2, (c) => c.won && c.ast >= 11, (c) => `${c.ast} assists from him. The ball kept finding the open man.`),
+  line('n-w9', 2, (c) => c.won && c.reb >= 12, (c) => `He had ${c.reb} rebounds to go with his ${c.pts} points.`),
+  line('n-l1', 1, (c) => !c.won, (c) => `He had ${c.pts} points, ${c.reb} rebounds and ${c.ast} assists. ${c.O} had the last word.`),
+  line('n-l2', 1, (c) => !c.won && c.margin <= 8 && Math.abs(c.third) <= 6, (c) => `Close all night, and lost by ${c.margin}.`),
   floor('n-l3', 1, (c) => !c.won && !c.home, (c) => `${c.O} held serve at home.`),
   floor('n-l4', 1, (c) => !c.won && c.home, () => 'You lost one at home, and those are hard to get back.'),
-  line('n-l5', 1, (c) => !c.won && c.margin >= 9, (c) => `${c.O} pulled away in the fourth quarter and won by ${c.margin}.`),
+  line('n-l5', 2, (c) => !c.won && c.margin >= 9 && c.third >= 6 - c.margin, (c) => `${c.O} pulled away in the fourth quarter and won by ${c.margin}.`),
+  line('n-l6', 2, (c) => !c.won && c.first < 0 && c.half < 0 && c.third < 0, (c) => `Behind after every quarter. You lost by ${c.margin}.`),
+  line('n-l7', 2, (c) => !c.won && Math.abs(c.third) <= 3, (c) => `Nothing in it after three quarters. ${c.O} had the better finish, ${c.them}-${c.us}.`),
+  line('n-l8', 2, (c) => !c.won && c.pts >= 30, (c) => `He scored ${c.pts}. It took more than that tonight.`),
 ];
 
 const ROUND = ['first round', 'second round', 'conference finals', 'Finals'];
@@ -239,13 +249,15 @@ function view(c: StoryCtx): View {
     ...c,
     o,
     O: o[0].toUpperCase() + o.slice(1),
+    is: (one, many) => (o === c.opp ? one : many),
     margin: Math.abs(c.us - c.them),
+    first: lead(0),
     half: lead(1),
     third: lead(2),
     closeout: c.won && c.w === 4,
     out: !c.won && c.l === 4,
     facing: (c.won ? c.l : c.l - 1) === 3,
-    tired: c.legs < 56,
+    tired: c.legs < 60,
     roundName: ROUND[c.round],
     shooter: c.kick || 'an open shooter',
   };

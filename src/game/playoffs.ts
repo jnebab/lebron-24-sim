@@ -258,7 +258,7 @@ export function drainRate(s: GameState): number {
   return clamp(1 + Math.max(0, ageAt(s.idx) - 33) * 0.07 + Math.max(0, s.wear - 45) * 0.008, 1, 1.8);
 }
 
-const MINUTES_COST = { save: -5, normal: 1, all: 17 } as const;
+const MINUTES_COST = { save: -14, normal: 1, all: 17 } as const;
 
 function legsCost(s: GameState, c: Calls): number {
   const work = Math.max(0, MINUTES_COST[c.minutes]) + (c.defence === 'star' ? 6 : 0) + (c.offence === 'lebron' ? 6 : 0);
@@ -281,7 +281,7 @@ export function legsWord(legs: number): 'fresh' | 'good' | 'tired' | 'very tired
 }
 
 /** What tired legs take off tonight's logit. */
-const tiredness = (legs: number) => Math.max(0, LEGS_OK - legs) * 0.005;
+const tiredness = (legs: number) => Math.max(0, LEGS_OK - legs) * 0.0038;
 
 /** All-out nights it takes to add a point of wear at the end of the season, and the most they can add. */
 export const HEAVY_NIGHTS = 8;
@@ -301,6 +301,9 @@ const surprise = (seen = 0) => Math.max(-0.6, 1 - 1.1 * seen);
 
 /** Good calls add up with diminishing returns, so the best night is worth about 8 points of win chance. */
 const together = (e: number) => (e <= 0.18 ? e : Math.min(0.34, 0.18 + (e - 0.18) * 0.6));
+
+/** A team already much better than the other has less to gain from the bench: full effect up to an even game, under half for a heavy favourite. */
+const room = (base: number) => 1 - 0.6 * clamp(base / 1.1, 0, 1);
 
 /** Effect of a defence or offence call on tonight's logit before the opponent adjusts. */
 function rawDefence(s: GameState, c: DefenceCall): number {
@@ -349,10 +352,10 @@ function gameLogit(s: GameState, c: Calls): number {
   const base = sr.logit + (homeGame(sr) ? edge0 : -edge0) - tiredness(post.legs);
   const worth = (raw: number, id: DefenceCall | OffenceCall) => (raw > 0 ? raw * surprise(sr.seen[id]) : raw);
   const matters = 0.45 + 0.55 * prime(s);
-  let edge = c.minutes === 'all' ? 0.18 * matters * Math.min(1, post.legs / LEGS_OK) : c.minutes === 'save' ? -0.19 * matters : 0;
+  let edge = c.minutes === 'all' ? 0.18 * matters * Math.min(1, post.legs / LEGS_OK) : c.minutes === 'save' ? -0.16 * matters : 0;
   edge += worth(rawDefence(s, c.defence), c.defence);
   edge += c.offence === 'threes' ? worth(threesEffect(s, base + edge), 'threes') : worth(rawOffence(s, c.offence), c.offence);
-  return base + together(edge);
+  return base + (edge > 0 ? together(edge) * room(base) : edge);
 }
 
 /** Chance to win the coming game on these calls (the ones set, by default). */
@@ -418,7 +421,7 @@ export function callOptions(s: GameState, calls: Calls = s.post!.calls): CallGro
   const under = winChance(s, { ...now, offence: 'normal' }) < 0.5;
   const threes = threesEffect(s, 0);
   const nights = s.post!.heavy;
-  const allOut = `About 45 minutes. ${extraWear(s.post!) >= MAX_EXTRA_WEAR ? `Already at the most wear it can add this summer (${MAX_EXTRA_WEAR}).` : `Every ${HEAVY_NIGHTS} nights like this add 1 wear this summer${nights ? ` (${nights} so far)` : ''}.`}`;
+  const allOut = `About 45 minutes. ${extraWear(s.post!) >= MAX_EXTRA_WEAR ? `These nights have added ${MAX_EXTRA_WEAR} mileage, the most they can.` : `${HEAVY_NIGHTS} such nights add 1 mileage${nights ? ` (${nights} so far)` : ''}.`}`;
   return [
     group('minutes', "LeBron's minutes", 'normal', [
       ['save', 'Save his legs', 'Save him', 'About 34 minutes. His legs come back for the next games.'],
@@ -438,8 +441,8 @@ export function callOptions(s: GameState, calls: Calls = s.post!.calls): CallGro
     group('offence', 'Offence', 'normal', [
       ['normal', 'Normal', 'Normal', 'The ball moves. Nothing to adjust to.'],
       ['lebron', 'All LeBron', 'All LeBron', 'Every play runs through him. Costs his legs.'],
-      ...(mate ? ([['share', `Share with ${mate.short}`, 'Share', shareWorth > 0 ? `${mate.short} can carry a night. Saves his legs a little.` : `${mate.short} is not that player now, but it saves his legs a little.`]] as [OffenceCall, string, string, string][]) : []),
-      ['threes', 'Fire from three', 'Threes', `A wilder game: good for the underdog. ${threes >= 0 ? 'You have the shooters.' : 'You are short of shooters.'}${under ? '' : ' Tonight that is them.'}`],
+      ...(mate ? ([['share', `Share with ${mate.short}`, 'Share', shareWorth > 0 ? `${mate.short} can carry a night. Saves his legs a little.` : `${mate.short} is not that player now, but it rests his legs.`]] as [OffenceCall, string, string, string][]) : []),
+      ['threes', 'Fire from three', 'Threes', under ? `A wilder game helps the underdog, ${threes >= 0 ? 'and you have the shooters' : 'but you lack shooters'}.` : threes >= 0 ? 'You have the shooters, but a wild game helps the underdog.' : 'A wilder game helps the underdog. That is them tonight.'],
     ]),
   ];
 }

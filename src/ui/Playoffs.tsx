@@ -146,13 +146,18 @@ function Prepare({ game, onChange, onPlay }: { game: GameState; onChange: (next:
             <div key={g.key} role="group" aria-label={g.label} className="po-call">
               <p className="po-label">
                 <b>{g.label}</b>
+                {g.options.some((o) => o.adjusted === 'yes') && (
+                  <small>
+                    <i className="po-seen" aria-hidden="true" /> they have adjusted
+                  </small>
+                )}
               </p>
               <div className="seg po-seg">
                 {g.options.map((o) => (
                   <button key={o.id} className={o === on ? 'on' : ''} aria-pressed={o === on} onClick={() => pick(g.key, o.id)} aria-label={`${o.label}, ${signed(o.delta)} tonight${o.adjusted === 'yes' ? '. They have adjusted to this' : ''}`}>
                     <span>{o.short}</span>
                     <small className={o.delta > 0 ? 'up' : o.delta < 0 ? 'down' : ''}>{signed(o.delta)}</small>
-                    {o.adjusted !== 'no' && <i className="po-seen" aria-hidden="true" />}
+                    {o.adjusted === 'yes' && <i className="po-seen" aria-hidden="true" />}
                   </button>
                 ))}
               </div>
@@ -456,14 +461,14 @@ function Ending({ game, onDone }: { game: GameState; onDone: () => void }) {
             ? titles === 1
               ? `${opp} beaten ${wins(sr)}-${losses(sr)}. His first title.`
               : `${opp} beaten ${wins(sr)}-${losses(sr)}. That is title number ${titles}.`
-            : `${opp} won the ${ROUND_NAMES[sr.round]}${sr.round < 2 ? ' series' : ''} ${losses(sr)}-${wins(sr)}.`}
+            : `${opp} won the ${['first-round series', 'second-round series', 'conference finals', 'Finals'][sr.round]} ${losses(sr)}-${wins(sr)}.`}
         </p>
         <SeriesList series={post.done} idx={game.idx} />
         <RunLine game={game} />
         {!won && sr.round < 3 && <p className="note">{teamLabel(post.champion, game.idx)} won the title.</p>}
         {wear > 0 && (
           <p className="note">
-            {post.heavy} all-out nights add {wear} wear this summer.
+            {post.heavy} all-out nights add {wear} mileage this summer.
           </p>
         )}
       </div>
