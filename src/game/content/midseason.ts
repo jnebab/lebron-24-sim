@@ -41,7 +41,7 @@ export const MID_ACT1: EventDef[] = [
     { label: 'Stay patient', hint: 'Preserve picks; owner sighs', fx: { patience: -4, assets: 4 }, out: 'You say the team is not ready. The owner writes the word "ready" on a pad and underlines it.' },
   ], [1]), (f) => f.seed >= 7 && f.seed <= 11),
   memo('m_a1_tv', 'League Office', 'More national broadcasts', 'The league would like to add three games to our national television schedule because of him. Every one of them falls on the second night of a back-to-back. The ratings will be wonderful.', [
-    { label: 'Accept the games', hint: 'Revenue; more mileage', fx: { patience: 5, wear: 3 }, out: 'Three more games on national television. He scores 38 in the first one and is hobbling by the third.' },
+    { label: 'Accept the games', hint: 'Revenue; wears him down', fx: { patience: 5, wear: 3 }, out: 'Three more games on national television. He scores 38 in the first one and is hobbling by the third.' },
     { label: 'Decline politely', hint: 'Rest; the owner is cool', fx: { patience: -3, wear: -1 }, out: 'The league moves the games to another team. The owner receives a stern fax about "exposure."' },
   ], [1]),
   memo('m_a1_charter', 'His camp', 'Friends on the charter', 'He would like four of his friends on the team plane for the road swing through the West. They are quiet and well-behaved, and they are not on the payroll. The insurance office has a form.', [

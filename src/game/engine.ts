@@ -8,7 +8,7 @@ import { STARS } from './stars';
 import { hotSeat, incumbentCoach, openStaff, seasonRapport } from './coach';
 import { AUTO_ROTATION, developmentStep, effectiveWorkload, floorCast, floorEffects, minutesPlan, planTerms } from './rotation';
 import { finalWhistle, tipOff } from './season';
-import { ROUND_NAMES, SERIES_SCALE, bracketOrder, extraWear, finishRun, openPlayoffs, postResult, untouched, type PostResult } from './playoffs';
+import { ROUND_NAMES, SERIES_SCALE, bracketOrder, extraWear, finishRun, legal, openPlayoffs, postResult, untouched, type PostResult } from './playoffs';
 import { STAR_BY_ID } from './stars';
 import { closeOffice, emptyTalks, syncOffice } from './trades';
 import { newOwner, ownerVerdict } from './owner';
@@ -89,6 +89,8 @@ export function repairSave(s: GameState): GameState {
   s.talks ??= emptyTalks();
   if (s.phase !== 'playoffs' || !s.post) s.post = null;
   repairBench(s);
+  // A call that is no longer offered (guarding the star of a team without one) goes back to neutral.
+  if (s.post) s.post.calls = legal(s, s.post.calls);
   return s;
 }
 

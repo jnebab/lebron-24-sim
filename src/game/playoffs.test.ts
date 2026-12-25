@@ -22,6 +22,7 @@ import {
   nextGame,
   nextGameEffect,
   nextOpponent,
+  oppStars,
   playGame,
   playSeries,
   postResult,
@@ -34,7 +35,7 @@ import {
   winChance,
   wins,
 } from './playoffs';
-import type { Calls, GameState } from './types';
+import type { Calls, GameState, PostRun } from './types';
 
 const DESK = { desk: frontOfficeDesk };
 
@@ -417,8 +418,8 @@ describe('the calls', () => {
       const { series } = out.post!;
       if (out.post!.stage !== 'result' || series.games.length < 5) continue;
       rotated++;
-      // Played in games 1, 4 and 7, and left alone in between.
-      expect(series.seen.star ?? 0).toBe([0, 2, 1][series.games.length % 3]);
+      // Played in games 1, 4 and 7, and left alone in between. Never against a team without a star.
+      expect(series.seen.star ?? 0).toBe(oppStars(s).length ? [0, 2, 1][series.games.length % 3] : 0);
       expect(out.post!.heavy).toBe(series.games.length);
     }
     expect(rotated).toBeGreaterThan(5);
@@ -438,6 +439,27 @@ describe('the calls', () => {
     const s = { ...structuredClone(opened[0]), costars: [] };
     expect(callOptions(s)[2].options.map((o) => o.id)).not.toContain('share');
     expect(setCalls(s, { ...NEUTRAL, offence: 'share' }).post!.calls.offence).toBe('normal');
+  });
+
+  it('put him on their star only when they have one, whatever an older save says', () => {
+    const nights: GameState[] = [];
+    for (const s of all) runOut(s, NEUTRAL, (b) => b.post!.stage === 'game' && nights.push(b));
+    const ids = (s: GameState) => callOptions(s)[1].options.map((o) => o.id);
+    const [none, some] = [nights.filter((s) => !oppStars(s).length), nights.filter((s) => oppStars(s).length)];
+    expect(none.length).toBeGreaterThan(5);
+    expect(none.every((s) => ids(s).join() === 'team,paint')).toBe(true);
+    expect(some.every((s) => ids(s).join() === 'team,star,paint')).toBe(true);
+    const onStar = (s: GameState): GameState => ({ ...structuredClone(s), post: { ...structuredClone(s.post!), calls: { ...NEUTRAL, defence: 'star' } } });
+    expect(setCalls(some[0], { ...NEUTRAL, defence: 'star' }).post!.calls.defence).toBe('star');
+    expect(repairSave(onStar(some[0])).post!.calls.defence).toBe('star');
+    for (const s of none.slice(0, 6)) {
+      expect(setCalls(s, { ...NEUTRAL, defence: 'star' }).post!.calls).toEqual(NEUTRAL);
+      // A save that still holds the call: gone on a reload, and played as team defence without one.
+      expect(repairSave(onStar(s)).post!.calls).toEqual(NEUTRAL);
+      expect(winChance(onStar(s))).toBe(winChance(s, NEUTRAL));
+      expect(text(playGame(onStar(s)))).toBe(text(playGame(s, NEUTRAL)));
+      expect(text(playSeries(onStar(s)))).toBe(text(playSeries(setCalls(s, NEUTRAL))));
+    }
   });
 });
 
@@ -612,6 +634,57 @@ describe('what a game leaves behind', () => {
     let most = 0;
     for (const s of all) runOut(s, NEUTRAL, (_, a) => (most = Math.max(most, text(a.post as unknown as GameState).length)));
     expect(most).toBeLessThan(6000);
+  });
+});
+
+describe('his line on hard nights', () => {
+  it('is a star at full stretch over a long run, not a new record every spring', { timeout: 120_000 }, () => {
+    const runs = new Map<string, PostRun['tot']>();
+    const nights: number[] = [];
+    for (let seed = 1; seed <= 12; seed++)
+      play(seed, 'history', savvy, {
+        ...DESK,
+        playoffs: (s) => {
+          const x = greedyCoach(s);
+          if (x.post!.stage === 'result' && s.post!.stage !== 'result') nights.push(x.post!.last!.pts);
+          runs.set(`${seed}:${x.idx}`, x.post!.tot);
+          return x;
+        },
+      });
+    const long = [...runs.values()].filter((t) => t.g >= 10);
+    const per = (key: 'pts' | 'reb' | 'ast') => long.map((t) => t[key] / t.g).sort((a, b) => a - b);
+    const mean = (list: number[]) => list.reduce((a, x) => a + x, 0) / list.length;
+    const pts = per('pts');
+    expect(long.length).toBeGreaterThan(150);
+    // The best real run was 35.3 a game over 14 games.
+    expect(pts[Math.floor(pts.length * 0.9)]).toBeGreaterThan(33);
+    expect(pts[Math.floor(pts.length * 0.9)]).toBeLessThan(35.6);
+    expect(pts.filter((x) => x > 38).length / pts.length).toBeLessThan(0.02);
+    expect(mean(per('reb'))).toBeLessThan(9);
+    expect(mean(per('ast'))).toBeLessThan(9);
+    // A big single night still happens now and then.
+    const big = nights.filter((x) => x >= 45).length / nights.length;
+    expect(big).toBeGreaterThan(0.008);
+    expect(big).toBeLessThan(0.04);
+  });
+
+  it('asks more of him in minutes than it gives back in points', () => {
+    const line = (calls: Calls) => {
+      const got = { g: 0, pts: 0, min: 0 };
+      for (const s of all) for (let k = 0; k < 6; k++) {
+        const g = playGame(alt(s, k), calls).post!;
+        if (g.stage !== 'result') continue;
+        got.g++;
+        got.pts += g.last!.pts;
+        got.min += g.last!.min;
+      }
+      return { pts: got.pts / got.g, min: got.min / got.g };
+    };
+    const [plain, all45, ball] = [line(NEUTRAL), line({ ...NEUTRAL, minutes: 'all' }), line({ ...NEUTRAL, offence: 'lebron' })];
+    expect(all45.pts).toBeGreaterThan(plain.pts * 1.04);
+    expect(all45.pts / plain.pts).toBeLessThan(all45.min / plain.min);
+    expect(ball.pts).toBeGreaterThan(plain.pts * 1.04);
+    expect(ball.pts).toBeLessThan(plain.pts * 1.12);
   });
 });
 

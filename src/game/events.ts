@@ -302,7 +302,7 @@ const ACT_POOLS: Record<number, EventDef[]> = {
       { label: 'Give him three and the option', hint: 'He holds the leverage', fx: { trust: 8, patience: -6 }, out: 'He signs in ten minutes. Ownership now knows exactly what year to be nervous about.' },
     ]),
     memo('a1_usa', 'Team USA liaison', 'A summer with the national team', 'The national team wants him for a full summer of camps and games. He wants to go. Your medical staff would rather he spent July on a beach.', [
-      { label: 'Encourage him to go', hint: 'He grows; adds mileage', fx: { trust: 4, wear: 3, wins: 1 }, out: 'He comes back with a medal and three new moves stolen from older stars.' },
+      { label: 'Encourage him to go', hint: 'He grows; wears him down', fx: { trust: 4, wear: 3, wins: 1 }, out: 'He comes back with a medal and three new moves stolen from older stars.' },
       { label: 'Ask him to rest', hint: 'Fresh legs; he sulks', fx: { trust: -4, wear: -3 }, out: 'He stays home and watches every game on television with his arms folded.' },
     ]),
     ...ACT1_OFFSEASON,

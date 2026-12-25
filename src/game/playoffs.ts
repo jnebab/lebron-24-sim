@@ -321,7 +321,7 @@ function rawDefence(s: GameState, c: DefenceCall): number {
   const stars = oppStars(s);
   if (c === 'star') {
     const st = stars[0];
-    if (!st) return -0.02;
+    if (!st) return 0;
     // He is at his best against wings and guards; a true centre is a bad match for him.
     const match = st.rim >= 9 && st.pos === 'C' ? 0.35 : st.pos === 'C' || st.rim >= 9 ? 0.6 : st.pos === 'PG' ? 0.85 : 1;
     return 0.36 * (st.value / 24) * match * guardGrade(ageAt(s.idx)) - 0.14;
@@ -374,9 +374,11 @@ export function winChance(s: GameState, calls: Calls = s.post!.calls): number {
   return sigmoid(gameLogit(s, legal(s, calls)));
 }
 
-/** Calls that cannot be made (nobody to share the ball with) fall back to neutral. */
-function legal(s: GameState, c: Calls): Calls {
-  return c.offence === 'share' && !s.costars.length ? { ...c, offence: 'normal' } : c;
+/** Calls that cannot be made (nobody to share the ball with, no star of theirs to guard) fall back to neutral. */
+export function legal(s: GameState, c: Calls): Calls {
+  const offence = c.offence === 'share' && !s.costars.length ? NEUTRAL.offence : c.offence;
+  const defence = c.defence === 'star' && !oppStars(s).length ? NEUTRAL.defence : c.defence;
+  return offence === c.offence && defence === c.defence ? c : { ...c, offence, defence };
 }
 
 export interface CallOption {
@@ -478,12 +480,16 @@ export function callOptions(s: GameState, calls: Calls = s.post!.calls): CallGro
     ]),
     group('defence', 'Defence', 'team', [
       ['team', 'Team defence', 'Team', 'Everyone guards their own man. Nothing to adjust to.'],
-      [
-        'star',
-        star ? `LeBron on ${star.short}` : 'LeBron on their best',
-        star && star.short.length <= 11 ? `On ${star.short}` : 'On their star',
-        !star ? 'They have no star worth the effort.' : onStar < 0.02 ? `${star.short} is a poor match for him${ageAt(s.idx) > 36 ? ' at this age' : ''}. Costs his legs.` : `He takes ${star.short} himself. Costs his legs.`,
-      ],
+      ...(star
+        ? ([
+            [
+              'star',
+              `LeBron on ${star.short}`,
+              star.short.length <= 11 ? `On ${star.short}` : 'On their star',
+              onStar < 0.02 ? `${star.short} is a poor match for him${ageAt(s.idx) > 36 ? ' at this age' : ''}. Costs his legs.` : `He takes ${star.short} himself. Costs his legs.`,
+            ],
+          ] as [DefenceCall, string, string, string][])
+        : []),
       ['paint', 'Pack the paint', 'Pack paint', paint > 0.02 && big ? `${big.short} scores inside. Close the lane.` : paint > 0.02 ? 'They cannot shoot. Close the lane.' : shooter && shooter.shooting >= 8 ? `Risky: it leaves ${shooter.short} open outside.` : 'Risky: it leaves their shooters open.'],
     ]),
     group('offence', 'Offence', 'normal', [
@@ -605,6 +611,11 @@ function quarters(r: Rng, us: number, them: number): [number, number][] {
   }).map((x, i, all) => (i && (x[0] <= all[i - 1][0] + 8 || x[1] <= all[i - 1][1] + 8) ? [Math.max(x[0], all[i - 1][0] + 12), Math.max(x[1], all[i - 1][1] + 12)] : x) as [number, number]);
 }
 
+/** Over 45 minutes he paces himself: what a minute gives in points, rebounds and assists, against a normal night. */
+const PACED = 0.94;
+/** His points when every play runs through him (more shots, and harder ones) and when he shares the ball. */
+const USE = { normal: 1, lebron: 1.08, share: 0.87, threes: 1 } as const;
+
 interface Night {
   us: number;
   them: number;
@@ -625,11 +636,11 @@ function finishGame(s: GameState, calls: Calls, p: number, won: boolean, night: 
   const rest = margin >= 22 ? 5 : margin >= 16 ? 2 : 0;
   const min = Math.round(clamp({ save: 34, normal: 39, all: 45 }[calls.minutes] + (r() * 3 - 1.5) - rest, 26, 48));
   const rate = post.end.ppg / Math.max(30, post.end.actualMinutes);
-  const use = calls.offence === 'lebron' ? 1.16 : calls.offence === 'share' ? 0.87 : 1;
-  const pts = Math.max(5, Math.round(rate * min * use * (1 - tired * 0.2) + (won ? 1 : -1) + bell(r, 6)));
+  const work = calls.minutes === 'all' ? min * PACED : min;
+  const pts = Math.max(5, Math.round(rate * work * USE[calls.offence] * (1 - tired * 0.2) + (won ? 1 : -1) + bell(r, 6)));
   const lp = lebronProfile(s.idx);
-  const reb = Math.max(1, Math.round(((lp.rebounding - (s.idx < 3 ? 2 : 0.3)) * min) / 39 + (calls.defence === 'paint' ? 1 : 0) + bell(r, 2.4)));
-  const ast = Math.max(0, Math.round(((s.idx < 3 ? 6 : 7.6) * min) / 39 + (calls.offence === 'share' ? 1.5 : calls.offence === 'lebron' ? 0.5 : 0) + bell(r, 2.4)));
+  const reb = Math.max(1, Math.round(((lp.rebounding - (s.idx < 3 ? 2 : 0.3)) * work) / 39 + (calls.defence === 'paint' ? 1 : 0) + bell(r, 2.4)));
+  const ast = Math.max(0, Math.round(((s.idx < 3 ? 6 : 7.6) * work) / 39 + (calls.offence === 'share' ? 1.5 : calls.offence === 'lebron' ? 0.5 : 0) + bell(r, 2.4)));
   const mate = mates(s)[0];
   const star = oppStars(s)[0];
   const matePts = mate && mate.value >= 6 ? Math.max(3, Math.round(7 + mate.value * 0.72 + (calls.offence === 'share' ? 6 : 0) + (won ? 2 : -2) + bell(r, 6))) : 0;
@@ -802,7 +813,7 @@ export function playGame(prev: GameState, calls?: Calls): GameState {
   if (!live(prev)) return prev;
   const s = structuredClone(prev);
   if (!toNextGame(s)) return prev;
-  if (calls) s.post!.calls = legal(s, { ...calls });
+  s.post!.calls = legal(s, { ...(calls ?? s.post!.calls) });
   s.post!.batch = 1;
   game(s);
   return s;
@@ -823,7 +834,7 @@ export function playSeries(prev: GameState): GameState {
   if (!toNextGame(s)) return prev;
   const post = s.post!;
   const from = post.series.games.length;
-  const plan = post.calls;
+  const plan = legal(s, post.calls);
   do {
     post.stage = 'game';
     // Your calls for the series: on nights they are ready for one, the neutral call takes its place.
