@@ -1,0 +1,140 @@
+/**
+ * The cord net, without three.js: knots joined by cords, hung on twelve hooks, pushed out of the way by the ball.
+ * It is worked out once for the whole flight and stored, so any moment can be drawn (or drawn slowly).
+ */
+import { BALL_R, GLASS_Z, NET_LENGTH, RIM_R, TUBE, ballAt, netRadius, type Flight, type V3 } from './flight';
+
+export const HOOKS = 12;
+export const ROWS = 8;
+export const KNOTS = HOOKS * ROWS;
+/** Half the thickness of a cord */
+export const CORD = 0.0034;
+
+const STEP = 1 / 240;
+const KEEP = 2;
+const PASSES = 9;
+
+/** Pairs of knots joined by a cord: every knot to the two below it. */
+export const CORDS: [number, number][] = [];
+for (let j = 0; j < ROWS - 1; j++)
+  for (let i = 0; i < HOOKS; i++) {
+    const a = j * HOOKS + i;
+    const side = j % 2 ? (i + 1) % HOOKS : (i + HOOKS - 1) % HOOKS;
+    CORDS.push([a, (j + 1) * HOOKS + i], [a, (j + 1) * HOOKS + side]);
+  }
+
+export interface Swing {
+  dt: number;
+  /** x, y, z of every knot, step after step */
+  pos: Float32Array;
+  steps: number;
+}
+
+/** How far the rim is bent down on its hinge, in radians: a spring that a hit sets ringing. */
+export function rimBend(f: Flight, t: number): number {
+  let a = 0;
+  for (const h of f.touches) {
+    const s = t - h.t;
+    if (h.what === 'rim' && s > 0 && s < 1.2) a += h.hit * 0.0052 * Math.exp(-6.5 * s) * Math.sin(52 * s);
+  }
+  return a;
+}
+
+function hang(): Float32Array {
+  const p = new Float32Array(KNOTS * 3);
+  for (let j = 0; j < ROWS; j++)
+    for (let i = 0; i < HOOKS; i++) {
+      const a = ((i + (j % 2 ? 0.5 : 0)) / HOOKS) * Math.PI * 2;
+      const k = j / (ROWS - 1);
+      const r = netRadius(k);
+      p.set([Math.cos(a) * r, -TUBE - k * NET_LENGTH, Math.sin(a) * r], (j * HOOKS + i) * 3);
+    }
+  return p;
+}
+
+const rest = hang();
+const lengths = CORDS.map(([a, b]) => Math.hypot(rest[a * 3] - rest[b * 3], rest[a * 3 + 1] - rest[b * 3 + 1], rest[a * 3 + 2] - rest[b * 3 + 2]));
+
+export function swing(f: Flight): Swing {
+  const p = rest.slice();
+  const old = rest.slice();
+  const settle = Math.round(0.8 / STEP);
+  const total = Math.round(f.time / STEP);
+  const steps = Math.floor(total / KEEP) + 1;
+  const pos = new Float32Array(steps * KNOTS * 3);
+  const ball: V3 = [0, 0, 0];
+  const was: V3 = [0, 0, 0];
+  const reach = BALL_R + CORD;
+
+  for (let s = -settle; s <= total; s++) {
+    const t = Math.max(0, s * STEP);
+    if (s >= 0 && s % KEEP === 0) pos.set(p, (s / KEEP) * KNOTS * 3);
+    was[0] = ball[0];
+    was[1] = ball[1];
+    was[2] = ball[2];
+    ballAt(f, t, ball);
+    const keep = s < 0 ? 0.97 : 0.9935;
+    for (let n = HOOKS; n < KNOTS; n++) {
+      const i = n * 3;
+      for (let a = 0; a < 3; a++) {
+        const v = (p[i + a] - old[i + a]) * keep;
+        old[i + a] = p[i + a];
+        p[i + a] += v;
+      }
+      p[i + 1] -= 9.81 * STEP * STEP;
+    }
+    // The hooks move with the rim.
+    const bend = rimBend(f, t);
+    for (let n = 0; n < HOOKS; n++) p[n * 3 + 1] = rest[n * 3 + 1] - bend * (rest[n * 3 + 2] - GLASS_Z);
+
+    const near = s >= 0 && ball[1] < BALL_R + 0.05 && ball[1] > -NET_LENGTH - 0.3 && Math.hypot(ball[0], ball[2]) < RIM_R + BALL_R + 0.05;
+    for (let pass = 0; pass < PASSES; pass++) {
+      for (let c = 0; c < CORDS.length; c++) {
+        const [na, nb] = CORDS[c];
+        const a = na * 3;
+        const b = nb * 3;
+        const dx = p[b] - p[a];
+        const dy = p[b + 1] - p[a + 1];
+        const dz = p[b + 2] - p[a + 2];
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+        const off = (d - lengths[c]) / d;
+        // A cord pulls hard and hardly pushes: it goes slack instead.
+        const k = off > 0 ? 0.5 : 0.1;
+        const hook = na < HOOKS;
+        const ka = hook ? 0 : k * off;
+        const kb = (hook ? 2 : 1) * k * off;
+        p[a] += dx * ka;
+        p[a + 1] += dy * ka;
+        p[a + 2] += dz * ka;
+        p[b] -= dx * kb;
+        p[b + 1] -= dy * kb;
+        p[b + 2] -= dz * kb;
+      }
+      if (!near) continue;
+      for (let n = HOOKS; n < KNOTS; n++) {
+        const i = n * 3;
+        const dx = p[i] - ball[0];
+        const dy = p[i + 1] - ball[1];
+        const dz = p[i + 2] - ball[2];
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d >= reach || d < 1e-6) continue;
+        const push = (reach - d) / d;
+        p[i] += dx * push;
+        p[i + 1] += dy * push;
+        p[i + 2] += dz * push;
+        // Leather grips cord: the net is dragged down with the ball, and snaps back when it lets go.
+        if (pass === PASSES - 1) for (let a = 0; a < 3; a++) old[i + a] -= (ball[a] - was[a] - (p[i + a] - old[i + a])) * 0.3;
+      }
+    }
+  }
+  return { dt: STEP * KEEP, pos, steps };
+}
+
+/** Every knot at a time in the flight, written to `out`. */
+export function netAt(s: Swing, t: number, out: Float32Array): void {
+  const x = Math.min(s.steps - 1.001, Math.max(0, t / s.dt));
+  const i = Math.floor(x);
+  const k = x - i;
+  const n = KNOTS * 3;
+  for (let a = 0; a < n; a++) out[a] = s.pos[i * n + a] + (s.pos[(i + 1) * n + a] - s.pos[i * n + a]) * k;
+}
