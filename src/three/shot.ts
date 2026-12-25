@@ -15,6 +15,8 @@ import {
   PerspectiveCamera,
   PlaneGeometry,
   Quaternion,
+  SRGBColorSpace,
+  SrcAlphaFactor,
   Scene,
   SphereGeometry,
   TorusGeometry,
@@ -38,23 +40,48 @@ const W = GLASS.right - GLASS.left;
 const H = GLASS.top - GLASS.bottom;
 const MID = (GLASS.top + GLASS.bottom) / 2;
 
-/** The painted lines of a backboard, white on nothing. */
-function lines(): CanvasTexture {
-  const k = 560;
+/** A picture on the board, `k` pixels to the metre. */
+function drawn(k: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(W * k);
   canvas.height = Math.round(H * k);
-  const g = canvas.getContext('2d')!;
-  g.strokeStyle = '#fff';
-  g.lineWidth = 0.05 * k;
-  const edge = 0.04 * k;
-  g.strokeRect(edge, edge, canvas.width - edge * 2, canvas.height - edge * 2);
-  // The square a layup is aimed at: 61 by 46 cm, its lower edge at the height of the rim.
-  g.strokeRect((W / 2 - 0.28) * k, (GLASS.top - 0.432) * k, 0.56 * k, 0.407 * k);
+  draw(canvas.getContext('2d')!, canvas.width, canvas.height);
   const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
   map.anisotropy = 8;
   return map;
 }
+
+/** The painted lines, white on nothing. On a light page they get a thin cool outline, or they would be lost. */
+const lines = (dark: boolean) =>
+  drawn(560, (g, w, h) => {
+    const k = 560;
+    const edge = 0.04 * k;
+    for (const [wide, ink] of [[0.06, 'rgb(150,172,181)'], [0.05, '#fff']] as const) {
+      if (dark && ink !== '#fff') continue;
+      g.lineWidth = wide * k;
+      g.strokeStyle = ink;
+      g.strokeRect(edge, edge, w - edge * 2, h - edge * 2);
+      // The square a layup is aimed at: 61 by 46 cm, its lower edge at the height of the rim.
+      g.strokeRect((W / 2 - 0.28) * k, (GLASS.top - 0.432) * k, 0.56 * k, 0.407 * k);
+    }
+  });
+
+/** Clear glass in front of a light page: hardly there in the middle, cooler towards the edges, where one looks through more of it. */
+const pale = () =>
+  drawn(140, (g, w, h) => {
+    const across = g.createLinearGradient(0, h, w, 0);
+    across.addColorStop(0, 'rgba(112,150,166,0.46)');
+    across.addColorStop(0.5, 'rgba(140,176,190,0.3)');
+    across.addColorStop(1, 'rgba(112,150,166,0.44)');
+    g.fillStyle = across;
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(84,130,142,0.05)';
+    for (let i = 0; i < 10; i++) {
+      g.lineWidth = 2 + i * 3;
+      g.strokeRect(0, 0, w, h);
+    }
+  });
 
 export interface ShotPiece extends Piece {
   /** Chooses what the ball will do. Everything else is ready before he has decided. */
@@ -70,16 +97,17 @@ export const shotPiece: (...how: Parameters<Make<ShotProps | null>>) => ShotPiec
   // The board: a tinted pane, its reflections laid on top, the lines, a steel frame and the padding below.
   const board = new Group();
   const pane = new PlaneGeometry(W, H);
-  const tint = new Mesh(pane, new MeshBasicMaterial({ color: dark ? 0x9db4c4 : 0x2c3a42, transparent: true, opacity: dark ? 0.09 : 0.5, depthWrite: false, toneMapped: false }));
-  const shine = new Mesh(pane, new MeshStandardMaterial({ color: 0x000000, roughness: 0.16, metalness: 0, transparent: true, depthWrite: false }));
+  const tint = new Mesh(pane, new MeshBasicMaterial({ ...(dark ? { color: 0x9db4c4, opacity: 0.09 } : { map: pale() }), transparent: true, depthWrite: false, toneMapped: false }));
+  const shine = new Mesh(pane, new MeshStandardMaterial({ color: 0x000000, roughness: 0.16, metalness: 0, transparent: true, opacity: dark ? 1 : 0.62, depthWrite: false }));
   // Reflections add light but no substance: the page still shows through the glass.
-  Object.assign(shine.material, { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor });
-  const paint = new Mesh(pane, new MeshStandardMaterial({ color: 0xffffff, map: lines(), roughness: 0.6, transparent: true, depthWrite: false }));
+  Object.assign(shine.material, { blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor });
+  const coat = { map: lines(dark), transparent: true, depthWrite: false };
+  const paint = new Mesh(pane, dark ? new MeshStandardMaterial({ ...coat, roughness: 0.6 }) : new MeshBasicMaterial({ ...coat, toneMapped: false }));
   tint.position.z = -0.004;
   paint.position.z = 0.001;
   shine.position.z = 0.002;
   [tint, paint, shine].forEach((m, i) => (m.renderOrder = -10 + i));
-  const steel = new MeshStandardMaterial({ color: 0x3b3f45, metalness: 0.9, roughness: 0.4 });
+  const steel = new MeshStandardMaterial({ color: dark ? 0x3b3f45 : 0x8b979d, metalness: 0.9, roughness: 0.4 });
   const pad = new MeshStandardMaterial({ color: 0x571722, roughness: 0.62 });
   const lamp = new MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false, transparent: true, opacity: 0 });
   const bar = (w: number, h: number, d: number, x: number, y: number, z: number, m: MeshStandardMaterial | MeshBasicMaterial) => {
