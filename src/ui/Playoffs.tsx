@@ -57,6 +57,7 @@ export function Playoffs({ game, onChange, onDone }: { game: GameState; onChange
           <button className="link" onClick={() => setAsking(true)}>
             Skip to the end of the playoffs
           </button>
+          {playedOut(game) && <p className="note">{playedOut(game)}</p>}
         </div>
       )}
       {view !== 'live' && view !== 'shot' && <Around game={game} />}
@@ -85,6 +86,13 @@ export function Playoffs({ game, onChange, onDone }: { game: GameState; onChange
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 const pct = (p: number) => `${Math.round(p * 100)}%`;
 const signed = (n: number) => (n > 0 ? `+${n}%` : n < 0 ? `−${-n}%` : '0%');
+
+/** What "Play out this series" does with the calls, when it is not plain. */
+function playedOut(game: GameState): string {
+  const { stage, calls } = game.post!;
+  if (stage === 'result') return 'Played out from here, the games are on normal calls.';
+  return calls.defence !== 'team' || calls.offence !== 'normal' ? 'Played out, every game uses these calls. One they are ready for sits out until it works again.' : '';
+}
 
 function where(game: GameState): string {
   return game.idx === BUBBLE ? 'neutral court' : homeGame(game.post!.series) ? 'at home' : 'on the road';

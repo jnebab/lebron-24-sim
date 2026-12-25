@@ -3,6 +3,7 @@ import { badCoach, frontOfficeDesk, greedyCoach, neutralCoaching, play, savvy, s
 import { advance, repairSave } from './engine';
 import {
   ADJUST,
+  HEAVY_NIGHTS,
   HOME_EDGE,
   LEGS_OK,
   MAX_EXTRA_WEAR,
@@ -335,7 +336,8 @@ describe('the calls', () => {
   it('stop working once used, and come back in full after two games left alone', () => {
     let tried = 0;
     for (const s of all) {
-      const good = Object.values(tactics(s)).sort((a, b) => b.delta - a.delta)[0];
+      // Not the threes: whether a wild game helps changes with the floor and the odds.
+      const good = Object.values(tactics(s)).filter((o) => o.id !== 'threes').sort((a, b) => b.delta - a.delta)[0];
       if (good.delta < 2) continue;
       const use = { ...NEUTRAL, [good.key]: good.id } as Calls;
       const after = [night(s, use)];
@@ -348,7 +350,7 @@ describe('the calls', () => {
       expect(seen[1].why).toBe('They have adjusted to this. It will work again next game.');
       expect(seen[0].chance).toBeLessThan(winChance(after[0], NEUTRAL));
       expect(seen[1].chance).toBeLessThan(winChance(after[1], NEUTRAL));
-      // In full: as if it had never been used (the threes also depend on whose floor it is).
+      // In full: as if it had never been used.
       const never = structuredClone(after[2]);
       never.post!.series.seen = {};
       expect(after[2].post!.series.seen).toEqual({});
@@ -358,6 +360,20 @@ describe('the calls', () => {
       expect(tactics(night(after[0], use))[good.id].back).toBe(ADJUST);
     }
     expect(tried).toBeGreaterThan(4);
+  });
+
+  it('promise nothing about a call that would not help anyway', () => {
+    let bad = 0;
+    for (const s of all) {
+      for (const o of Object.values(tactics(s))) {
+        if (o.delta >= 0) continue;
+        const used = structuredClone(s);
+        used.post!.series.seen = { [o.id]: 2 };
+        expect(tactics(used)[o.id]).toEqual(o);
+        bad++;
+      }
+    }
+    expect(bad).toBeGreaterThan(20);
   });
 
   it('say so when a call has no games left to come back in', () => {
@@ -492,15 +508,15 @@ describe('his legs', () => {
     expect(nextGameEffect(s, all, NEUTRAL)).toBeLessThan(seventh);
   });
 
-  it('add wear for all-out nights, three at most, and only then', () => {
-    expect([0, 7, 8, 16, 24, 28].map((heavy) => extraWear({ heavy }))).toEqual([0, 0, 1, 2, 3, 3]);
-    expect(MAX_EXTRA_WEAR).toBe(3);
+  it('wear his body down for all-out nights, by two points at most, and only then', () => {
+    expect([0, 11, 12, 23, 24, 28].map((heavy) => extraWear({ heavy }))).toEqual([0, 0, 1, 1, 2, 2]);
+    expect([HEAVY_NIGHTS, MAX_EXTRA_WEAR]).toEqual([12, 2]);
     const s = all.find((x) => x.idx < 20)!;
     const done = runOut(s);
     const calm = advance(done);
     const spent = advance({ ...done, post: { ...done.post!, heavy: 24 } });
     const cost = (x: GameState) => x.history.at(-1)!.deltas.find((d) => d.key === 'wear')?.amount ?? 0;
-    expect(cost(spent) - cost(calm)).toBe(3);
+    expect(cost(spent) - cost(calm)).toBe(2);
   });
 });
 

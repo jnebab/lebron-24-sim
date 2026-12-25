@@ -61,6 +61,7 @@ describe.runIf(env.POST_BALANCE)('playoff balance', () => {
       ['front-office:greedy', savvy, frontOfficeDesk, greedyCoach],
       ['front-office:bad', savvy, frontOfficeDesk, badCoach],
       ['sensible:skip', sensible, withOffice(sensibleDesk, sensibleOffice), undefined],
+      ['sensible:neutral', sensible, withOffice(sensibleDesk, sensibleOffice), neutralCoaching],
       ['sensible:sensible', sensible, withOffice(sensibleDesk, sensibleOffice), sensibleCoach],
       ['sensible:greedy', sensible, withOffice(sensibleDesk, sensibleOffice), greedyCoach],
       ['sensible:bad', sensible, withOffice(sensibleDesk, sensibleOffice), badCoach],

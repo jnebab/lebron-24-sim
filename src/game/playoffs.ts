@@ -259,9 +259,9 @@ export function drainRate(s: GameState): number {
 }
 
 /** What a night takes out of his legs, out of 100. */
-const MINUTES_COST = { save: -30, normal: 0, all: 30 } as const;
-const STAR_COST = 9;
-const LEBRON_COST = 9;
+const MINUTES_COST = { save: -30, normal: 0, all: 32 } as const;
+const STAR_COST = 12;
+const LEBRON_COST = 12;
 const SHARE_REST = 8;
 
 function legsCost(s: GameState, c: Calls): number {
@@ -313,7 +313,7 @@ export const ADJUST = 2;
 const together = (e: number) => (e <= 0.12 ? e : 0.12 + (e - 0.12) * 0.6);
 
 /** What a good defence or offence call is worth: small edges count, and no single call wins a series. */
-const soft = (raw: number) => (raw <= 0 ? raw : 0.16 * (1 - Math.exp(-raw / 0.09)));
+const soft = (raw: number) => (raw <= 0 ? raw : 0.15 * (1 - Math.exp(-raw / 0.082)));
 
 /** Effect of a defence or offence call on tonight's logit before the opponent adjusts. */
 function rawDefence(s: GameState, c: DefenceCall): number {
@@ -394,7 +394,7 @@ export interface CallOption {
   legs: number;
   /** What those legs change in the next game against the neutral option's, in points of win chance between equals. 0 when it does not show, or when there cannot be a next game */
   next: number;
-  /** Games until it works again: 0 when the opponent is not ready for it */
+  /** Games until it works again: 0 when the opponent is not ready for it, or when it would not help you anyway */
   back: number;
 }
 
@@ -441,6 +441,9 @@ export function callOptions(s: GameState, calls: Calls = s.post!.calls): CallGro
   const stars = oppStars(s);
   const star = stars[0];
   const mate = mates(s)[0];
+  // Would the call help if they were not ready for it? Only then is "it will work again" worth saying.
+  const helps = (id: DefenceCall | OffenceCall) =>
+    (id === 'star' || id === 'paint' ? rawDefence(s, id) : id === 'threes' ? threesEffect(s, gameLogit(s, { ...now, offence: 'normal' })) : rawOffence(s, id as OffenceCall)) > 0;
   const group = <K extends keyof Calls>(key: K, label: string, neutral: Calls[K], list: [Calls[K], string, string, string][]): CallGroup => {
     const plain = { ...now, [key]: neutral };
     const base = pct(winChance(s, plain));
@@ -450,7 +453,7 @@ export function callOptions(s: GameState, calls: Calls = s.post!.calls): CallGro
       options: list.map(([id, text, short, why]) => {
         const c = { ...now, [key]: id };
         const chance = winChance(s, c);
-        const back = id === neutral ? 0 : gamesLeft(sr, id);
+        const back = id !== neutral && helps(id as DefenceCall | OffenceCall) ? gamesLeft(sr, id) : 0;
         return { id, label: text, short, why: back ? adjustedWords(sr, back) : why, chance, delta: pct(chance) - base, legs: legsAfter(s, c), next: nextGameEffect(s, c, plain), back };
       }),
     };
@@ -469,7 +472,7 @@ export function callOptions(s: GameState, calls: Calls = s.post!.calls): CallGro
       : `About 45 minutes. ${HEAVY_NIGHTS} such nights take 1 off his body${nights ? ` (${nights} so far)` : ''}.`;
   return [
     group('minutes', "LeBron's minutes", 'normal', [
-      ['save', 'Save his legs', 'Save him', 'About 34 minutes. His legs come back for the next games.'],
+      ['save', 'Save his legs', 'Save him', s.post!.legs >= 95 ? 'About 34 minutes. His legs are fresh, so it saves nothing.' : 'About 34 minutes. It brings his legs back.'],
       ['normal', 'Normal', 'Normal', 'About 39 minutes. He can do this every night.'],
       ['all', 'All he has', 'All he has', allOut],
     ]),

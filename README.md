@@ -12,8 +12,10 @@ You run LeBron's team for 24 seasons. If he moves, his new team hires you. Every
 
 1. **Summer plan.** Answer the story message, if there is one. Then set his minutes, who runs the offence, the owner's goal, your approach to the summer and the coach. Everything starts from last year's settings, so you can also just start the season.
 2. **Deadline plan.** The same screen in February, with the record so far. That record is locked in: changes only count for the games that are left.
-3. **Playoffs.** One game at a time. Before each game you make three calls: LeBron's minutes, the defence and the offence. Each shows what it does to tonight's chance and to the next game. Hard nights tire his legs, and the other team adjusts to a call you repeat. Some late games stop on the last possession and ask you what to do. You can let a series play itself out, or skip to the end.
+3. **Playoffs.** One game at a time, with three calls before each one (more below).
 4. **Season review.** The result, the honours, what changed for you, and how it compares with the real LeBron.
+
+**The playoffs** are played one game at a time. Before each game you make three calls: LeBron's minutes, the defence and the offence. Each option shows what it does to tonight's win chance and, when it spends or saves his legs, to the next game's. The other team adjusts to every defence or offence you use: it stops working, and comes back in full after two games left alone, so changing calls is the way to coach. Every night starts from normal calls. About a quarter of the late games (Games 5 to 7 and the Finals) stop on the last possession and ask you what to do, with the chance of each option shown. On neutral calls every series is exactly as likely as it always was; good coaching is worth about half a title over a career, and taking the best number for tonight every night leaves you no better off than not coaching at all. You can also play out a series on the calls you have set (each one whenever it works), or skip to the end, which runs the old simulator with the same dice. Every result is saved before it is shown, so a reload changes nothing.
 
 **Players**
 
