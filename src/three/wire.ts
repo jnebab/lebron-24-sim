@@ -39,7 +39,7 @@ export const PICTURES = {
   /** The jumper from fifteen feet */
   pullUp: { shot: true, made: true, ours: true, points: 2, fly: { from: [1.8, -0.35, 4.2], at: [0, 0, 0], air: 1.2, spin: 15, after: 1.9 }, ...swish, side: -1 },
   short: { shot: true, made: false, ours: true, points: 0, fly: { from: [1.8, -0.35, 4.2], at: [-0.02, 0, 0.102], air: 1.197, spin: 13.552, after: 1.9 }, lead: 0.38, slow: [-0.07, 0.3, 0.3], aim: 0, side: -1 },
-  backRim: { shot: true, made: false, ours: true, points: 0, fly: { from: [1.8, -0.35, 4.2], at: [0.065, 0, -0.15], air: 1, spin: 16.828, after: 1.9 }, lead: 0.42, slow: [-0.07, 0.2, 0.38], aim: 0, side: -1 },
+  backRim: { shot: true, made: false, ours: true, points: 0, fly: { from: [1.8, -0.35, 4.2], at: [-0.015, 0, -0.172], air: 1.089, spin: 11.973, after: 1.9 }, lead: 0.4, slow: [-0.07, 0.32, 0.36], aim: 0, side: -1 },
   /** Their free throws, after you foul on purpose */
   lineGood: { shot: true, made: true, ours: false, points: 1, fly: { from: [0, -0.55, 4.19], at: [0, 0, 0], air: 1.14, spin: 14, after: 1.9 }, ...swish, side: 1 },
   lineMiss: { shot: true, made: false, ours: false, points: 0, fly: { from: [0, -0.55, 4.19], at: [-0.053, 0, -0.166], air: 1.109, spin: 16.007, after: 1.9 }, lead: 0.4, slow: [-0.07, 0.2, 0.42], aim: 0, side: 1 },
