@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { reducedMotion, usePhone } from './phone';
+import { readUi, writeUi } from './uiStore';
 
 /**
  * The phone kit: a primary action that sticks above the tab bar, remembered disclosure sections, notices that
@@ -42,34 +43,19 @@ export function StickyAction({ children, className = '', onPill }: { children: R
 // Disclosure sections, open or closed per section type, remembered on this device
 // ---------------------------------------------------------------------------
 
-const UI_KEY = 'twentyfour-seasons.ui';
 let folds: Record<string, boolean> | null = null;
 
 function readFolds(): Record<string, boolean> {
   if (folds) return folds;
-  try {
-    const raw = JSON.parse(localStorage.getItem(UI_KEY) ?? '{}') as { folds?: Record<string, boolean> };
-    folds = raw && typeof raw.folds === 'object' && raw.folds ? raw.folds : {};
-  } catch {
-    folds = {};
-  }
+  const stored = readUi().folds;
+  folds = stored && typeof stored === 'object' ? (stored as Record<string, boolean>) : {};
   return folds;
 }
 
 function writeFold(id: string, open: boolean) {
   const f = readFolds();
   f[id] = open;
-  try {
-    let raw: Record<string, unknown> = {};
-    try {
-      raw = JSON.parse(localStorage.getItem(UI_KEY) ?? '{}') ?? {};
-    } catch {
-      raw = {};
-    }
-    localStorage.setItem(UI_KEY, JSON.stringify({ ...raw, folds: f }));
-  } catch {
-    // Storage unavailable: the choice lasts for this session.
-  }
+  writeUi({ folds: f });
 }
 
 interface FoldProps {
