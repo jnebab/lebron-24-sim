@@ -61,8 +61,8 @@ export const ballPiece: Make<undefined> = (renderer, dark) => {
         .copy(q.setFromAxisAngle(up, turn))
         .multiply(q.setFromAxisAngle(side, d.roll))
         .multiply(TILT);
-      // Higher up the shadow is wider and fainter.
-      const near = 1 / (1 + d.y * 0.9);
+      // Higher up the shadow is wider and fainter, and gone before it could grow over the edge of the canvas.
+      const near = Math.max(0, 1 - d.y / 3.6) / (1 + d.y * 0.6);
       wide.position.x = d.x + 0.16 * (1 + d.y * 0.5);
       tight.position.x = d.x + 0.05 * (1 + d.y * 2);
       tight.position.z = 0.06;

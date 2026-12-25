@@ -12,7 +12,8 @@ export const PLINTH_R = 0.232;
 const FOOT = 0.196;
 const TWIST = 2.15;
 
-export const gold = () => new MeshStandardMaterial({ color: new Color(1, 0.66, 0.27), metalness: 1, roughness: 0.19, vertexColors: true });
+// A touch of its own light: polished gold reflects a dark room as brown, and the gold fins have to stand out from the bronze ones.
+export const gold = () => new MeshStandardMaterial({ color: new Color(1, 0.66, 0.27), metalness: 1, roughness: 0.19, vertexColors: true, emissive: new Color(0.6, 0.31, 0.075), emissiveIntensity: 0.11 });
 export const bronze = () => new MeshStandardMaterial({ color: new Color(0.23, 0.118, 0.062), metalness: 1, roughness: 0.36, vertexColors: true });
 export const stone = () => new MeshStandardMaterial({ color: new Color(0.014, 0.011, 0.01), metalness: 0, roughness: 0.16 });
 
