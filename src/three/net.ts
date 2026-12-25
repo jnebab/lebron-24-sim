@@ -76,7 +76,8 @@ export function swing(f: Flight): Swing {
   const pos = new Float32Array(steps * KNOTS * 3);
   const ball: V3 = [0, 0, 0];
   const was: V3 = [0, 0, 0];
-  const reach = BALL_R + CORD;
+  // Cords run straight between knots, so the knots stay a little further out for the cords to clear the leather.
+  const reach = BALL_R + CORD + 0.0065;
 
   for (let s = -settle; s <= total; s++) {
     const t = Math.max(0, s * STEP);
