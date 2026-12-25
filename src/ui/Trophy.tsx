@@ -19,7 +19,7 @@ export function BigTrophy({ idx }: { idx: number }) {
   const [on] = useFx();
   return (
     <Scene order={{ name: 'champions', season: idx, label: seasonLabel(idx) }} className="po-gold">
-      <Trophy width={on ? 112 : 64} />
+      <Trophy width={on ? 144 : 64} />
     </Scene>
   );
 }

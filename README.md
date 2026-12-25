@@ -47,6 +47,17 @@ BALANCE=1 npm test   # print outcome distributions over simulated careers
 POST_BALANCE=1 npx vitest run src/game/playoffs.balance.test.ts   # what coaching the playoffs is worth
 ```
 
+## 3D scenes
+
+Four moments are drawn in 3D with three.js, only for the eye: the ball on the title screen, the last shot of a playoff game, the trophy when you win the title, and the shelf in the trophy case. The season review also lands like a thrown newspaper, in plain CSS. None of it touches the game: the result is decided and saved first, and the last shot plays the picture that belongs to it (`src/three/wire.ts`, held against every story line by `scenes.test.ts`).
+
+- All 3D code sits in `src/three/` behind one dynamic import, fetched when the page is idle. `src/ui/Scene.tsx` puts a scene on the page: it reserves the space, shows the flat version until the 3D one has drawn its first picture, and keeps the flat one if anything goes wrong.
+- One WebGL context at a time. Drawing stops off screen and on a hidden page, and people who ask for less motion get a still picture.
+- "3D scenes" in the panel at the top of the screen turns it all off; the 3D code is then never fetched.
+- Everything is procedural: no models, pictures or fonts to download.
+
+`scenes.html` shows any scene at any moment while `npm run dev` runs, for looking closely and for photographs. It is not part of the build. For example `/scenes.html?scene=shot&picture=corner&t=0.7&theme=dark&w=370&h=330&bg=card`, `?scene=champions&season=8&label=2011–12&t=4`, `?scene=shelf&titles=8,9,12,16&w=370&h=176` or `?scene=ball`. Leave out `t` to see it move.
+
 ## Deploy
 
 Pushes to `main` build and deploy the site to GitHub Pages via `.github/workflows/deploy.yml`. Other branches and pull requests run tests and a build via `ci.yml`. One-time setup: Settings -> Pages -> Source: GitHub Actions.
@@ -82,5 +93,7 @@ Live: https://jnebab.github.io/lebron-24-sim/
 - `src/game/engine.ts`: game state transitions, the season simulator, and the ledger maths
 - `src/game/awards.ts`: season honours (All-Star Game, All-NBA, All-Defensive, Rookie of the Year, scoring title)
 - `src/ui/`: React screens. `App.tsx` holds the three tabs; `Plan.tsx`, `Playoffs.tsx`, `GetPlayers.tsx`, `MyTeam.tsx`, `CoachPick.tsx` and `Career.tsx` are the simple screens (`simple.tsx` has the big number and the option buttons they share, `simple.css` and `playoffs.css` the styles; `ahead.ts` works out the list of players in short slices, so it is there when you open it); `TradeDesk.tsx`, `DraftRoom.tsx`, `FreeAgency.tsx`, `Owner.tsx`, `Coach.tsx` and `Rotation.tsx` are the detailed ones
+
+- `src/three/`: the 3D scenes. `flight.ts`, `net.ts`, `drop.ts`, `rows.ts` and `wire.ts` are plain arithmetic (how the ball flies, how the net swings, which picture goes with which ending); `ball.ts`, `shot.ts`, `champions.ts` and `shelf.ts` are the scenes; `stage.ts` runs one of them on a canvas and cleans up after it
 
 The game saves to `localStorage` after every action.

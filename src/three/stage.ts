@@ -220,7 +220,7 @@ export class Stage {
     }
     this.renderer.dispose();
     // Without this the browser keeps the context until it collects the canvas, and complains after sixteen.
-    this.renderer.forceContextLoss();
+    if (!this.renderer.getContext().isContextLost()) this.renderer.forceContextLoss();
   }
 
   /** Jump to a moment, as if it had been watched up to there: for the still picture, and for photographs. */
