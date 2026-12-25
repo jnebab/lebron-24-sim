@@ -50,6 +50,9 @@
 .po-ball { position: relative; display: block; width: 180px; height: 110px; }
 .po-ball::after { content: ''; position: absolute; right: 6px; top: 46px; width: 36px; height: 0; border-top: 4px solid var(--accent); border-radius: 2px; }
 .po-ball i { position: absolute; left: 0; bottom: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--gold); animation: po-arc-x 1.1s linear both; }
+/* The 3D one hangs above the words, up to the edges of the card; the ball fades as it falls towards them */
+.po .po-live.deep { min-height: 440px; align-content: end; gap: 10px; }
+.po .po-deep { position: relative; inset: auto; display: block; justify-self: stretch; height: 330px; margin: -16px -16px 0; border-radius: 9px 9px 0 0; cursor: inherit; -webkit-mask-image: linear-gradient(#000 84%, transparent); mask-image: linear-gradient(#000 84%, transparent); }
 @keyframes po-arc-x {
   0% { transform: translate(0, 0); }
   25% { transform: translate(38px, -58px); }
@@ -96,6 +99,9 @@
 .po .po-end.won h2 { font-size: clamp(44px, 14vw, 64px); color: var(--gold); }
 .po-end.won .po-run { width: 100%; text-align: left; }
 .po-trophy { color: var(--gold); }
+/* The gold one stands above everything, from edge to edge */
+.po-gold { order: -1; justify-self: stretch; height: 300px; margin: -24px -16px 0; }
+.po-gold .scene-stage { border-radius: 8px 8px 0 0; }
 @media (prefers-reduced-motion: no-preference) {
   .po-end.won .po-trophy { animation: po-lift 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
   .po-result, .po-shot { animation: po-in 0.2s ease-out both; }

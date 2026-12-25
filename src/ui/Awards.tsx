@@ -3,6 +3,7 @@ import { GHOST, TEAMS, seasonLabel } from '../game/data';
 import { ghostTotals, yourTotals, type Totals } from '../game/engine';
 import type { GameState } from '../game/types';
 import { Term } from './Term';
+import { TrophyShelf } from './Trophy';
 
 /** The trophy case: career honours, yours against the real career. */
 export function AwardsGrid({ you, real, caption }: { you: Totals; real: Totals; caption: string }) {
@@ -59,6 +60,7 @@ export function Awards({ game }: { game: GameState }) {
     return (
       <section className="card">
         <h2>Awards</h2>
+        <TrophyShelf game={game} />
         <p>The trophy case is empty. After each season, his honours land here: All-Star Games, All-NBA teams, MVPs and the rest, set against the real career.</p>
       </section>
     );
@@ -67,6 +69,7 @@ export function Awards({ game }: { game: GameState }) {
     <section>
       <div className="card">
         <h2>Awards</h2>
+        <TrophyShelf game={game} />
         <AwardsGrid you={yourTotals(game)} real={ghostTotals(n)} caption={`Yours against the real career, through ${n} ${n === 1 ? 'season' : 'seasons'}`} />
       </div>
 

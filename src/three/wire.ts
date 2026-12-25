@@ -68,6 +68,15 @@ export function pictureFor(wire: Wire, line = ''): PictureId | null {
   return BY_CHOICE[`${wire.kind}:${wire.choice}`]?.[wire.worked ? 0 : 1] ?? null;
 }
 
+/**
+ * The red lights around the glass come on at zero: with a last shot of yours that goes in, the three "at the horn",
+ * and a trap that let them get nothing off (by one: no points were added at the other end).
+ */
+export function hornFor(id: PictureId, margin: number): boolean {
+  const { made, ours } = PICTURES[id];
+  return (made && ours) || id === 'openThree' || (id === 'loose' && Math.abs(margin) === 1);
+}
+
 export const picture = (id: PictureId): Picture => ({ id, ...PICTURES[id] });
 
 /** Seconds on the screen, from the first frame to the result card */

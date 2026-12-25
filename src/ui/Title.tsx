@@ -2,6 +2,7 @@ import { ACTS } from '../game/data';
 import type { Loaded } from '../game/vault';
 import { PastCareers } from './PastCareers';
 import { BackupLink, SaveNotice } from './SaveCare';
+import { Scene } from './Scene';
 
 interface Props {
   onStart: (mode: 'history' | 'lottery') => void;
@@ -13,6 +14,7 @@ interface Props {
 export function Title({ onStart, problem, problemRaw }: Props) {
   return (
     <div className="app title">
+      <Scene order={{ name: 'ball' }} className="title-ball" />
       <p className="kicker">An alternate history in 24 seasons</p>
       <h1>24 Seasons</h1>
       {problem && problemRaw != null && <SaveNotice problem={problem} raw={problemRaw} />}

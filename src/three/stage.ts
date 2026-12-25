@@ -18,8 +18,8 @@ export interface Piece {
   calm: number;
   /** The moment to show when nothing may move */
   still: number;
-  /** The scene is over */
-  end?: number;
+  /** It keeps to the clock, because something waits for its end; the others would rather be late than jump */
+  strict?: boolean;
   /** Radians for a finger moving across one CSS pixel (0: it cannot be turned) */
   grip?: number;
 }
@@ -31,7 +31,6 @@ export interface Hooks {
   onShow?: () => void;
   /** It broke, and the canvas is gone */
   onFail?: () => void;
-  onEnd?: () => void;
 }
 
 const CALM_MS = 1000 / 30 - 3;
@@ -44,7 +43,7 @@ export class Stage {
   readonly canvas = document.createElement('canvas');
   readonly renderer: WebGLRenderer;
   readonly piece: Piece;
-  private host: HTMLElement | null = null;
+  host: HTMLElement | null = null;
   private hooks: Hooks = {};
   private still = false;
   private raf = 0;
@@ -54,7 +53,8 @@ export class Stage {
   private speed = 0;
   private held: { id: number; x: number; at: number } | null = null;
   private seen = true;
-  private gone = false;
+  /** Taken down, by us or by a fault */
+  gone = false;
   private undo: (() => void)[] = [];
 
   constructor(make: (renderer: WebGLRenderer) => Piece) {
@@ -187,21 +187,13 @@ export class Stage {
     const idle = piece.idle(this.t);
     const calm = this.t > piece.calm && !this.held && Math.abs(this.speed - idle) < 0.25;
     if (calm && now - this.last < CALM_MS) return;
-    // A scene with an end keeps to the clock; the others would rather be late than jump.
-    const dt = Math.min(piece.end ? 0.25 : 0.05, (now - this.last) / 1000);
+    const dt = Math.min(piece.strict ? 0.25 : 0.05, (now - this.last) / 1000);
     this.last = now;
     if (!this.held) {
       this.speed += (idle - this.speed) * (1 - Math.exp(-dt / COAST));
       this.turn += this.speed * dt;
     }
-    this.guard(() => {
-      this.draw(this.t + dt);
-      if (piece.end && this.t >= piece.end) {
-        const over = this.hooks.onEnd;
-        this.hooks.onEnd = undefined;
-        over?.();
-      }
-    });
+    this.guard(() => this.draw(this.t + dt));
   };
 
   /** Something broke: take the canvas away and let the page show its flat version. */

@@ -23,6 +23,7 @@ import { reducedMotion } from './phone';
 import { Plan } from './Plan';
 import { Playoffs } from './Playoffs';
 import { Recap } from './Recap';
+import { useScenesSoon } from './Scene';
 import { setGlossaryOpener } from './Term';
 import { Title } from './Title';
 import { TradeDesk, type DeskView } from './TradeDesk';
@@ -78,6 +79,7 @@ export function App() {
   /** The season whose playoffs he watched to the end */
   const [watched, setWatched] = useState('');
   const goal = useGoal(game);
+  useScenesSoon();
   const memo = useRef(new Map<string, number>());
   const restore = useRef<number | null>(null);
   const screen = tab === 'players' ? `players:${playersView}` : tab === 'career' ? `career:${careerView}` : tab;

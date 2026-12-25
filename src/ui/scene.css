@@ -1,0 +1,21 @@
+/* The 3D scenes (Scene.tsx). Each keeps its space from the first paint, so nothing moves when the picture arrives. */
+.scene { position: relative; }
+.scene-flat { display: grid; place-items: center; height: 100%; }
+.scene.shown .scene-flat { opacity: 0; transition: opacity 0.35s ease; }
+/* A finger moving sideways turns the thing; moving up or down it scrolls the page, as everywhere else. */
+.scene-stage { position: absolute; inset: 0; overflow: hidden; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.scene-stage canvas { display: block; width: 100%; height: 100%; animation: scene-in 0.35s ease both; }
+@keyframes scene-in { from { opacity: 0; } }
+
+/* The ball on the title screen, over the full width of the page and up to its top edge */
+.title-ball { height: 176px; margin: -40px -16px -8px; }
+@media (hover: hover) and (pointer: fine) {
+  .scene-stage { cursor: grab; }
+  .scene-stage:active { cursor: grabbing; }
+}
+
+/* His trophies: the shelf runs from edge to edge of its card */
+.shelf-3d { margin: 0 -16px; overflow: hidden; }
+.shelf-flat { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 14px; color: var(--gold); }
+.shelf-flat li { display: grid; justify-items: center; gap: 4px; }
+.shelf-flat small { font: 600 12px/1 var(--serif); color: var(--muted); }

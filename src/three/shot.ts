@@ -61,7 +61,7 @@ export interface ShotPiece extends Piece {
   set(props: ShotProps): void;
 }
 
-export const shotPiece: Make<ShotProps | null> & ((...a: Parameters<Make<ShotProps | null>>) => ShotPiece) = (renderer, dark, props) => {
+export const shotPiece: (...how: Parameters<Make<ShotProps | null>>) => ShotPiece = (renderer, dark, props) => {
   const scene = new Scene();
   scene.environment = arena(renderer, dark ? 1 : 1.5);
   scene.environmentIntensity = dark ? 0.7 : 0.8;
@@ -162,7 +162,7 @@ export const shotPiece: Make<ShotProps | null> & ((...a: Parameters<Make<ShotPro
     camera,
     calm: Infinity,
     still: 1.1,
-    end: CLIP,
+    strict: true,
     idle: () => 0,
     set(p) {
       pic = picture(p.picture);
