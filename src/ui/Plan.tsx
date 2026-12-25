@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { chipCount } from '../game/prices';
 import { coachLine, hotSeat, staffStatus } from '../game/coach';
 import { FIRST_YEAR, actAt, seasonLabel, teamLabel } from '../game/data';
@@ -37,7 +37,7 @@ import { HingeScout } from './HingeScout';
 import { Flash, Fold, StickyAction } from './kit';
 import { Deltas, firstOf } from './Meters';
 import { Reports } from './SeasonReports';
-import { Ask, BigChance, ChipsTerm, bits, type Bit } from './simple';
+import { Ask, BigChance, ChipsTerm, Control, Options, bits, type Bit } from './simple';
 
 export interface PlanProps {
   game: GameState;
@@ -196,31 +196,10 @@ function effectLines(list: Effect[], e: Effect, goal: Goal): Bit[] {
 
 const effectBits = (e: Effect, goal: Goal) => bits({ reach: e.dReach, wins: e.dWins, chips: e.chips, trust: e.trust, owner: e.owner }, goal);
 
-function Options({ label, list, goal, pick, columns, plainGoal = false }: { label: string; list: Effect[]; goal: Goal; pick: (e: Effect) => void; columns?: number; /** Leave out a "Same" nobody needs */ plainGoal?: boolean }) {
-  return (
-    <div className="opts" role="group" aria-label={label} style={{ gridTemplateColumns: `repeat(${columns ?? list.length}, minmax(0, 1fr))` }}>
-      {list.map((e) => (
-        <button key={e.id} className={`opt${e.on ? ' on' : ''}`} aria-pressed={e.on} disabled={!!e.blocked && !e.on} onClick={() => !e.on && pick(e)}>
-          <b>{e.label}</b>
-          {(e.blocked && !e.on ? [{ text: e.blocked, good: null }] : effectLines(list, e, goal).filter((b, _i, all) => !(plainGoal && b.text === 'Same' && all.length > 1))).map((b) => (
-            <small key={b.text} className={b.good === null ? '' : b.good ? 'up' : 'down'}>
-              {b.text}
-            </small>
-          ))}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Control({ title, note, children }: { title: ReactNode; note?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="ctl">
-      <h4>{title}</h4>
-      {children}
-      {note && <p className="note">{note}</p>}
-    </div>
-  );
+/** A control's options as buttons. `plainGoal`: leave out a "Same" nobody needs. */
+function Levers({ label, list, goal, pick, columns, plainGoal = false }: { label: string; list: Effect[]; goal: Goal; pick: (e: Effect) => void; columns?: number; plainGoal?: boolean }) {
+  const lines = (e: Effect) => effectLines(list, e, goal).filter((b, _i, all) => !(plainGoal && b.text === 'Same' && all.length > 1));
+  return <Options label={label} list={list.map((e) => ({ ...e, lines: lines(e) }))} pick={(id) => pick(list.find((e) => e.id === id)!)} columns={columns} />;
 }
 
 function Controls({ game, goal, act, summer, openCoach }: PlanProps & { act: Act; summer: boolean }) {
@@ -243,7 +222,7 @@ function Controls({ game, goal, act, summer, openCoach }: PlanProps & { act: Act
         title="LeBron’s minutes a night"
         note={`${note.games} of ${note.len} games. ${note.body[0].toUpperCase()}${note.body.slice(1)}.${note.under65 ? ' Too few games to win awards.' : ''}`}
       >
-        <Options label="LeBron’s minutes a night" list={minutes} goal={goal} pick={set('minutes')} />
+        <Levers label="LeBron’s minutes a night" list={minutes} goal={goal} pick={set('minutes')} />
         {resting && (
           <p className="note resting">
             He sits out back-to-backs.{' '}
@@ -255,7 +234,7 @@ function Controls({ game, goal, act, summer, openCoach }: PlanProps & { act: Act
       </Control>
 
       <Control title="Who runs the offence" note={offence.find((e) => e.on)?.note}>
-        <Options label="Who runs the offence" list={offence} goal={goal} pick={set('offence')} />
+        <Levers label="Who runs the offence" list={offence} goal={goal} pick={set('offence')} />
         {!lead && <p className="note">Add a co-star to give LeBron a rest from running it.</p>}
       </Control>
 
@@ -308,11 +287,11 @@ function Bargains({ game, goal, act, waiting, asking, setAsking }: { game: GameS
   return (
     <>
       <Control title="The owner’s goal for this season">
-        {goals.length > 1 ? <Options label="The owner’s goal for this season" list={goals} goal={goal} pick={(e) => setAsking({ lever: 'goal', id: e.id })} plainGoal /> : <p>{goalLabel(game)}.</p>}
+        {goals.length > 1 ? <Levers label="The owner’s goal for this season" list={goals} goal={goal} pick={(e) => setAsking({ lever: 'goal', id: e.id })} plainGoal /> : <p>{goalLabel(game)}.</p>}
         {confirm('goal', 'Agree this goal')}
       </Control>
       <Control title="Summer approach (once a summer)">
-        <Options label="Summer approach" list={approach} goal={goal} pick={(e) => setAsking({ lever: 'approach', id: e.id })} columns={2} plainGoal />
+        <Levers label="Summer approach" list={approach} goal={goal} pick={(e) => setAsking({ lever: 'approach', id: e.id })} columns={2} plainGoal />
         {confirm('approach', 'Do it')}
       </Control>
     </>

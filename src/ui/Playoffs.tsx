@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TEAMS, seasonLabel, seasonLength, teamLabel } from '../game/data';
-import { LEGS_OK, ROUND_NAMES, bracketView, callOptions, extraWear, homeGame, lastShot, legsAfter, legsTonight, legsWord, losses, nextGame, nextOpponent, oppStars, playGame, playSeries, seriesWords, setCalls, winChance, wins, BUBBLE, type CallOption, type TieView } from '../game/playoffs';
+import { points } from '../game/plan';
+import { LEGS_OK, ROUND_NAMES, bracketView, callOptions, extraWear, homeGame, lastShot, legsAfter, legsTonight, legsWord, losses, nextGame, nextGameEffect, nextOpponent, oppStars, playGame, playSeries, seriesWords, setCalls, winChance, wins, BUBBLE, type CallGroup, type CallOption, type TieView } from '../game/playoffs';
 import type { Calls, GameState, PostSeries, SeriesResult } from '../game/types';
 import { Fold, Sheet, StickyAction } from './kit';
 import { reducedMotion } from './phone';
+import { Big, Control, Options, type Bit, type Option } from './simple';
+import { Term } from './Term';
 import './playoffs.css';
 
 /**
@@ -119,12 +122,10 @@ function Prepare({ game, onChange, onPlay }: { game: GameState; onChange: (next:
   const sr = post.series;
   const n = sr.games.length + 1;
   const stars = oppStars(game);
-  const groups = callOptions(game);
-  const pick = (key: keyof Calls, id: string) => onChange(setCalls(game, { ...post.calls, [key]: id } as Calls));
-  const after = legsAfter(game);
   return (
     <>
-      <div className="card po-head">
+      <div className="po-head">
+        {sr.round === 0 && n === 1 && <p className="po-finish">{finished(game)}</p>}
         <p className="kicker">
           {cap(ROUND_NAMES[sr.round])} · Game {n}, {where(game)}
         </p>
@@ -136,43 +137,32 @@ function Prepare({ game, onChange, onPlay }: { game: GameState; onChange: (next:
           <Dots sr={sr} />
           <span>{seriesWords(sr)}</span>
         </div>
-        {sr.round === 0 && n === 1 && <p className="po-stars">{finished(game)}</p>}
       </div>
 
-      <div className="po-now">
-        <p className="po-chance" aria-live="polite">
-          <b>{pct(winChance(game))}</b>
-          <span>Win chance tonight</span>
-        </p>
-        <Legs now={post.legs} after={after} tonight={legsTonight(game)} />
-      </div>
+      <Big value={points(winChance(game))} label="Win chance tonight" of={`${game.idx}:${sr.round}:${n}`} note={<Legs now={post.legs} after={legsAfter(game)} tonight={legsTonight(game)} />} />
 
-      <div className="po-calls">
-        {groups.map((g) => {
-          const on = g.options.find((o) => o.id === post.calls[g.key]) ?? g.options[0];
+      <div className="card po-calls">
+        {callOptions(game).map((g) => {
+          const list = g.options.map((o) => option(game, g, o));
+          const last = g.key === 'minutes' && losses(sr) === 3 && list.some((o) => o.lines.length > 1);
           return (
-            <div key={g.key} role="group" aria-label={g.label} className="po-call">
-              <p className="po-label">
-                <b>{g.label}</b>
-                {g.options.some((o) => o.back > 0) && (
-                  <small>
-                    <i className="po-seen" aria-hidden="true" /> they have adjusted
-                  </small>
-                )}
-                {g.key === 'minutes' && losses(sr) === 3 && g.options.some((o) => o.next !== 0) && <small>there may be no next game</small>}
-              </p>
-              <div className={`seg po-seg${g.options.length > 3 ? ' four' : ''}`}>
-                {g.options.map((o) => (
-                  <button key={o.id} className={o === on ? 'on' : ''} aria-pressed={o === on} onClick={() => pick(g.key, o.id)} aria-label={spoken(o)}>
-                    <span>{o.short}</span>
-                    <Points n={o.delta} when="tonight" />
-                    {o.next !== 0 && <Points n={o.next} when="next game" />}
-                    {o.back > 0 && <i className="po-seen" aria-hidden="true" />}
-                  </button>
-                ))}
-              </div>
-              <p className="po-why">{on.why}</p>
-            </div>
+            <Control
+              key={g.key}
+              title={g.label}
+              aside={
+                last ? (
+                  'there may be no next game'
+                ) : list.some((o) => o.dot) ? (
+                  <>
+                    <i className="opt-dot" aria-hidden="true" />
+                    they have adjusted
+                  </>
+                ) : undefined
+              }
+              note={(g.options.find((o) => o.id === post.calls[g.key]) ?? g.options[0]).why}
+            >
+              <Options label={g.label} list={list} pick={(id) => onChange(setCalls(game, { ...post.calls, [g.key]: id } as Calls))} />
+            </Control>
           );
         })}
       </div>
@@ -186,17 +176,16 @@ function Prepare({ game, onChange, onPlay }: { game: GameState; onChange: (next:
   );
 }
 
-/** "+3% tonight": what an option does to one game. */
-function Points({ n, when }: { n: number; when: 'tonight' | 'next game' }) {
-  return (
-    <small className={n > 0 ? 'up' : n < 0 ? 'down' : ''}>
-      {signed(n)} {when === 'tonight' ? when : <>next<span className="po-game"> game</span></>}
-    </small>
-  );
-}
-
-function spoken(o: CallOption): string {
-  return `${o.label}, ${signed(o.delta)} tonight${o.next ? `, ${signed(o.next)} in the next game` : ''}${o.back ? '. They have adjusted to this' : ''}`;
+/** One call as a button. It says what picking it does to the number above and to the next game, from the calls as they are set now: the same way of counting as on the season plan. */
+function option(game: GameState, g: CallGroup, o: CallOption): Option {
+  const { calls } = game.post!;
+  const on = o.id === calls[g.key];
+  const tonight = points(o.chance) - points(winChance(game));
+  const next = nextGameEffect(game, { ...calls, [g.key]: o.id } as Calls, calls);
+  const lines: Bit[] = on ? [{ text: 'Now', good: null }] : [{ text: tonight ? signed(tonight) : 'Same', good: tonight ? tonight > 0 : null }];
+  if (next && !on) lines.push({ text: `${signed(next)} next${g.options.length > 3 ? '' : ' game'}`, good: next > 0 });
+  const spoken = `${o.label}${on ? '' : `, ${signed(tonight)} tonight${next ? `, ${signed(next)} in the next game` : ''}`}${o.back ? '. They have adjusted to this' : ''}`;
+  return { id: o.id, label: o.short, on, lines, spoken, dot: o.back > 0 };
 }
 
 /** His legs now, what they cost tonight, and where tonight's calls leave them. */
@@ -206,7 +195,10 @@ function Legs({ now, after, tonight = 0 }: { now: number; after?: number; tonigh
   return (
     <div className="po-legs">
       <p>
-        Legs: <b className={now < LEGS_OK ? 'down' : ''}>{word}</b>
+        <Term id="legs" value={Math.round(now)}>
+          Legs
+        </Term>
+        : <b className={now < LEGS_OK ? 'down' : ''}>{word}</b>
         {tonight !== 0 && <small> {signed(tonight)} tonight</small>}
       </p>
       <span className="po-bar" aria-hidden="true">
@@ -399,9 +391,7 @@ function Result({ game, onNext }: { game: GameState; onNext: () => void }) {
         </div>
       )}
       {!over && (
-        <div className="po-now slim">
-          <Legs now={post.legs} />
-        </div>
+        <Legs now={post.legs} />
       )}
       <StickyAction>
         <button className="primary wide" onClick={onNext}>

@@ -5,7 +5,7 @@ import type { GameState } from '../game/types';
 import { reducedMotion } from './phone';
 import { Term } from './Term';
 
-/** The pieces the simple screens share: the big number, effects in a few words, and the one-tap confirm. */
+/** The pieces the simple screens share: the big number, the controls, effects in a few words, and the one-tap confirm. */
 
 // ---------------------------------------------------------------------------
 // Effects, in a few words
@@ -99,19 +99,15 @@ export function useBump(value: number, key: string): number {
   return bump;
 }
 
-/** The one number worth watching, with what it means underneath. */
-export function BigChance({ game, goal, still = 0, children }: { game: GameState; goal: Goal; /** Counts the moves that should not flash a plus or minus */ still?: number; children?: ReactNode }) {
-  const o = outcome(game);
-  const wins = Math.round(o.wins);
-  const value = goal ? points(o.reach[goal]) : wins;
+/** The one number worth watching on a screen: it counts to a new value and shows the change beside it for a few seconds. */
+export function Big({ value, percent = true, label, of, note, children }: { value: number; percent?: boolean; label: string; /** What the number is about: when this changes, it is a new number and not a move */ of: string; note?: ReactNode; children?: ReactNode }) {
   const shown = useCount(value);
-  const bump = useBump(value, `${game.idx}:${game.phase}:${goal}:${still}`);
-  const label = GOAL_CHANCE[goal];
+  const bump = useBump(value, of);
   return (
     <div className="big">
-      <p className="big-num" aria-label={`${label}: ${value}${goal ? '%' : ''}`}>
+      <p className="big-num" aria-label={`${label}: ${value}${percent ? '%' : ''}`}>
         {shown}
-        {goal > 0 && <i>%</i>}
+        {percent && <i>%</i>}
         {bump !== 0 && (
           <span className={`big-bump ${bump > 0 ? 'up' : 'down'}`} aria-hidden="true">
             {signed(bump)}
@@ -120,12 +116,80 @@ export function BigChance({ game, goal, still = 0, children }: { game: GameState
       </p>
       <div>
         <p className="big-label">{label}</p>
+        {note}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** The chance this window is played for: the title, or the furthest round in reach. */
+export function BigChance({ game, goal, still = 0, children }: { game: GameState; goal: Goal; /** Counts the moves that should not flash a plus or minus */ still?: number; children?: ReactNode }) {
+  const o = outcome(game);
+  const wins = Math.round(o.wins);
+  return (
+    <Big
+      value={goal ? points(o.reach[goal]) : wins}
+      percent={goal > 0}
+      label={GOAL_CHANCE[goal]}
+      of={`${game.idx}:${game.phase}:${goal}:${still}`}
+      note={
         <p className="note">
           {goal ? `About ${wins} wins.` : 'Too few for the playoffs yet.'}
           {o.favourite && ` Title favourite: ${teamLabel(o.favourite.teamId, game.idx)}, ${points(o.favourite.title)}%.`}
         </p>
-      </div>
+      }
+    >
       {children}
+    </Big>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Controls: every option shows what it does before you pick it
+// ---------------------------------------------------------------------------
+
+export interface Option {
+  id: string;
+  label: string;
+  /** The setting now */
+  on: boolean;
+  blocked?: string;
+  /** What picking it does, in one or two short lines */
+  lines: Bit[];
+  /** The whole option in words, when the lines are cut short */
+  spoken?: string;
+  /** A dot before what it does; the end of the control's title says what it means */
+  dot?: boolean;
+}
+
+export function Options({ label, list, pick, columns }: { label: string; list: Option[]; pick: (id: string) => void; columns?: number }) {
+  return (
+    <div className="opts" role="group" aria-label={label} style={{ gridTemplateColumns: `repeat(${columns ?? list.length}, minmax(0, 1fr))` }}>
+      {list.map((o) => (
+        <button key={o.id} className={`opt${o.on ? ' on' : ''}`} aria-pressed={o.on} aria-label={o.spoken} disabled={!!o.blocked && !o.on} onClick={() => !o.on && pick(o.id)}>
+          <b>{o.label}</b>
+          {(o.blocked && !o.on ? [{ text: o.blocked, good: null }] : o.lines).map((b, i) => (
+            <small key={b.text} className={b.good === null ? '' : b.good ? 'up' : 'down'}>
+              {o.dot && i === 0 && <i className="opt-dot" aria-hidden="true" />}
+              {b.text}
+            </small>
+          ))}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Control({ title, aside, note, children }: { title: ReactNode; /** A few words at the end of the title's line */ aside?: ReactNode; note?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="ctl">
+      <h4>
+        {title}
+        {aside && <small>{aside}</small>}
+      </h4>
+      {children}
+      {note && <p className="note">{note}</p>}
     </div>
   );
 }

@@ -1,12 +1,11 @@
 /* The playoffs screen (Playoffs.tsx). styles.css comes after this file, so anything that changes a .card or an h3 starts with .po.
-   Built so the whole pre-game decision fits a 402x874 phone above the Play button. */
+   Built so the whole pre-game decision fits a 402x874 phone above the Play button, with the phone's own bars taken off (62px at the top, 34px at the bottom). */
 .po .kicker { letter-spacing: 0.06em; }
 .po h2 { font: 700 24px/1.15 var(--serif); outline: none; }
-.po .up { color: var(--good); }
-.po .down { color: var(--bad); }
 
-/* Who, where, and where the series stands */
-.po .po-head { gap: 3px; padding: 12px 16px; }
+/* Who, where, and where the series stands: bare on the page, like the head of the season plan */
+.po-head { display: grid; gap: 2px; }
+.po-finish { margin-bottom: 4px; font-size: 14px; font-weight: 600; }
 .po-stars { font-size: 14px; color: var(--muted); }
 .po-series { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; font-size: 14px; font-weight: 600; }
 .po-dots { display: inline-flex; gap: 4px; flex: none; }
@@ -15,12 +14,8 @@
 .po-dots .l { border-color: var(--bad); color: var(--bad); }
 .po-dots .now { border-color: var(--ink); border-width: 2.5px; }
 
-/* The number, and his legs */
-.po-now { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: center; padding: 0 4px; }
-.po-now.slim { grid-template-columns: minmax(0, 1fr); padding: 0 16px; }
-.po-chance b { display: block; font: 800 46px/1 var(--serif); font-variant-numeric: tabular-nums; }
-.po-chance span { font-size: 13px; color: var(--muted); }
-.po-legs { display: grid; gap: 5px; font-size: 14px; }
+/* His legs, beside the big number (simple.css) */
+.po-legs { display: grid; gap: 4px; font-size: 14px; }
 .po-legs small { font-size: 12px; color: var(--muted); }
 .po-legs p small { white-space: nowrap; }
 .po-bar { position: relative; display: block; height: 8px; border-radius: 4px; background: var(--line); }
@@ -28,22 +23,13 @@
 .po-bar i.low { background: var(--bad); }
 .po-bar em { position: absolute; top: -3px; width: 3px; height: 14px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--bg); transition: left 0.25s ease; }
 
-/* Three calls */
-.po-calls { display: grid; gap: 10px; }
-.po-call { display: grid; gap: 4px; min-width: 0; }
-.po-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; }
-.po-label small { font-size: 12px; color: var(--muted); }
-.po .po-seg button { position: relative; min-height: 48px; padding: 4px 2px; line-height: 1.2; font-size: 14px; color: var(--ink); white-space: normal; overflow: visible; }
-.po .po-seg button > span { display: block; overflow-wrap: anywhere; }
-.po .po-seg button small { display: block; font-size: 12px; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
-.po .po-seg button small.up { color: var(--good); }
-.po .po-seg button small.down { color: var(--bad); }
-.po .po-seg button.on { box-shadow: 0 0 0 2px var(--accent); }
-.po .po-seg button.on > span { font-weight: 700; }
-/* They have seen this one: a small mark in the corner (the line below says what it means) */
-.po-seen { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
-.po-seg .po-seen { position: absolute; top: 3px; right: 3px; }
-.po-why { font-size: 13px; line-height: 1.35; color: var(--muted); }
+/* Three calls: the plan's controls (simple.css), packed a little tighter */
+.po .po-calls { gap: 6px; padding: 8px 10px; }
+.po-calls .ctl { gap: 3px; }
+.po-calls .ctl + .ctl { padding-top: 6px; }
+.po-calls .opt { min-height: 48px; padding: 3px 1px; line-height: 1.2; }
+.po-calls .opt b { font-size: 14px; }
+.po-calls .note { font-size: 13px; line-height: 1.3; letter-spacing: -0.01em; }
 
 .po-skip { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; }
 .po-skip .link { min-height: 44px; }
@@ -76,7 +62,7 @@
 .po .po-shot h2 { font-size: 26px; text-wrap: balance; }
 .po-look { font: 600 17px/1.35 var(--serif); text-align: center; }
 .po-options { display: grid; gap: 10px; }
-.po-options button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 72px; padding: 12px 16px; text-align: left; background: var(--bg); border: 1.5px solid var(--ink); border-radius: 10px; }
+.po-options button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 72px; padding: 12px 16px; text-align: left; background: var(--bg); border: 1px solid var(--muted); border-radius: 8px; }
 .po-options span { min-width: 0; }
 .po-options b { display: block; font-size: 17px; }
 .po-options small { display: block; font-size: 13px; color: var(--muted); }
@@ -122,21 +108,17 @@
 .po-around li { padding: 4px 0; font-size: 14px; }
 .po-around li.you { font-weight: 700; }
 
-html.phone main > .po { gap: 12px; }
+html.phone main > .po { gap: 8px; margin-top: -6px; }
 @media (max-width: 380px) {
-  .po-seg.four .po-game { display: none; }
-  .po .po-seg button { font-size: 13px; }
+  .po-calls .opt b { font-size: 13px; }
   .po-stars { font-size: 13px; }
   .po-run li { font-size: 14px; }
 }
 /* Shorter screens: the same, packed a little tighter */
 @media (max-height: 800px) {
-  main > .po, html.phone main > .po { gap: 8px; }
-  .po .po-head { padding: 9px 14px; gap: 2px; }
   .po h2 { font-size: 22px; }
-  .po .po-chance b { font-size: 38px; }
-  .po .po-calls { gap: 6px; }
-  .po .po-call { gap: 3px; }
-  .po .po-why { font-size: 12px; line-height: 1.3; }
-  .po .po-seg button { min-height: 44px; }
+  .po .big-num { font-size: 42px; }
+  .po .big-label { font-size: 16px; }
+  .po-calls .opt { min-height: 44px; }
+  .po-calls .note { font-size: 12px; }
 }
