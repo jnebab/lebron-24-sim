@@ -16,7 +16,7 @@
 .po-dots .now { border-color: var(--ink); border-width: 2.5px; }
 
 /* The number, and his legs */
-.po-now { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: center; padding: 0 4px; }
+.po-now { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 1.4fr); gap: 16px; align-items: center; padding: 0 4px; }
 .po-now.slim { grid-template-columns: minmax(0, 1fr); padding: 0 16px; }
 .po-chance b { display: block; font: 800 46px/1 var(--serif); font-variant-numeric: tabular-nums; }
 .po-chance span { font-size: 13px; color: var(--muted); }
@@ -42,7 +42,7 @@
 .po .po-seg button.on > span { font-weight: 700; }
 /* They have seen this one: a small mark in the corner (the line below says what it means) */
 .po-seen { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
-.po-seg .po-seen { position: absolute; top: 3px; right: 3px; }
+.po-seg .po-seen { position: absolute; top: 2px; right: 2px; }
 .po-why { font-size: 13px; line-height: 1.35; color: var(--muted); }
 
 .po-skip { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; }
@@ -123,8 +123,9 @@
 .po-around li.you { font-weight: 700; }
 
 html.phone main > .po { gap: 12px; }
+/* Four options in a row: "-1% next" is all there is room for (the line below and the label for screen readers say it in full) */
+@media (max-width: 480px) { .po-seg.four .po-game { display: none; } }
 @media (max-width: 380px) {
-  .po-seg.four .po-game { display: none; }
   .po .po-seg button { font-size: 13px; }
   .po-stars { font-size: 13px; }
   .po-run li { font-size: 14px; }

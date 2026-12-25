@@ -466,10 +466,10 @@ export function callOptions(s: GameState, calls: Calls = s.post!.calls): CallGro
   const allOut =
     extraWear(s.post!) >= MAX_EXTRA_WEAR
       ? `About 45 minutes. These nights have worn his body down by ${MAX_EXTRA_WEAR}, the most they can.`
-      : `About 45 minutes. ${nights ? `${cap(COUNT[HEAVY_NIGHTS])} of these wear his body down by 1 (${nights} so far).` : `${cap(COUNT[HEAVY_NIGHTS])} nights like this wear his body down by 1.`}`;
+      : `About 45 minutes. ${HEAVY_NIGHTS} such nights wear his body down by 1${nights ? ` (${nights} so far)` : ''}.`;
   return [
     group('minutes', "LeBron's minutes", 'normal', [
-      ['save', 'Save his legs', 'Save him', 'About 34 minutes. His legs come back for the next games.'],
+      ['save', 'Save his legs', 'Save him', s.post!.legs >= 95 ? 'About 34 minutes. His legs are fresh, so it saves nothing tonight.' : 'About 34 minutes. His legs come back for the next games.'],
       ['normal', 'Normal', 'Normal', 'About 39 minutes. He can do this every night.'],
       ['all', 'All he has', 'All he has', allOut],
     ]),
