@@ -129,6 +129,7 @@ html.phone main > .po { gap: 12px; }
 @media (max-width: 380px) {
   .po .po-seg button { font-size: 13px; }
   .po-stars { font-size: 13px; }
+  .po-legs p { font-size: 13px; }
   .po-run li { font-size: 14px; }
 }
 /* Shorter screens: the same, packed a little tighter */

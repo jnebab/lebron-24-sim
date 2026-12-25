@@ -469,7 +469,7 @@ export function callOptions(s: GameState, calls: Calls = s.post!.calls): CallGro
       : `About 45 minutes. ${HEAVY_NIGHTS} such nights wear his body down by 1${nights ? ` (${nights} so far)` : ''}.`;
   return [
     group('minutes', "LeBron's minutes", 'normal', [
-      ['save', 'Save his legs', 'Save him', s.post!.legs >= 95 ? 'About 34 minutes. His legs are fresh, so it saves nothing tonight.' : 'About 34 minutes. His legs come back for the next games.'],
+      ['save', 'Save his legs', 'Save him', s.post!.legs >= 95 ? 'About 34 minutes. His legs are fresh, so it saves nothing.' : 'About 34 minutes. It brings his legs back.'],
       ['normal', 'Normal', 'Normal', 'About 39 minutes. He can do this every night.'],
       ['all', 'All he has', 'All he has', allOut],
     ]),
