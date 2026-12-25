@@ -3,6 +3,7 @@ import { coachLine } from '../game/coach';
 import { FIRST_YEAR, GHOST, SEASONS, TEAMS, seasonLabel, teamLabel } from '../game/data';
 import { ghostTotals, yourTotals } from '../game/engine';
 import { TARGET_LABEL, budgetLabel, ownerProfile, resultFor, resultLine } from '../game/owner';
+import { careerId } from '../game/shelf';
 import { bodyWord, lebronWord, ownerWord, type Word } from '../game/status';
 import type { Delta, GameState } from '../game/types';
 import { CompareTable } from './Ledger';
@@ -11,6 +12,7 @@ import { Fold, StickyAction } from './kit';
 import { SeriesList } from './Playoffs';
 import { PlanVsActual, Reports, ReportsHowTo } from './SeasonReports';
 import { Term } from './Term';
+import { usePaperToss } from './usePaperToss';
 
 /** The season review. `seen`: he has just watched these playoffs end, so the page starts with what he does not know yet. */
 export function Recap({ game, seen = false, onNext }: { game: GameState; seen?: boolean; onNext: () => void }) {
@@ -19,10 +21,11 @@ export function Recap({ game, seen = false, onNext }: { game: GameState; seen?: 
   const honours = honourList(r.awards).filter((x) => !x.startsWith('All-Star'));
   const last = r.idx === SEASONS - 1;
   const verdict = resultFor(game, r.idx);
+  const paper = usePaperToss(`${careerId(game)}:${r.idx}`);
 
   return (
     <section>
-      <article className="paper">
+      <article {...paper}>
         <p className="masthead">
           The {TEAMS[r.teamId].city} Record <span>{seasonLabel(r.idx)} season in review</span>
         </p>

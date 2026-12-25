@@ -3,6 +3,7 @@ import { SEASONS, actAt, seasonLabel, teamName } from '../game/data';
 import { outcome, points, type Goal } from '../game/plan';
 import { status, type Word } from '../game/status';
 import type { GameState } from '../game/types';
+import { useFx } from './fx';
 import { Meters } from './Meters';
 import { MandateLine } from './Owner';
 import { useCount } from './simple';
@@ -26,6 +27,7 @@ export function Header({ game, goal, open, setOpen, onOwner, onRestart }: Props)
   const live = game.phase === 'offseason' || game.phase === 'midseason';
   const over = game.phase === 'finale';
   const act = actAt(game.idx);
+  const [fx, setFx] = useFx();
   return (
     <header className={`top${open ? ' open' : ''}`}>
       <button className="top-bar" aria-expanded={open} aria-controls="top-more" onClick={() => setOpen(!open)}>
@@ -47,6 +49,10 @@ export function Header({ game, goal, open, setOpen, onOwner, onRestart }: Props)
           <p className="act">
             Act {act.n} of 4: {act.name}
           </p>
+          <button className="switch" role="switch" aria-checked={fx} onClick={() => setFx(!fx)}>
+            <span>3D scenes</span>
+            <i aria-hidden="true" />
+          </button>
           <div className="top-row">
             <button className="link" onClick={() => openGlossary()}>
               How this game works

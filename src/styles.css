@@ -109,6 +109,36 @@ main > section { display: grid; gap: 16px; }
 .champ { color: var(--gold); font-weight: 700; }
 .stints { font-size: 14px; color: var(--muted); }
 
+/* Thrown on the desk: one turn in perspective, a touch past square, then flat. The class is gone once it lands. */
+.paper.toss { position: relative; pointer-events: none; transform-origin: 50% 220px; animation: paper-toss 0.74s both; }
+/* The shadow tightens by one giving way to the other: wide and soft in the air, close and dark at the touch. */
+.paper.toss::before, .paper.toss::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0; }
+.paper.toss::before { box-shadow: 0 38px 60px 6px rgb(0 0 0 / 0.3); animation: paper-high 0.74s ease-in both; }
+.paper.toss::after { box-shadow: 0 6px 14px rgb(0 0 0 / 0.28); animation: paper-low 0.74s linear both; }
+@media (prefers-color-scheme: dark) {
+  .paper.toss::before { box-shadow: 0 38px 60px 6px rgb(0 0 0 / 0.75); }
+  .paper.toss::after { box-shadow: 0 6px 14px rgb(0 0 0 / 0.8); }
+}
+/* It comes in larger than its place: nothing may scroll sideways while it does. A phone would widen its page to fit
+   the paper, moving the button and the tab bar off screen, unless an element inside the body does the clipping. */
+body:has(.paper.toss), html.phone .app:has(.paper.toss) { overflow-x: clip; }
+@keyframes paper-toss {
+  0% { opacity: 0; transform: perspective(1100px) translate3d(9%, -70px, 190px) rotateX(34deg) rotateY(-12deg) rotateZ(17deg); animation-timing-function: cubic-bezier(0.2, 0.55, 0.45, 1); }
+  14% { opacity: 1; }
+  68% { transform: perspective(1100px) translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) rotateZ(-1.3deg); animation-timing-function: ease-in-out; }
+  84% { transform: perspective(1100px) translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0.4deg); animation-timing-function: ease-in-out; }
+  100% { opacity: 1; transform: perspective(1100px) translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+}
+@keyframes paper-high {
+  0%, 20% { opacity: 1; }
+  68%, 100% { opacity: 0; }
+}
+@keyframes paper-low {
+  0%, 25% { opacity: 0; }
+  68% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
 /* Tables */
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 caption { text-align: left; color: var(--muted); font-size: 13px; padding-bottom: 6px; }
