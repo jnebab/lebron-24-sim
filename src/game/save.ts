@@ -48,6 +48,33 @@ function need(ok: boolean, what: string): void {
   if (!ok) throw new Damage(what);
 }
 
+const isBox = (g: unknown) => isObj(g) && isNum(g.us) && isNum(g.them) && isNum(g.pts) && typeof g.won === 'boolean' && typeof g.home === 'boolean';
+const isTie = (t: unknown) => isObj(t) && isTeam(t.a) && isTeam(t.b) && isNum(t.aw) && isNum(t.bw);
+const isQuarters = (q: unknown) => all(q, (x) => all(x, isNum) && (x as unknown[]).length === 2) && (q as unknown[]).length === 3;
+
+/** The playoffs in progress (playoffs.ts): everything the bracket, the next game and the season's end read. */
+function checkPost(p: unknown, teamId: string): void {
+  const bad = 'the playoffs in progress are damaged';
+  need(isObj(p) && isObj(p.end) && isObj(p.field) && isObj(p.seeds) && isObj(p.series) && isObj(p.calls) && isObj(p.tot), bad);
+  const post = p as Obj & Record<'end' | 'field' | 'seeds' | 'series' | 'calls' | 'tot', Obj>;
+  const { end, field, seeds, series, calls, tot } = post;
+  need(['wins', 'games', 'ppg', 'points', 'wins82', 'actualMinutes', 'load', 'wearMult'].every((k) => isNum(end[k])) && isObj(end.sixty) && isObj(end.before) && all(end.injuries, isStr), bad);
+  need(['trust', 'cast', 'assets', 'patience', 'wear'].every((k) => isNum((end.before as Obj)[k])), bad);
+  const seeded = (x: unknown) => all(x, (t) => isTeam(t) && isNum(field[t as string])) && (x as unknown[]).length === 8;
+  need(seeded(seeds.E) && seeded(seeds.W) && isNum(field[teamId]), bad);
+  need(isNum(series.round) && series.round >= 0 && series.round <= 3 && isTeam(series.opp) && isNum(field[series.opp as string]) && isNum(series.logit) && typeof series.home === 'boolean' && isObj(series.seen) && Object.values(series.seen).every(isNum) && all(series.games, isBox), bad);
+  need(all(post.rounds, (r) => all(r, isTie)) && (post.rounds as unknown[]).length > (series.round as number), bad);
+  need(isStr(calls.minutes) && ['save', 'normal', 'all'].includes(calls.minutes) && isStr(calls.defence) && ['team', 'star', 'paint'].includes(calls.defence) && isStr(calls.offence) && ['normal', 'lebron', 'share', 'threes'].includes(calls.offence), bad);
+  need(isNum(post.legs) && isNum(post.heavy) && isNum(post.batch) && isStr(post.champion) && (post.champion === '' || isTeam(post.champion)), bad);
+  need(all(post.done, (d) => isObj(d) && isTeam(d.opp) && isNum(d.w) && isNum(d.l) && isNum(d.round)) && all(post.told, isStr) && ['g', 'pts', 'reb', 'ast'].every((k) => isNum(tot[k])), bad);
+  const { stage, last, shot } = post;
+  need(isStr(stage) && ['game', 'shot', 'result', 'between', 'over'].includes(stage), bad);
+  need(last === null || (isBox(last) && isStr((last as Obj).story) && isQuarters((last as Obj).q)), bad);
+  if (stage === 'result') need(isObj(last), bad);
+  if (stage === 'over') need(post.champion !== '', bad);
+  if (stage === 'shot') need(isObj(shot) && isNum(shot.us) && isNum(shot.them) && isNum(shot.secs) && isStr(shot.look) && isQuarters(shot.q) && all(shot.options, (o) => isObj(o) && isStr(o.id) && isStr(o.label) && isStr(o.why) && isNum(o.chance)) && (shot.options as unknown[]).length > 0, bad);
+}
+
 /** Everything the screens and the engine index by. Anything else (including fields we do not know) passes through. */
 function check(s: Obj): void {
   need(isStr(s.phase) && s.phase !== '', 'no phase');
@@ -73,6 +100,7 @@ function check(s: Obj): void {
   if (s.coach !== undefined) need(isObj(s.coach) && isTeam(s.coach.teamId) && own(SYSTEMS, s.coach.system) && isObj(s.coach.ratings), 'the head coach is damaged');
   if (s.draft) need(isObj(s.draft) && isObj(s.draft.held) && Object.values(s.draft.held).every(isTeam), 'the draft room is damaged');
   if (s.fa) need(isObj(s.fa) && all(s.fa.bids, isObj) && all(s.fa.pending, isStr) && all(s.fa.signed, isStr), 'the free-agency board is damaged');
+  if (s.phase === 'playoffs') checkPost(s.post, s.teamId as string);
   if (s.talks) {
     need(isObj(s.talks) && isObj(s.talks.teams) && Object.keys(s.talks.teams).every(isTeam) && all(s.talks.offers, (o) => isObj(o) && isTeam(o.teamId) && all(o.get, isStr) && all(o.give, isStr)), 'trade talks are damaged');
   }

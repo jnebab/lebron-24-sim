@@ -7,7 +7,7 @@
  * looking at numbers never moves the save's rng.
  */
 import { SEASONS, TEAMS, seasonLength } from './data';
-import { SERIES_SCALE, expectedWins82, overall, playoffCutoff, playoffPower, teamRating } from './engine';
+import { expectedWins82, overall, playoffCutoff, playoffPower, teamRating } from './engine';
 import { conferenceRivals, contractOf, contractYearsLeft, onRoster, rosterFits, whereIs, youthAt, type Rival } from './league';
 import {
   TIER_LABEL,
@@ -29,6 +29,7 @@ import {
   type PlayerDesc,
   type ProjectionYear,
 } from './players';
+import { SERIES_SCALE } from './playoffs';
 import { STAR_BY_ID, realTeam, starTrend } from './stars';
 import { floorEffects, floorMod } from './rotation';
 import type { Conf, GameState, PlayoffLevel, Rng } from './types';

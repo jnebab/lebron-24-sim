@@ -8,6 +8,7 @@ import type { Delta, GameState } from '../game/types';
 import { CompareTable } from './Ledger';
 import { METER_TERM, firstOf } from './Meters';
 import { Fold, StickyAction } from './kit';
+import { SeriesList } from './Playoffs';
 import { PlanVsActual, Reports, ReportsHowTo } from './SeasonReports';
 import { Term } from './Term';
 
@@ -45,12 +46,16 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
             <span>Points</span>
           </div>
         </div>
-        <ul className="rounds">
-          {r.playoffLog.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-          {r.playoff === 5 && <li className="champ">NBA champions.</li>}
-        </ul>
+        {r.series ? (
+          <SeriesList series={r.series} idx={r.idx} />
+        ) : (
+          <ul className="rounds">
+            {r.playoffLog.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        )}
+        {r.playoff === 5 && <p className="champ">NBA champions.</p>}
         {r.playoff !== 5 && <p className="title-won">{teamLabel(r.champion, r.idx)} won the title.</p>}
         <div className="honours">
           <h3>Honours</h3>

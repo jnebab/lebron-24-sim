@@ -342,6 +342,7 @@ describe.runIf(env.BALANCE)('balance', () => {
       s.inbox = [];
       s.phase = 'midseason';
       s = advance(s);
+      if (s.phase === 'playoffs') s = advance(s);
       return s.history[s.history.length - 1].wins;
     };
     const rookie = Array.from({ length: N }, (_, i) => forced(i + 1, () => {}));

@@ -21,6 +21,7 @@ import { popToRoot, unwindNav, useNavView } from './nav';
 import { Owner } from './Owner';
 import { reducedMotion } from './phone';
 import { Plan } from './Plan';
+import { Playoffs } from './Playoffs';
 import { Recap } from './Recap';
 import { setGlossaryOpener } from './Term';
 import { Title } from './Title';
@@ -230,6 +231,7 @@ export function App() {
                 openOffer={() => openDetail({ screen: 'desk' })}
               />
             }
+            playoffs={<Playoffs game={game} onChange={setGame} onDone={() => step(advance(game))} />}
             recap={<Recap game={game} onNext={() => step(advance(game))} />}
             finale={<Finale game={game} onRestart={askRestart} />}
           />
@@ -288,9 +290,10 @@ export function App() {
 }
 
 /** The Season tab: the current step of the year. */
-function Season({ game, plan, recap, finale }: { game: GameState; plan: ReactNode; recap: ReactNode; finale: ReactNode }) {
+function Season({ game, plan, playoffs, recap, finale }: { game: GameState; plan: ReactNode; playoffs: ReactNode; recap: ReactNode; finale: ReactNode }) {
   switch (game.phase) {
-    // The played playoffs go here, between the deadline and the review: case 'playoffs': return playoffs;
+    case 'playoffs':
+      return <>{playoffs}</>;
     case 'recap':
       return <>{recap}</>;
     case 'finale':

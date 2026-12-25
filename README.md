@@ -41,6 +41,7 @@ npm run dev      # play locally
 npm test         # engine tests
 npm run build    # type-check and build to dist/
 BALANCE=1 npm test   # print outcome distributions over simulated careers
+POST_BALANCE=1 npx vitest run src/game/playoffs.balance.test.ts   # what coaching the playoffs is worth
 ```
 
 ## Deploy
@@ -67,6 +68,7 @@ Live: https://jnebab.github.io/lebron-24-sim/
 - `src/game/coach.ts`: head coaches: systems and the fit modifier they apply, ratings and their effects, incumbents and candidates (deterministic, fictional), contracts, opinions, the hot seat, and hiring
 - `src/game/rotation.ts`: roles, usage, the bench creator and closing lineup, role satisfaction, the minutes plan and its presets, and the floor (the cast as the coach and the rotation use it)
 - `src/game/season.ts`: the season in two stretches with the same dice, and the 20-game, deadline and 60-game reports
+- `src/game/playoffs.ts`: the playoffs game by game: the bracket, the arithmetic that turns a series chance into a game chance, the calls and their effects, his legs, the last shot, and handing the result back to the season (`playoffStory.ts`: the one-line stories)
 - `src/game/owner.ts`: the owner: profiles, the yearly mandate and its default, negotiation (answers, counters, agreeing), the budget overrun, the on-track estimate and the season's verdict
 - `src/game/prices.ts`: role-player prices shared by the desk and the memos
 - `src/game/bench.ts`: the bench behind `depth`: role players, keeping their values equal to depth after every change (newcomers, upgrades, departures, ageing), the plain-language depth scale, and the role-player market; `benchstats.ts`: their model line, fit and the needs they cover (display only)

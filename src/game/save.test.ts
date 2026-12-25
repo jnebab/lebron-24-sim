@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { frontOfficeDesk, play, savvy, sensible, sensibleDesk, sensibleOffice, withOffice } from './autoplay';
+import { frontOfficeDesk, play, savvy, sensible, sensibleCoach, sensibleDesk, sensibleOffice, withOffice } from './autoplay';
 import { SAVE_VERSION, advance, newGame } from './engine';
 import { MIGRATIONS, OLDEST_SAVE, describeSave, readSave } from './save';
 import type { GameState } from './types';
@@ -78,15 +78,65 @@ describe('readSave', () => {
 
   it('keeps fields it does not know, and a phase it does not know', () => {
     const r = broken((s) => {
-      s.phase = 'playoffs';
+      s.phase = 'camp';
       s.inbox = [];
-      s.post = { round: 2 };
+      s.camp = { day: 2 };
       s.history = [];
     });
     expect(r.kind).toBe('ok');
     if (r.kind !== 'ok') return;
-    expect(r.state.phase).toBe('playoffs');
-    expect((r.state as unknown as Loose).post).toEqual({ round: 2 });
+    expect(r.state.phase).toBe('camp');
+    expect((r.state as unknown as Loose).camp).toEqual({ day: 2 });
+  });
+
+  it('opens the playoffs at every step of the way, last shots included', { timeout: 120_000 }, () => {
+    const seen = new Set<string>();
+    const onStep = (s: GameState) => {
+      if (s.phase !== 'playoffs') return;
+      const r = read(s);
+      expect(r, `${s.idx} ${s.post!.stage} ${r.kind === 'damaged' ? r.reason : ''}`).toMatchObject({ kind: 'ok', repaired: [] });
+      if (r.kind === 'ok') expect(r.state).toEqual(s);
+      seen.add(s.post!.stage);
+    };
+    play(2, 'history', savvy, { desk: frontOfficeDesk, playoffs: sensibleCoach, onStep });
+    expect([...seen].sort()).toEqual(['between', 'game', 'over', 'result', 'shot']);
+  });
+
+  it('calls a broken playoffs state damaged instead of opening it', () => {
+    const at: Partial<Record<string, GameState>> = {};
+    play(2, 'history', savvy, { desk: frontOfficeDesk, playoffs: sensibleCoach, onStep: (s) => void (s.phase === 'playoffs' && (at[s.post!.stage] ??= s)) });
+    const hurt = (stage: string, change: (post: Loose, s: Loose) => void) => {
+      const s = JSON.parse(JSON.stringify(at[stage])) as Loose;
+      change(s.post, s);
+      return read(s);
+    };
+    const breaks: [string, (post: Loose, s: Loose) => void][] = [
+      ['game', (_, s) => delete s.post],
+      ['game', (_, s) => (s.post = null)],
+      ['game', (_, s) => (s.post = { round: 2 })],
+      ['game', (p) => delete p.end],
+      ['game', (p) => delete p.end.before.trust],
+      ['game', (p) => (p.series.opp = 'XYZ')],
+      ['game', (p) => (p.series.logit = null)],
+      ['game', (p) => delete p.series.games],
+      ['game', (p) => (p.series.seen = { star: 'often' })],
+      ['game', (p) => (p.series.round = 3)],
+      ['game', (p) => (p.seeds.E[0] = 'XYZ')],
+      ['game', (p) => (p.field = {})],
+      ['game', (p) => (p.rounds = [])],
+      ['game', (p) => (p.calls.offence = 'hero')],
+      ['game', (p) => (p.legs = 'fresh')],
+      ['game', (p) => (p.stage = 'overtime')],
+      ['game', (p) => (p.stage = 'shot')],
+      ['game', (p) => (p.stage = 'over')],
+      ['shot', (p) => (p.shot.options = [])],
+      ['shot', (p) => delete p.shot.q],
+      ['result', (p) => (p.last = null)],
+      ['result', (p) => delete p.last.story],
+      ['over', (p) => (p.champion = 'XYZ')],
+      ['over', (p) => (p.done = null)],
+    ];
+    for (const [stage, change] of breaks) expect(hurt(stage, change), `${stage}: ${change}`).toEqual({ kind: 'damaged', reason: 'the playoffs in progress are damaged' });
   });
 
   it('says old lines the way the screens do now: chips for picks and cap room, his body the way up is good', () => {
