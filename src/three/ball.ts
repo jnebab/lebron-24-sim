@@ -21,7 +21,7 @@ export const ballPiece: Make<undefined> = (renderer, dark) => {
 
   const pool = spot(dark ? 0xffdca8 : 0xffffff, 2);
   pool.material.opacity = dark ? 0.075 : 0;
-  pool.scale.set(4.6, 2.6, 1);
+  pool.scale.set(4.6, 1.9, 1);
   const wide = spot(dark ? 0x000000 : 0x3a2413, 1.6);
   const tight = spot(dark ? 0x000000 : 0x1e1109, 1.3);
   pool.position.y = 0.001;
@@ -50,7 +50,7 @@ export const ballPiece: Make<undefined> = (renderer, dark) => {
       const tall = (h / 140) * 2;
       const away = tall / 2 / Math.tan((camera.fov * Math.PI) / 360);
       camera.position.set(0, 1 + away * 0.2, away * 0.98);
-      camera.lookAt(0, tall / 2 - 0.62, 0);
+      camera.lookAt(0, tall / 2 - 0.68, 0);
       camera.updateProjectionMatrix();
     },
     frame(t, turn) {

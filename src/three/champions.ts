@@ -70,7 +70,7 @@ export const championsPiece: Make<ChampionsProps> = (renderer, dark, { season, l
 
   const pool = spot(0xffdca8, 2);
   pool.material.opacity = dark ? 0.08 : 0;
-  pool.scale.set(1.05, 0.7, 1);
+  pool.scale.set(1.05, 0.4, 1);
   const wide = spot(dark ? 0 : 0x3a2413, 1.6);
   wide.scale.set(0.56, 0.42, 1);
   wide.position.set(0.05, 0.001, 0);

@@ -82,8 +82,11 @@ export class Stage {
   }
 
   /** Compiles the shaders ahead of time, off the main thread where the browser can. */
-  ready(): Promise<unknown> {
-    return this.renderer.compileAsync(this.piece.scene, this.piece.camera);
+  async ready(): Promise<void> {
+    const { renderer: r, piece } = this;
+    // Without the extension compileAsync only warns about it and compiles on the spot all the same.
+    if (r.extensions.has('KHR_parallel_shader_compile')) await r.compileAsync(piece.scene, piece.camera);
+    else r.compile(piece.scene, piece.camera);
   }
 
   attach(host: HTMLElement, hooks: Hooks, still: boolean) {
