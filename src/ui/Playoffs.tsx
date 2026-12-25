@@ -197,8 +197,8 @@ function Legs({ now, after, tonight = 0 }: { now: number; after?: number; tonigh
       <p>
         <Term id="legs" value={Math.round(now)}>
           Legs
-        </Term>
-        : <b className={now < LEGS_OK ? 'down' : ''}>{word}</b>
+        </Term>{' '}
+        <b className={now < LEGS_OK ? 'down' : ''}>{word}</b>
         {tonight !== 0 && <small> {signed(tonight)} tonight</small>}
       </p>
       <span className="po-bar" aria-hidden="true">
@@ -483,7 +483,7 @@ function Ending({ game, onDone }: { game: GameState; onDone: () => void }) {
         {!won && sr.round < 3 && <p className="note">{teamLabel(post.champion, game.idx)} won the title.</p>}
         {wear > 0 && (
           <p className="note">
-            {post.heavy} all-out nights wore his body down by {wear}.
+            {post.heavy} all-out nights took {wear} off his body.
           </p>
         )}
       </div>

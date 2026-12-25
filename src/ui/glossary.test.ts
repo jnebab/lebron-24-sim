@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { legsWord } from '../game/playoffs';
 import { bodyLeft, bodyWord, lebronWord, ownerWord } from '../game/status';
 import { BY_ID, ENTRIES, GROUPS, bandFor, ratingWord } from './glossary';
 
@@ -59,6 +60,7 @@ describe('glossary', () => {
       expect(ratingWord('trust', v)).toBe(lebronWord(v).word.toLowerCase());
       expect(ratingWord('patience', v)).toBe(ownerWord(v).word.toLowerCase());
       expect(ratingWord('wear', bodyLeft(v))).toBe(bodyWord(v).word.toLowerCase());
+      expect(ratingWord('legs', v)).toBe(legsWord(v));
     }
     expect(ratingWord('cast', 65)).toBe('contender-level');
     expect(bandFor(BY_ID.fit, 1.04)?.word).toBe('fine');

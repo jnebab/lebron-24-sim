@@ -75,6 +75,8 @@ export function App() {
   const [focus, setFocus] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [more, setMore] = useState(false);
+  /** The season whose playoffs he watched to the end */
+  const [watched, setWatched] = useState('');
   const goal = useGoal(game);
   const memo = useRef(new Map<string, number>());
   const restore = useRef<number | null>(null);
@@ -231,8 +233,18 @@ export function App() {
                 openOffer={() => openDetail({ screen: 'desk' })}
               />
             }
-            playoffs={<Playoffs game={game} onChange={setGame} onDone={() => step(advance(game))} />}
-            recap={<Recap game={game} onNext={() => step(advance(game))} />}
+            playoffs={
+              <Playoffs
+                game={game}
+                onChange={setGame}
+                onDone={() => {
+                  // He saw how it ended, or he skipped to the review to find out.
+                  if (game.post?.stage === 'over') setWatched(`${game.career}:${game.idx}`);
+                  step(advance(game));
+                }}
+              />
+            }
+            recap={<Recap game={game} seen={watched === `${game.career}:${game.idx}`} onNext={() => step(advance(game))} />}
             finale={<Finale game={game} onRestart={askRestart} />}
           />
         )}

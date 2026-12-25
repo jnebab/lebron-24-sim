@@ -12,7 +12,8 @@ import { SeriesList } from './Playoffs';
 import { PlanVsActual, Reports, ReportsHowTo } from './SeasonReports';
 import { Term } from './Term';
 
-export function Recap({ game, onNext }: { game: GameState; onNext: () => void }) {
+/** The season review. `seen`: he has just watched these playoffs end, so the page starts with what he does not know yet. */
+export function Recap({ game, seen = false, onNext }: { game: GameState; seen?: boolean; onNext: () => void }) {
   const r = game.history[game.history.length - 1];
   const real = GHOST[r.idx];
   const honours = honourList(r.awards).filter((x) => !x.startsWith('All-Star'));
@@ -46,17 +47,20 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
             <span>Points</span>
           </div>
         </div>
-        {r.series ? (
-          <SeriesList series={r.series} idx={r.idx} />
-        ) : (
-          <ul className="rounds">
-            {r.playoffLog.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
+        {!seen && (
+          <>
+            {r.series ? (
+              <SeriesList series={r.series} idx={r.idx} />
+            ) : (
+              <ul className="rounds">
+                {r.playoffLog.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            )}
+            {r.playoff === 5 ? <p className="champ">NBA champions.</p> : <p className="title-won">{teamLabel(r.champion, r.idx)} won the title.</p>}
+          </>
         )}
-        {r.playoff === 5 && <p className="champ">NBA champions.</p>}
-        {r.playoff !== 5 && <p className="title-won">{teamLabel(r.champion, r.idx)} won the title.</p>}
         <div className="honours">
           <h3>Honours</h3>
           {honours.length > 0 ? (
@@ -120,6 +124,7 @@ export function Recap({ game, onNext }: { game: GameState; onNext: () => void })
         <Fold id="season.reports" level={3} className="card season-card" openWide={false} title="How the season went" summary={reportsSummary(r)}>
           {r.coach && <p className="note">Head coach: {coachLine(r.coach)}</p>}
           <PlanVsActual h={r} />
+          {seen && r.series && <SeriesList series={r.series} idx={r.idx} />}
           <Reports reports={r.reports!} idx={r.idx} />
           <ReportsHowTo />
         </Fold>

@@ -6,13 +6,14 @@ This is an unofficial fan project. It is not affiliated with the NBA, its teams 
 
 ## How it plays
 
-You run LeBron's team for 24 seasons. If he moves, his new team hires you. Every screen has one big number, your **title chance**, and shows what each choice does to it before you choose.
+You run LeBron's team for 24 seasons. If he moves, his new team hires you. Every screen has one big number, your **title chance** (tonight's chance in the playoffs), and shows what each choice does to it before you choose.
 
 **Season**
 
 1. **Summer plan.** Answer the story message, if there is one. Then set his minutes, who runs the offence, the owner's goal, your approach to the summer and the coach. Everything starts from last year's settings, so you can also just start the season.
 2. **Deadline plan.** The same screen in February, with the record so far. That record is locked in: changes only count for the games that are left.
-3. **Season review.** The result, the honours, what changed for you, and how it compares with the real LeBron.
+3. **Playoffs.** One game at a time. Before each game you make three calls: LeBron's minutes, the defence and the offence. Each shows what it does to tonight's chance and to the next game. Hard nights tire his legs, and the other team adjusts to a call you repeat. Some late games stop on the last possession and ask you what to do. You can let a series play itself out, or skip to the end.
+4. **Season review.** The result, the honours, what changed for you, and how it compares with the real LeBron.
 
 **Players**
 
@@ -78,6 +79,6 @@ Live: https://jnebab.github.io/lebron-24-sim/
 - `src/game/content/`: the memo pools: offseason memos one file per act, plus the midseason pool
 - `src/game/engine.ts`: game state transitions, the season simulator, and the ledger maths
 - `src/game/awards.ts`: season honours (All-Star Game, All-NBA, All-Defensive, Rookie of the Year, scoring title)
-- `src/ui/`: React screens. `App.tsx` holds the three tabs; `Plan.tsx`, `GetPlayers.tsx`, `MyTeam.tsx`, `CoachPick.tsx` and `Career.tsx` are the simple screens (styles in `simple.css`; `ahead.ts` works out the list of players in short slices, so it is there when you open it); `TradeDesk.tsx`, `DraftRoom.tsx`, `FreeAgency.tsx`, `Owner.tsx`, `Coach.tsx` and `Rotation.tsx` are the detailed ones
+- `src/ui/`: React screens. `App.tsx` holds the three tabs; `Plan.tsx`, `Playoffs.tsx`, `GetPlayers.tsx`, `MyTeam.tsx`, `CoachPick.tsx` and `Career.tsx` are the simple screens (`simple.tsx` has the big number and the option buttons they share, `simple.css` and `playoffs.css` the styles; `ahead.ts` works out the list of players in short slices, so it is there when you open it); `TradeDesk.tsx`, `DraftRoom.tsx`, `FreeAgency.tsx`, `Owner.tsx`, `Coach.tsx` and `Rotation.tsx` are the detailed ones
 
 The game saves to `localStorage` after every action.

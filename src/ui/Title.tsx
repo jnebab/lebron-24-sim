@@ -42,6 +42,7 @@ export function Title({ onStart, problem, problemRaw }: Props) {
         <li>Each summer you set the plan: LeBron’s minutes, who runs the offence, who plays with him.</li>
         <li>Every choice shows what it does to your chances before you make it.</li>
         <li>Then the season is played. You can change the plan once, at the trade deadline.</li>
+        <li>In the playoffs you coach every game: his minutes, the defence and the offence. Or let a series play itself out.</li>
         <li>Some years are turning points, where his career can leave the path it really took.</li>
       </ol>
 

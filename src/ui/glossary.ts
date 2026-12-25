@@ -9,6 +9,8 @@
  * Keep definitions to 20 words or fewer with no jargon inside them (glossary.test.ts checks the length).
  */
 
+import { HEAVY_NIGHTS, MAX_EXTRA_WEAR } from '../game/playoffs';
+
 export type GroupId = 'meters' | 'players' | 'trades' | 'draft' | 'fa' | 'owner' | 'coach' | 'season' | 'awards';
 
 export const GROUPS: { id: GroupId; title: string; blurb: string }[] = [
@@ -19,7 +21,7 @@ export const GROUPS: { id: GroupId; title: string; blurb: string }[] = [
   { id: 'fa', title: 'Free agency & cap', blurb: 'Payroll, offers and who signs.' },
   { id: 'owner', title: 'Owner', blurb: 'His goal for you, and his patience.' },
   { id: 'coach', title: 'Coach & rotation', blurb: 'Systems, roles and minutes.' },
-  { id: 'season', title: 'Season', blurb: 'Reports, acts and hinge years.' },
+  { id: 'season', title: 'Season', blurb: 'Reports, the playoffs, acts and hinge years.' },
   { id: 'awards', title: 'Awards & legacy', blurb: 'Honours and the real-career comparison.' },
 ];
 
@@ -175,7 +177,7 @@ const ENTRIES_A: Entry[] = [
     why: 'Below 50 he plays worse, and the lower it is the likelier injuries are. Resting is the only cure.',
     moves: [
       'The minutes plan: heavier minutes take more each season (1.5 to 5.5)',
-      'Games played and deep playoff runs take a little (0.3 per round)',
+      'Games played, deep playoff runs (0.3 per round) and all-out playoff nights take a little',
       'Every summer gives about 2 back, and resting him gives more',
       'A coach who manages stars well makes the season easier on him',
     ],
@@ -190,7 +192,7 @@ const ENTRIES_A: Entry[] = [
       ],
       basis: 'From the engine: his rating is trimmed below 50.',
     },
-    related: ['minutes', 'injury', 'trust', 'coach'],
+    related: ['minutes', 'injury', 'legs', 'coach'],
     also: ['wear', 'miles', 'injury', 'tired'],
   },
 
@@ -1173,6 +1175,34 @@ const ENTRIES_C: Entry[] = [
   },
 
   // ---------------------------------------------------------------- Season
+  {
+    id: 'legs',
+    label: 'Legs',
+    sub: 'In the playoffs',
+    group: 'season',
+    def: 'How fresh LeBron is for the next playoff game, from 0 to 100. Hard nights tire his legs.',
+    why: 'Tired legs lower your win chance until they come back: about 1% for every 10 points below 100.',
+    moves: [
+      'All-out minutes, guarding their best player and running every play through him tire them, more so past 33 or when his body is worn',
+      'Fewer minutes, or sharing the ball, brings some back',
+      'Almost half of what he has lost comes back before the next game. After a series he gets more, and the most after a short one',
+      `Every ${HEAVY_NIGHTS} all-out nights also take 1 off his body at the end of the season, ${MAX_EXTRA_WEAR} at most`,
+    ],
+    example: 'Legs at 60, then a normal night: 60 + 40 × 0.45 = 78 for the next game.',
+    scale: {
+      kind: 'range',
+      bands: [
+        { lo: 0, word: 'worn out', note: 'He has nothing left. Even one normal night helps.' },
+        { lo: 54, word: 'very tired', note: 'It shows in every quarter.' },
+        { lo: 68, word: 'tired', note: 'A few points of win chance are gone.' },
+        { lo: 85, word: 'good', note: 'Next to no effect.' },
+        { lo: 95, word: 'fresh', note: 'All he has is there when you need it.' },
+      ],
+      basis: 'From the engine: 0.005 on the log-odds of a game for every point below 100, and 45% of the loss back every night.',
+    },
+    related: ['wear', 'minutes', 'odds'],
+    also: ['tired', 'fresh', 'fatigue', 'stamina', 'rest', 'playoffs'],
+  },
   {
     id: 'acts',
     label: 'Acts',

@@ -153,6 +153,7 @@ button.team-row { background: none; border: 0; padding: 0; min-height: 44px; }
 .row-btns.two .primary { padding: 10px 8px; min-height: 48px; }
 
 /* ---------- Season review: what changed, in the header's words ---------- */
+.statline + .honours { border-top: 0; padding-top: 0; }
 .changed { list-style: none; margin: 0; padding: 0; display: grid; }
 .changed li { display: grid; grid-template-columns: 4.5em minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 44px; border-bottom: 1px solid var(--line); }
 .changed li:last-child { border-bottom: 0; }

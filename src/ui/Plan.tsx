@@ -109,7 +109,7 @@ export function Plan(props: PlanProps) {
 
       <StickyAction onPill={() => story.current?.scrollIntoView({ block: 'start' })}>
         <button className="primary wide" disabled={!ready} onClick={onNext}>
-          {summer ? 'Start the season' : 'Play the rest of the season'}
+          {summer ? 'Start the season' : 'Finish the regular season'}
           {!ready && <small>Answer the message first</small>}
         </button>
       </StickyAction>
