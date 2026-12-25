@@ -7,8 +7,8 @@
  * looking at numbers never moves the save's rng.
  */
 import { SEASONS, TEAMS, seasonLength } from './data';
-import { availabilityPlan, expectedWins82, overall, playoffCutoff, playoffPower, playoffs, teamRating } from './engine';
-import { conferenceRivals, contractOf, contractYearsLeft, onRoster, rosterFits, whereIs, youthAt } from './league';
+import { expectedWins82, overall, playoffCutoff, playoffPower, teamRating } from './engine';
+import { conferenceRivals, contractOf, contractYearsLeft, onRoster, rosterFits, whereIs, youthAt, type Rival } from './league';
 import {
   TIER_LABEL,
   ageOf,
@@ -29,9 +29,10 @@ import {
   type PlayerDesc,
   type ProjectionYear,
 } from './players';
-import { STARS, STAR_BY_ID, realTeam, starTrend } from './stars';
+import { SERIES_SCALE } from './playoffs';
+import { STAR_BY_ID, realTeam, starTrend } from './stars';
 import { floorEffects, floorMod } from './rotation';
-import type { Conf, GameState, Rng } from './types';
+import type { Conf, GameState, PlayoffLevel, Rng } from './types';
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -235,6 +236,8 @@ export interface SeasonProjection {
   playoffOdds: number;
   finalsOdds: number;
   titleOdds: number;
+  /** Chance of getting at least this far: 1 the playoffs, 2 a round won, 3 the conference finals, 4 the Finals, 5 the title */
+  reach: number[];
   /** The top three in each conference */
   rivals: RivalOutlook[];
 }
@@ -246,11 +249,53 @@ export function expectedCast(s: GameState, r: Roster, idx = s.idx, mod?: FitMod)
   return clamp(r.depth * (mod?.depth ?? 1) + (r.youth ?? youthAt(s, idx, mod)) + r.costars.reduce((a, id) => a + valueAt(STAR_BY_ID[id], idx) * fits[id].mult * (mod?.minutes?.[id] ?? 1) * availability(describeStar(id), idx), 0), 0, 100);
 }
 
+/** A stream of its own for one trial of a seeded projection, so two versions of a plan meet the same luck. */
+const trialSeed = (seed: number, t: number) => (seed + Math.imul(t + 1, 0x9e3779b1)) | 0;
+
+/**
+ * The postseason as `playoffs` in engine.ts plays it, without the story of it: the same dice
+ * in the same order and the same result, for projections that play it hundreds of times.
+ */
+export function quickPlayoffs(s: GameState, power: number | null, rng: Rng, rivalsBy: Record<Conf, Rival[]>): { level: PlayoffLevel; champion: string } {
+  type Side = Pick<Rival, 'teamId' | 'strength'>;
+  const conf = TEAMS[s.teamId].conf;
+  const me: Side | null = power === null ? null : { teamId: s.teamId, strength: power };
+  let won = 0;
+  const series = (a: Side, b: Side): Side => {
+    const gap = a.strength + (a === me ? 0 : rng() * 4 - 2) - (b.strength + (b === me ? 0 : rng() * 4 - 2));
+    const winner = rng() < 1 / (1 + Math.exp(-gap / SERIES_SCALE)) ? a : b;
+    // How many games it took.
+    rng();
+    if (winner === me) won++;
+    return winner;
+  };
+  const confChamp = (side: Conf): Side => {
+    let f: Side[] = rivalsBy[side];
+    if (me && side === conf) {
+      let at = 7;
+      while (at > 0 && f[at - 1].strength < me.strength) at--;
+      f = [...f.slice(0, at), me, ...f.slice(at, 7)];
+    }
+    // A round is over before the next one starts, so the dice fall in the same order.
+    const [a, b, c, d] = [series(f[0], f[7]), series(f[3], f[4]), series(f[2], f[5]), series(f[1], f[6])];
+    const top = series(a, b);
+    return series(top, series(c, d));
+  };
+  const east = confChamp('E');
+  const champ = series(east, confChamp('W'));
+  return { level: (!me ? 0 : champ === me ? 5 : won + 1) as PlayoffLevel, champion: champ.teamId };
+}
+
 /**
  * The coming season for a roster: expected wins from the season simulator's own
  * formulas, and playoff, Finals and title odds from a Monte Carlo over the bracket.
+ *
+ * With a `seed`, every trial has its own stream and each co-star's injury luck is
+ * his own, so two plans or rosters given the same seed meet the same luck and the
+ * difference between them is the effect of the change, not noise. A seeded
+ * projection at the deadline also counts the record already on the board.
  */
-export function projectSeason(s: GameState, r: Roster = currentRoster(s), trials = 300): SeasonProjection {
+export function projectSeason(s: GameState, r: Roster = currentRoster(s), trials = 300, seed?: number): SeasonProjection {
   const h = withRoster(s, r);
   // On the floor: the coach's system, the rotation and his ratings (neutral = the plain cast).
   const mod = h.coach ? floorMod(h, r.costars) : undefined;
@@ -260,36 +305,49 @@ export function projectSeason(s: GameState, r: Roster = currentRoster(s), trials
   const len = seasonLength(h.idx);
   const rivalsBy: Record<Conf, ReturnType<typeof conferenceRivals>> = { E: conferenceRivals(h, 'E'), W: conferenceRivals(h, 'W') };
   const fits = rosterFits(r.costars, h.idx, mod);
-  const pieces = r.costars.map((id) => ({ p: describeStar(id), v: valueAt(STAR_BY_ID[id], h.idx) * fits[id].mult * (mod?.minutes?.[id] ?? 1) }));
+  const pieces = r.costars.map((id) => ({ risk: injuryRisk(describeStar(id), h.idx), v: valueAt(STAR_BY_ID[id], h.idx) * fits[id].mult * (mod?.minutes?.[id] ?? 1) }));
   const ovr = overall(h);
   const rng = throwaway(Math.floor(hash('odds', h.idx, h.teamId, r.costars.join(','), Math.round(r.depth), h.trust, h.wear) * 2 ** 31));
   const champs: Record<string, number> = {};
   let made = 0;
   let finals = 0;
   let titles = 0;
+  const reach = [0, 0, 0, 0, 0, 0];
   const cutoff = playoffCutoff(h);
+  const luck = seed === undefined ? [] : r.costars.map((id) => Math.floor(hash('luck', id) * 2 ** 31));
+  // Seeded, at the deadline: the first stretch is on the board and only the rest can change.
+  const run = seed !== undefined && h.phase === 'midseason' && h.run?.idx === h.idx ? h.run : null;
+  const left = run ? (len - run.marks[1]) / len : 1;
+  const banked = run ? (run.locked.wins * 82) / len + ((h.mods.wins - run.modsAtStart.wins) * run.marks[1]) / len : 0;
   for (let t = 0; t < trials; t++) {
+    const roll = seed === undefined ? rng : throwaway(trialSeed(seed, t));
     let cast = r.depth * (mod?.depth ?? 1);
-    for (const x of pieces) cast += x.v * (rng() < injuryRisk(x.p, h.idx) ? 1 - (0.15 + rng() * 0.4) : 1);
+    pieces.forEach((x, i) => {
+      const own = seed === undefined ? rng : throwaway(trialSeed(seed ^ luck[i], t));
+      cast += x.v * (own() < x.risk ? 1 - (0.15 + own() * 0.4) : 1);
+    });
     const rt = teamRating(h, ovr, clamp(cast, 0, 100));
-    const w = wins82 + (rt - rating) + (rng() * 8 - 4);
-    const res = playoffs(h, w >= cutoff ? playoffPower(h, rt, extra) : null, rng, rivalsBy);
+    const w = banked + (wins82 + (rt - rating) + (roll() * 8 - 4)) * left;
+    const res = quickPlayoffs(h, w >= cutoff ? playoffPower(h, rt, extra) : null, roll, rivalsBy);
     champs[res.champion] = (champs[res.champion] ?? 0) + 1;
     if (res.level >= 1) made++;
     if (res.level >= 4) finals++;
     if (res.level === 5) titles++;
+    for (let k = 0; k <= res.level; k++) reach[k]++;
   }
   const rivals: RivalOutlook[] = (['E', 'W'] as Conf[]).flatMap((conf) =>
     rivalsBy[conf].slice(0, 3).map((x) => ({ teamId: x.teamId, conf, wins: Math.round((clamp(x.strength, 12, 70) / 82) * len), titleOdds: (champs[x.teamId] ?? 0) / trials, stars: x.stars.filter((id) => valueAt(STAR_BY_ID[id], h.idx) >= 6) })),
   );
+  const total82 = run ? banked + wins82 * left : wins82;
   return {
     cast: h.cast,
     expectedCast: r1(exp),
-    wins: Math.round((wins82 / 82) * len),
-    wins82: r1(wins82),
+    wins: Math.round((total82 / 82) * len),
+    wins82: r1(total82),
     playoffOdds: made / trials,
     finalsOdds: finals / trials,
     titleOdds: titles / trials,
+    reach: reach.map((n) => n / trials),
     rivals,
   };
 }
@@ -319,14 +377,4 @@ export function outlook(s: GameState, r: Roster = currentRoster(s), years = 3): 
     out.push({ idx: at, cast: Math.round(cast), wins82: r1(expectedWins82(future, cast).wins82), expiring: alive.filter((id) => s.idx + contractYearsLeft(s, id, s.idx) - 1 < at) });
   }
   return out;
-}
-
-/** His own availability this season, for the needs report. */
-export function lebronAvailability(s: GameState): { planned: number; risk: number } {
-  return availabilityPlan(s);
-}
-
-/** Every star in the league this season (for lists and tests). */
-export function leagueStars(s: GameState, idx = s.idx): { id: string; teamId: string }[] {
-  return STARS.map((st) => ({ id: st.id, teamId: whereIs(s, st, idx) })).filter((x): x is { id: string; teamId: string } => !!x.teamId && x.teamId !== 'gone' && !!TEAMS[x.teamId]);
 }

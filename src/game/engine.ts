@@ -1,19 +1,19 @@
 import { seasonAwards } from './awards';
 import { GHOST, LOTTERY, OVR_CURVE, SEASONS, TEAMS, actAt, ageAt, seasonLength, teamLabel } from './data';
 import { EVENTS, MIDSEASON_HINGE, OFFSEASON_HINGE, actPoolIds, midPoolIds } from './events';
-import { arrivalsFor, conferenceRivals, names, onRoster, placeStar, rosterFits, rosterTurnover, syncCast, type Rival } from './league';
-import { describeStar, seasonInjury } from './players';
+import { arrivalsFor, conferenceRivals, names, onRoster, placeStar, rosterTurnover, syncCast, type Rival } from './league';
 import { closeDraft, developProspects, openDraft } from './draft';
 import { closeFreeAgency, openFa } from './freeagency';
 import { STARS } from './stars';
 import { hotSeat, incumbentCoach, openStaff, seasonRapport } from './coach';
 import { AUTO_ROTATION, developmentStep, effectiveWorkload, floorCast, floorEffects, minutesPlan, planTerms } from './rotation';
 import { finalWhistle, tipOff } from './season';
-import { STAR_BY_ID, starValue } from './stars';
+import { ROUND_NAMES, SERIES_SCALE, bracketOrder, extraWear, finishRun, legal, openPlayoffs, postResult, untouched, type PostResult } from './playoffs';
+import { STAR_BY_ID } from './stars';
 import { closeOffice, emptyTalks, syncOffice } from './trades';
 import { newOwner, ownerVerdict } from './owner';
 import { benchSeasonEnd, freshBench, reconcileBench, repairBench } from './bench';
-import type { Conf, Delta, Effects, GameState, PlayoffLevel, Rng, SeasonRecord } from './types';
+import type { Conf, Delta, Effects, GameState, PlayoffLevel, Rng, SeasonEnd, SeasonRecord, SeriesResult } from './types';
 
 export const SAVE_VERSION = 6;
 
@@ -87,7 +87,10 @@ export function repairSave(s: GameState): GameState {
   s.reports ??= [];
   s.owner ??= newOwner();
   s.talks ??= emptyTalks();
+  if (s.phase !== 'playoffs' || !s.post) s.post = null;
   repairBench(s);
+  // A call that is no longer offered (guarding the star of a team without one) goes back to neutral.
+  if (s.post) s.post.calls = legal(s, s.post.calls);
   return s;
 }
 
@@ -131,6 +134,7 @@ export function newGame(mode: 'history' | 'lottery', seed: number): GameState {
     rotation: { ...AUTO_ROTATION, roles: {} },
     minutes: null,
     run: null,
+    post: null,
     reports: [],
     owner: newOwner(),
     talks: emptyTalks(),
@@ -244,7 +248,10 @@ export function choose(prev: GameState, itemId: string, choiceId: string): GameS
   return s;
 }
 
-/** Offseason -> midseason -> recap -> next offseason (or the finale). */
+/**
+ * Offseason -> midseason -> playoffs (when he makes them) -> recap -> next offseason (or the finale).
+ * From the playoffs it means "skip to the end": see `closePlayoffs`.
+ */
 export function advance(prev: GameState): GameState {
   if (prev.phase !== 'recap' && !inboxDone(prev)) return prev;
   const s = structuredClone(prev);
@@ -263,6 +270,7 @@ export function advance(prev: GameState): GameState {
     closeOffice(s);
     simulateSeason(s);
   }
+  else if (s.phase === 'playoffs') closePlayoffs(s);
   else if (s.phase === 'recap') {
     if (s.idx >= SEASONS - 1) {
       s.phase = 'finale';
@@ -331,10 +339,6 @@ export function expectedWins82(s: GameState, cast = s.coach ? floorCast(s) : s.c
   return { wins82: clamp(rating + minutes + floor + s.mods.wins - absence, 12, 70), rating, games };
 }
 
-const ROUND_NAMES = ['first round', 'second round', 'conference finals', 'Finals'];
-/** Spread of the series win curve: a 5-win edge in strength wins about 73% of series. */
-const SERIES_SCALE = 5;
-
 interface Entry {
   teamId: string;
   strength: number;
@@ -346,8 +350,8 @@ interface Entry {
  * given two teams. Every series is a coin weighted by the strength gap, with a
  * little per-series noise for the rivals (injuries, matchups).
  */
-function runBracket(s: GameState, field: Entry[], firstRound: number, rng: Rng, log: string[], beat: string[]): Entry {
-  let alive = field.length === 8 ? [field[0], field[7], field[3], field[4], field[2], field[5], field[1], field[6]] : field;
+function runBracket(s: GameState, field: Entry[], firstRound: number, rng: Rng, log: string[], beat: string[], series: SeriesResult[]): Entry {
+  let alive = bracketOrder(field);
   let round = firstRound;
   while (alive.length > 1) {
     const next: Entry[] = [];
@@ -364,6 +368,7 @@ function runBracket(s: GameState, field: Entry[], firstRound: number, rng: Rng, 
         const name = cap(ROUND_NAMES[round]);
         log.push(winner.you ? `${name}: beat ${teamLabel(opp.teamId, s.idx)} in ${games}.` : `${name}: lost to ${teamLabel(opp.teamId, s.idx)} in ${games}.`);
         if (winner.you) beat.push(opp.teamId);
+        series.push({ opp: opp.teamId, w: winner.you ? 4 : games - 4, l: winner.you ? games - 4 : 4, round });
       }
       next.push(winner);
     }
@@ -374,21 +379,22 @@ function runBracket(s: GameState, field: Entry[], firstRound: number, rng: Rng, 
 }
 
 /** The whole postseason: both conferences and the Finals. */
-export function playoffs(s: GameState, power: number | null, rng: Rng, rivalsBy?: Record<Conf, Rival[]>): { level: PlayoffLevel; champion: string; log: string[]; beat: string[] } {
+export function playoffs(s: GameState, power: number | null, rng: Rng, rivalsBy?: Record<Conf, Rival[]>): PostResult {
   const conf = TEAMS[s.teamId].conf;
   const log: string[] = [];
   const beat: string[] = [];
+  const series: SeriesResult[] = [];
   const confChamp = (side: Conf): Entry => {
     const rivals: Entry[] = (rivalsBy?.[side] ?? conferenceRivals(s, side)).map((r) => ({ teamId: r.teamId, strength: r.strength, you: false }));
     let field = rivals.slice(0, 8);
     if (side === conf && power !== null) {
       field = [...rivals.slice(0, 7), { teamId: s.teamId, strength: power, you: true }].sort((a, b) => b.strength - a.strength);
     }
-    return runBracket(s, field, 0, rng, log, beat);
+    return runBracket(s, field, 0, rng, log, beat, series);
   };
   const east = confChamp('E');
   const west = confChamp('W');
-  const champ = runBracket(s, [east, west], 3, rng, log, beat);
+  const champ = runBracket(s, [east, west], 3, rng, log, beat, series);
   let level: PlayoffLevel = 0;
   if (power !== null) {
     const won = log.filter((l) => l.includes(': beat ')).length;
@@ -396,26 +402,7 @@ export function playoffs(s: GameState, power: number | null, rng: Rng, rivalsBy?
   } else {
     log.push('Missed the playoffs.');
   }
-  return { level, champion: champ.teamId, log, beat };
-}
-
-/**
- * Co-stars who miss time this season (deterministic from the seed): the share of
- * each one's contribution lost, and a line for the recap.
- */
-export function costarInjuries(s: GameState, seed: number): { loss: number; lines: string[] } {
-  const ids = s.costars.map((c) => c.id);
-  const fits = rosterFits(ids, s.idx);
-  const len = seasonLength(s.idx);
-  let loss = 0;
-  const lines: string[] = [];
-  for (const id of ids) {
-    const frac = seasonInjury(describeStar(id), s.idx, seed);
-    if (!frac) continue;
-    loss += starValue(STAR_BY_ID[id], s.idx) * fits[id].mult * frac;
-    lines.push(`${STAR_BY_ID[id].name} missed about ${Math.round(frac * len)} games through injury.`);
-  }
-  return { loss, lines };
+  return { level, champion: champ.teamId, log, beat, series };
 }
 
 /**
@@ -435,24 +422,50 @@ function startSeason(s: GameState): void {
   tipOff(s, rngFor(s), { wins: Math.round((exp.wins82 / 82) * len), games: exp.games });
 }
 
+/**
+ * The rest of the regular season (mutates the draft state). When he makes the playoffs the
+ * season stops there, with everything its end needs in `post`; the save's rng is not touched.
+ */
 function simulateSeason(s: GameState): void {
   if (!s.run || s.run.idx !== s.idx) startSeason(s);
-  const rng = rngFor(s);
   const before = snapshot(s);
+  // The regular season: the stretch to the deadline was played at tip-off; the rest follows the team as it is now.
+  const { line, ...fin } = finalWhistle(s);
+  const end: SeasonEnd = { ...fin, load: line.load, wearMult: line.wearMult, injuries: line.injuryLines, before };
+  if (fin.wins82 >= playoffCutoff(s)) {
+    openPlayoffs(s, end, playoffPower(s, line.rating));
+    s.phase = 'playoffs';
+    s.inbox = [];
+  } else finishSeason(s, end, playoffs(s, null, rngFor(s)));
+}
+
+/**
+ * The end of the playoffs. If no game has been played, the whole postseason is simulated with the
+ * save's rng, exactly as a season that never stopped for them; otherwise whatever is left of the
+ * run is played out with neutral calls.
+ */
+function closePlayoffs(s: GameState): void {
+  const post = s.post!;
+  // The season's last accounts read the deadline window, as they always have.
+  s.phase = 'midseason';
+  if (untouched(post)) {
+    const power = post.field[s.teamId];
+    finishSeason(s, post.end, playoffs(s, power, rngFor(s)));
+    return;
+  }
+  finishRun(s);
+  finishSeason(s, post.end, postResult(s, post), extraWear(post));
+}
+
+/** Everything after the last game, for a season played or skipped: awards, consequences, the record. */
+function finishSeason(s: GameState, end: SeasonEnd, { level, champion, log, beat, series }: PostResult, strain = 0): void {
+  const rng = rngFor(s);
+  const { before, wins, games, ppg, points, wins82 } = end;
   const len = seasonLength(s.idx);
   const age = ageAt(s.idx);
   const act = actAt(s.idx).n;
   const ovr = overall(s);
-
-  // The regular season: the stretch to the deadline was played at tip-off; the rest follows the team as it is now.
-  const fin = finalWhistle(s);
-  const { line, wins, games, ppg, points, wins82 } = fin;
-  const rating = line.rating;
-
-  // Playoffs
   const conf = TEAMS[s.teamId].conf;
-  const power = wins82 >= playoffCutoff(s) ? playoffPower(s, rating) : null;
-  const { level, champion, log, beat } = playoffs(s, power, rng);
 
   // Awards
   // Voters tire of handing the same player the trophy.
@@ -472,8 +485,8 @@ function simulateSeason(s: GameState): void {
     delete s.want;
   }
   const plan = minutesPlan(s);
-  // Wear: the minutes plan's load, usage, and the coach's star management (the old numbers when neutral).
-  s.wear = clamp(s.wear + line.load * line.wearMult * (games / len) + level * 0.3 - 2);
+  // Wear: the minutes plan's load, usage, and the coach's star management (the old numbers when neutral), plus heavy playoff minutes you asked for.
+  s.wear = clamp(s.wear + end.load * end.wearMult * (games / len) + level * 0.3 - 2 + strain);
   if (s.coach) seasonRapport(s, level, plan.target >= 38);
   // Contracts expire and role players age; deep benches are expensive to keep together.
   // Champions get poached and paid: each title costs extra role players, which keeps
@@ -522,17 +535,19 @@ function simulateSeason(s: GameState): void {
     champion,
     moves: s.news,
     beat,
-    injuries: line.injuryLines,
-    reports: [...s.reports.slice(0, 2), fin.sixty],
-    plan: { ...run.plan, actualMinutes: fin.actualMinutes },
+    injuries: end.injuries,
+    reports: [...s.reports.slice(0, 2), end.sixty],
+    plan: { ...run.plan, actualMinutes: end.actualMinutes },
     coach: s.coach?.archetype,
   };
+  if (series.length) record.series = series;
   s.news = [];
   if (s.staff) s.staff = { ...s.staff, news: [] };
   s.history.push(record);
   s.phase = 'recap';
   s.inbox = [];
   s.run = null;
+  s.post = null;
   s.reports = [];
 }
 

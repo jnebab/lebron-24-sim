@@ -24,6 +24,7 @@ import { AWARD_ERA, AWARD_GAMES, REST_GAMES, closingEffect, floorCast, floorEffe
 import { teamNeeds } from './scouting';
 import { PPG_CURVE } from './data';
 import { STAR_BY_ID, starValue } from './stars';
+import { bodyLeft } from './status';
 import { market } from './trades';
 import type { Checkpoint, GameState, SeasonRun } from './types';
 
@@ -398,7 +399,7 @@ export function report(s: GameState, line: Line, at: number, so: Stretch, prev: 
   // Wear trajectory.
   const wearEnd = r1(s.wear + line.load * (line.games / len) * line.wearMult - 2);
   const overused = plan.target >= 38 && wearEnd >= 55;
-  const wear = overused ? `Overused: on ${plan.target} minutes a night he finishes the regular season at about ${Math.round(wearEnd)} wear (from ${s.wear}). The bill comes in May.` : `On this plan he finishes the regular season at about ${Math.round(wearEnd)} wear (from ${s.wear}).`;
+  const wear = overused ? `Overused: on ${plan.target} minutes a night his body finishes the regular season at about ${bodyLeft(wearEnd)} (from ${bodyLeft(s.wear)}). The bill comes in May.` : `On this plan his body finishes the regular season at about ${bodyLeft(wearEnd)} (from ${bodyLeft(s.wear)}).`;
 
   return {
     at,
@@ -427,7 +428,7 @@ export function suggestions(s: GameState, line: Line, at: number, shop: Shop, no
   const late = at >= marksFor(s.idx)[2];
   const where = late ? 'the summer market' : 'the deadline market';
   if (noShooter) {
-    out.push({ v: noShooter, text: shop.shooters ? `Spacing is the problem: lineups without a shooter score ${noShooter.toFixed(1)} fewer per 100. ${cap(where)} has ${shop.shooters} ${shop.shooters === 1 ? 'shooter' : 'shooters'} you can afford, from ${shop.price} picks & cap.` : `Spacing is the problem: lineups without a shooter score ${noShooter.toFixed(1)} fewer per 100, and nobody on ${where} who shoots is affordable right now.` });
+    out.push({ v: noShooter, text: shop.shooters ? `Spacing is the problem: lineups without a shooter score ${noShooter.toFixed(1)} fewer per 100. ${cap(where)} has ${shop.shooters} ${shop.shooters === 1 ? 'shooter' : 'shooters'} you can afford, from ${shop.price} chips.` : `Spacing is the problem: lineups without a shooter score ${noShooter.toFixed(1)} fewer per 100, and nobody on ${where} who shoots is affordable right now.` });
   }
   // Two ball-dominant starters: try the lesser as sixth man.
   const dom = ids.filter((id) => describeStar(id).profile.ballNeed >= 7 && roleOf(s, id) === 'starter').sort((a, b) => starValue(STAR_BY_ID[a], s.idx) - starValue(STAR_BY_ID[b], s.idx));
@@ -455,7 +456,7 @@ export function suggestions(s: GameState, line: Line, at: number, shop: Shop, no
   // Minutes and the games floor.
   if (s.idx >= AWARD_ERA && line.games < AWARD_GAMES) out.push({ v: 6, text: `On this plan he plays about ${line.games} games: under the ${AWARD_GAMES}-game floor for MVP and All-NBA. Play the last two weeks or the back-to-backs to clear it.` });
   const plan = minutesPlan(s);
-  if (plan.target >= 38 && s.wear >= 50) out.push({ v: 3 + (s.wear - 50) / 5, text: `His minutes are the risk: ${plan.target} a night at ${s.wear} wear. Two fewer minutes costs about ${plan.target === 40 ? '1' : '1.2'} wins and saves wear for the playoffs.` });
+  if (plan.target >= 38 && s.wear >= 50) out.push({ v: 3 + (s.wear - 50) / 5, text: `His minutes are the risk: ${plan.target} a night with his body at ${bodyLeft(s.wear)}. Two fewer minutes costs about ${plan.target === 40 ? '1' : '1.2'} wins and saves his body for the playoffs.` });
   // Closing lineup.
   if (rot.auto || rot.closing === 'balanced') {
     const { off, def } = profileScores(s, ids);

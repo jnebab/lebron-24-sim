@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { HOW_LABEL, TIER_WORD, TYPICAL_DEPTH, WINS_PER_POINT, benchAge, benchLabel, depthSummary, depthWord, sortBench, trendOf } from '../game/bench';
 import { NEED_WORD, benchCovers, benchFit, benchLine, benchSummary, coverage, keySkill } from '../game/benchstats';
 import { TEAMS, actAt, seasonLabel, teamLabel } from '../game/data';
-import { picksAndCap } from '../game/prices';
+import { chipCount } from '../game/prices';
 import { currentRoster, projectSeason } from '../game/scouting';
 import { MAX_TRADES, benchSalePrice, buyRolePlayer, depthOverrun, projectCast, roleMarket, sellBenchPlayer, windowStatus, type DealResult } from '../game/trades';
 import type { BenchPlayer, GameState } from '../game/types';
@@ -174,12 +174,12 @@ function dealFor(game: GameState, id: string, side: Side): Deal | null {
 function dealProblem(game: GameState, d: Deal): string | null {
   const win = windowStatus(game);
   if (!win.open) return win.reason ?? 'The desk is closed.';
-  if (d.side === 'market' && d.price > game.assets) return `He costs ${picksAndCap(d.price)}; you have ${game.assets}.`;
+  if (d.side === 'market' && d.price > game.assets) return `He costs ${chipCount(d.price)}; you have ${game.assets}.`;
   return null;
 }
 
 function actionLabel(d: Deal): string {
-  return d.side === 'market' ? `Get him for ${picksAndCap(d.price)}` : `Trade him for ${picksAndCap(d.price)}`;
+  return d.side === 'market' ? `Get him for ${chipCount(d.price)}` : `Trade him for ${chipCount(d.price)}`;
 }
 
 /** Before and after a role-player deal: depth, cast, wins and title odds. Projections only (never the save's rng). */
@@ -216,7 +216,7 @@ function DealPreview({ game, d, trials = 300 }: { game: GameState; d: Deal; tria
           {row('Supporting cast', `${cb}`, `${ca}`, cmp(cb, ca))}
           {row('Projected wins', `${b.wins}`, `${a.wins}`, cmp(b.wins, a.wins))}
           {row('Title odds', pct(b.titleOdds), pct(a.titleOdds), cmp(b.titleOdds, a.titleOdds))}
-          {row('Picks & cap', `${game.assets}`, `${assetsAfter}`, null)}
+          {row('Chips', `${game.assets}`, `${assetsAfter}`, null)}
         </tbody>
       </table>
       <p className="note model">Model estimates for this timeline, not real statistics.</p>
@@ -237,7 +237,7 @@ function DealSheet({ game, d, open, onClose, onDone }: { game: GameState; d: Dea
   return (
     <Sheet open={open} title={d.side === 'market' ? 'Get him?' : 'Trade him?'} onClose={onClose}>
       <p className="note">
-        {d.side === 'market' ? `Get ${who}${from} (+${d.p.value} depth) for ${picksAndCap(d.price)}?` : `Trade ${who} (${d.p.value} depth) for ${picksAndCap(d.price)}?`}
+        {d.side === 'market' ? `Get ${who}${from} (+${d.p.value} depth) for ${chipCount(d.price)}?` : `Trade ${who} (${d.p.value} depth) for ${chipCount(d.price)}?`}
       </p>
       {open && <DealPreview game={game} d={d} trials={200} />}
       <div className="sheet-actions">
@@ -280,27 +280,27 @@ export function RolePlayersDesk({ game, open }: { game: GameState; open: (id: st
       <p className="note">
         Tap a player for his card and the deal. Getting or trading one uses one of this window's {MAX_TRADES} deals ({win.open ? `${win.left} left` : 'the window is closed'}), {deadline ? 'at deadline prices' : 'at summer prices'}.
       </p>
-      <Fold id="desk.rolemarket" className="sec" open title="Available this window" summary={mkt.length ? `${mkt.length} role players · ${range(mkt.map((l) => l.price))} picks & cap` : 'Nobody left this window'}>
+      <Fold id="desk.rolemarket" className="sec" open title="Available this window" summary={mkt.length ? `${mkt.length} role players · ${range(mkt.map((l) => l.price))} chips` : 'Nobody left this window'}>
         {mkt.length === 0 ? (
           <p className="note">Nobody left on the market this window.</p>
         ) : (
           <ul className="mlist bench">
             {mkt.map((l) => (
               <li key={l.player.id}>
-                <BenchRow game={game} p={l.player} nav={`bk:${l.player.id}`} price={picksAndCap(l.price)} onOpen={() => open(l.player.id, 'market')} />
+                <BenchRow game={game} p={l.player} nav={`bk:${l.player.id}`} price={chipCount(l.price)} onOpen={() => open(l.player.id, 'market')} />
               </li>
             ))}
           </ul>
         )}
       </Fold>
-      <Fold id="desk.rolebench" className="sec" open={false} title="Your bench" summary={mine.length ? `${mine.length} players · about ${sum.wins} wins · trade one for ${range(prices)} picks & cap` : 'Minimum-salary fill-ins only'}>
+      <Fold id="desk.rolebench" className="sec" open={false} title="Your bench" summary={mine.length ? `${mine.length} players · about ${sum.wins} wins · trade one for ${range(prices)} chips` : 'Minimum-salary fill-ins only'}>
         {mine.length === 0 ? (
           <p className="note">Nobody to trade: the bench is minimum-salary fill-ins.</p>
         ) : (
           <ul className="mlist bench">
             {mine.map((p, i) => (
               <li key={p.id}>
-                <BenchRow game={game} p={p} nav={`bm:${p.id}`} price={picksAndCap(prices[i])} onOpen={() => open(p.id, 'mine')} />
+                <BenchRow game={game} p={p} nav={`bm:${p.id}`} price={chipCount(prices[i])} onOpen={() => open(p.id, 'mine')} />
               </li>
             ))}
           </ul>

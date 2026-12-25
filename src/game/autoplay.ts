@@ -14,14 +14,17 @@ import { rosterFitsFor } from './scouting';
 import { availableAt, bestAvailable, draftPlayer, draftStatus, pickValue, prospectView, reportCost, scout, sellPick, tradeUp, tradeUpEval, valueScore } from './draft';
 import { OFFER_TIERS, SIGN_COST, capSheet, decideOwn, faStatus, freeAgents, ownFreeAgents, rolePlayers, signRolePlayer, signingChance, submitBid, type FreeAgent, type Offer, type Pitch } from './freeagency';
 import { hash } from './players';
-import type { Choice, Coach, GameState, Rotation } from './types';
+import type { Calls, Choice, Coach, GameState, Rotation } from './types';
 import { candidates, changeCost, coachEffects, hireCoach, staffStatus } from './coach';
 import { floorCast, moodOf, profileScores } from './rotation';
 import { describeStar } from './players';
 import { mandatePick, workOffers } from './autoOffice';
+import { NEUTRAL, bestShot, callOptions, lastShot, legsAfter, losses, nextGame, playGame, winChance, wins } from './playoffs';
 
 export type Policy = (s: GameState, itemId: string, choices: Choice[]) => number;
 export type DeskPolicy = (s: GameState) => GameState;
+/** One step of the playoffs by hand (a game, a last shot, moving on). Without one the playoffs are skipped to the end. */
+export type PlayoffPolicy = (s: GameState) => GameState;
 
 /** What happened along the way, for the balance report. */
 export interface Trace {
@@ -39,9 +42,9 @@ export function play(
   seed: number,
   mode: 'history' | 'lottery',
   policy: Policy,
-  opts: { desk?: DeskPolicy; trace?: Trace; onSeason?: (s: GameState) => void; onStep?: (s: GameState) => void } = {},
+  opts: { desk?: DeskPolicy; playoffs?: PlayoffPolicy; trace?: Trace; onSeason?: (s: GameState) => void; onStep?: (s: GameState) => void } = {},
 ): GameState {
-  const { desk, trace, onSeason, onStep } = opts;
+  const { desk, playoffs, trace, onSeason, onStep } = opts;
   let s = newGame(mode, seed);
   let guard = 0;
   let deskDone = '';
@@ -76,9 +79,16 @@ export function play(
       onStep?.(s);
       continue;
     }
-    const wasMid = s.phase === 'midseason';
+    if (s.phase === 'playoffs' && playoffs && s.post!.stage !== 'over') {
+      const next = playoffs(s);
+      if (next === s) throw new Error(`the playoffs stopped at ${s.post!.stage}`);
+      s = next;
+      onStep?.(s);
+      continue;
+    }
+    const playing = s.phase === 'midseason' || s.phase === 'playoffs';
     s = advance(s);
-    if (wasMid) onSeason?.(s);
+    if (playing && s.phase === 'recap') onSeason?.(s);
     onStep?.(s);
   }
   return s;
@@ -95,7 +105,7 @@ function faCast(s: GameState, choiceId: string): number {
   return landingCast(s, known ?? { teamId, depth: 34, assets: 30, pitch: '' });
 }
 
-/** The best star the desk can buy outright with picks & cap (sensible: value and fit, no swaps). */
+/** The best star the desk can buy outright with chips (sensible: value and fit, no swaps). */
 function affordable(s: GameState, reserve: number): Listing[] {
   return market(s).filter((l) => l.status !== 'untouchable' && l.price <= s.assets - reserve);
 }
@@ -213,7 +223,7 @@ export const savvy: Policy = (s, id, choices) => {
   return sensible(s, id, choices);
 };
 
-/** The cheapest package of picks & cap (then depth, keeping `depthFloor`) that gets a deal accepted. */
+/** The cheapest package of chips (then depth, keeping `depthFloor`) that gets a deal accepted. */
 function cheapest(s: GameState, base: Trade, depthFloor: number, ctx: Ctx, reserve = 0): Trade | null {
   const budget = Math.max(0, s.assets - reserve);
   const ev = evaluate(s, base, ctx);
@@ -562,3 +572,62 @@ export function randomStaff(s: GameState): GameState {
   }
   return s;
 }
+
+// ---------------------------------------------------------------------------
+// Coaching the playoffs
+// ---------------------------------------------------------------------------
+
+const stepWith = (calls: (s: GameState) => Calls, shot: (s: GameState) => string): PlayoffPolicy => (s) => {
+  const stage = s.post!.stage;
+  if (stage === 'shot') return lastShot(s, shot(s));
+  if (stage === 'result' || stage === 'between') return nextGame(s);
+  return playGame(s, calls(s));
+};
+
+/** Every set of calls open tonight. */
+function everyCall(s: GameState): Calls[] {
+  const [m, d, o] = callOptions(s).map((g) => g.options.map((x) => x.id));
+  return m.flatMap((minutes) => d.flatMap((defence) => o.map((offence) => ({ minutes, defence, offence }) as Calls)));
+}
+
+const best = (s: GameState, worth: (c: Calls) => number): Calls => everyCall(s).reduce((a, c) => (worth(c) > worth(a) + 1e-9 ? c : a), { ...NEUTRAL });
+
+/**
+ * A sensible coach: reads the odds on screen, tonight's and the next game's. He keeps a good
+ * call for the next night when he already has one tonight, and spends LeBron's legs when the
+ * season is on the line.
+ */
+export const sensibleCoach: PlayoffPolicy = stepWith(
+  (s) => {
+    const sr = s.post!.series;
+    const w = wins(sr);
+    const l = losses(sr);
+    // What a point of his legs is worth later, in points of win chance: nothing when there is no tomorrow, less when there may be none.
+    const legs = l === 3 && w === 3 ? (sr.round === 3 ? 0 : 0.05) : l === 3 ? 0.13 : w === 3 ? 0.2 : 0.26;
+    // What it is worth to still have a call for the next two games.
+    const keep = l === 3 ? 0.3 : 1.2;
+    return best(s, (c) => {
+      const spent = (c.defence !== 'team' && !sr.seen[c.defence] ? 1 : 0) + (c.offence !== 'normal' && !sr.seen[c.offence] ? 1 : 0);
+      return winChance(s, c) * 100 + legsAfter(s, c) * legs - spent * keep - (c.minutes === 'all' ? 1 : 0);
+    });
+  },
+  (s) => bestShot(s.post!.shot!),
+);
+
+/** The best shown chance tonight, every night, whatever it costs tomorrow ("tap the green numbers"). */
+export const greedyCoach: PlayoffPolicy = stepWith(
+  (s) => best(s, (c) => winChance(s, c)),
+  (s) => bestShot(s.post!.shot!),
+);
+
+/** Neutral calls every night, and the best option at the end: plays out like the simulator. */
+export const neutralCoaching: PlayoffPolicy = stepWith(
+  () => ({ ...NEUTRAL }),
+  (s) => bestShot(s.post!.shot!),
+);
+
+/** A bad coach: everything he has, every night, the same calls every time, and the ball in his hands at the end. */
+export const badCoach: PlayoffPolicy = stepWith(
+  () => ({ minutes: 'all', defence: 'star', offence: 'lebron' }),
+  (s) => (s.post!.shot!.kind === 'down' ? 'pull' : 'foul'),
+);

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { DepthLine } from './Bench';
 import { WINS_PER_POINT } from '../game/bench';
-import { picksAndCap } from '../game/prices';
+import { chipCount } from '../game/prices';
 import { FIRST_YEAR, seasonLabel, teamLabel } from '../game/data';
 import {
   CAP_LINE,
@@ -37,26 +37,29 @@ import { STAR_BY_ID } from '../game/stars';
 import type { GameState } from '../game/types';
 import { FitBlock, GradeBars, MetricsBlock, ProjectionBars, pct, projectionRows, signed } from './ScoutBody';
 import { Bar } from './TradeDesk';
-import { BackButton, Flash, Fold, StickyAction } from './kit';
+import { BackButton, ExitLink, Flash, Fold, StickyAction, type Exit } from './kit';
 import { useNavView } from './nav';
 import { metricsSummary, projSummary } from './TradeDesk';
-import { Hint } from './Hint';
 import { Term, openGlossary } from './Term';
 
-type View = { kind: 'home' } | { kind: 'card'; id: string } | { kind: 'offer'; offer: Offer };
+export type FaView = { kind: 'home' } | { kind: 'card'; id: string } | { kind: 'offer'; offer: Offer };
+type View = FaView;
 const HOME: View = { kind: 'home' };
 const viewKey = (v: View) => (v.kind === 'card' ? `card:${v.id}` : v.kind === 'offer' ? `offer:${v.offer.id}` : v.kind);
 
 interface Props {
   game: GameState;
   onChange: (next: GameState) => void;
+  /** Open on this view: a player's card or an offer. Back from it leaves the board. */
+  start?: FaView;
+  exit?: Exit;
 }
 
 const name = (id: string) => STAR_BY_ID[id].name;
 const tierWord = (t: OfferTier) => TIER_LABEL[t];
 
-export function FreeAgency({ game, onChange }: Props) {
-  const nav = useNavView<View>('fa', HOME, viewKey);
+export function FreeAgency({ game, onChange, start = HOME, exit }: Props) {
+  const nav = useNavView<View>('fa', start, viewKey, undefined, exit?.leave);
   const view = nav.view;
   const [flash, setFlash] = useState<string | null>(null);
   const apply = (r: { state: GameState; ok: boolean; message: string }, home = false) => {
@@ -69,11 +72,11 @@ export function FreeAgency({ game, onChange }: Props) {
   return (
     <section className="desk">
       <div className="card desk-head">
+        {view.kind === 'home' && <ExitLink exit={exit} />}
         <div className="desk-title">
           <h2>Free agency</h2>
           <span className={`chip ${st.open ? 'ok' : 'off'}`}>{st.open ? <><Term id="bids">Offers</Term> left: {st.bidsLeft} of {MAX_BIDS}</> : 'Closed'}</span>
         </div>
-        <Hint id="fa">Stars whose deals ran out. Check your cap sheet first, then make up to three offers.</Hint>
         {!st.open && <p className="note">{st.reason}</p>}
         {st.open && <p className="note">Summer of {FIRST_YEAR + game.idx}. Each offer is resolved the moment you send it, win or lose, so the order matters. Anyone you do not sign follows the league's own logic.</p>}
         <Flash msg={flash} />
@@ -139,7 +142,7 @@ function Home({ game, open, apply }: { game: GameState; open: (id: string) => vo
         <ul className="can">
           {OFFER_TIERS.map((t) => (
             <li key={t} className={sheet.can[t].ok ? 'ok' : 'no'}>
-              <b>{t === 'mid' ? <Term id="mle">{tierWord(t)}</Term> : tierWord(t)}</b> <small>{sheet.can[t].ok ? '✓' : '✗'} {sheet.can[t].how} · costs {SIGN_COST[t]}+ picks & cap</small>
+              <b>{t === 'mid' ? <Term id="mle">{tierWord(t)}</Term> : tierWord(t)}</b> <small>{sheet.can[t].ok ? '✓' : '✗'} {sheet.can[t].how} · costs {SIGN_COST[t]}+ chips</small>
             </li>
           ))}
         </ul>
@@ -225,7 +228,7 @@ function Home({ game, open, apply }: { game: GameState; open: (id: string) => vo
                   <span className="val">
                     <b>+{(f.value * fit).toFixed(1)}</b>
                     <small>fit {fit.toFixed(2)}</small>
-                    <small className="price">{SIGN_COST[f.ask]}+ picks</small>
+                    <small className="price">{SIGN_COST[f.ask]}+ chips</small>
                   </span>
                 </button>
               </li>
@@ -481,7 +484,7 @@ function OfferBuilder({ game, offer, setOffer, back, apply }: { game: GameState;
           <tbody>
             <tr>
               <th scope="row">Cost</th>
-              <td>{picksAndCap(c.cost)}</td>
+              <td>{chipCount(c.cost)}</td>
             </tr>
             <tr>
               <th scope="row">Title odds</th>
@@ -501,7 +504,7 @@ function OfferBuilder({ game, offer, setOffer, back, apply }: { game: GameState;
         </table>
         {c.budget && c.budget.budget > 0 && (
           <p className={`budget-line${c.budget.patience < 0 ? ' over' : ''}`}>
-            <b>The mandate's budget:</b> payroll {c.budget.before} → {c.budget.after} units against a ceiling of {c.budget.budget}. {c.budget.line ?? 'Within the budget: no cost.'}
+            <b>The owner’s budget:</b> payroll {c.budget.before} → {c.budget.after} units against a ceiling of {c.budget.budget}. {c.budget.line ?? 'Within the budget: no cost.'}
           </p>
         )}
         <ul className="reasons">
@@ -539,7 +542,7 @@ function HowToRead() {
         <dt>Room, exceptions, tax</dt>
         <dd>Under the cap line ({CAP_LINE}) you can sign anyone whose contract fits in the room. Over it, you have the mid-level exception once a summer and minimum deals. Over the tax line ({TAX_LINE}), minimums only, and every signing costs owner patience.</dd>
         <dt>Cost</dt>
-        <dd>A signing costs picks & cap (the cap half of the meter): {SIGN_COST.max} for a max deal, {SIGN_COST['near-max']} near-max, {SIGN_COST.mid} mid-level, {SIGN_COST.min} minimum, plus one for each guaranteed year past three.</dd>
+        <dd>A signing costs chips (the cap half of the meter): {SIGN_COST.max} for a max deal, {SIGN_COST['near-max']} near-max, {SIGN_COST.mid} mid-level, {SIGN_COST.min} minimum, plus one for each guaranteed year past three.</dd>
         <dt>Signing chance</dt>
         <dd>Your offer's score against the rival suitors' pitches: money against his ask, your title odds with him, his age and what he wants (veterans chase rings and take less, young stars want the max and a role), market and recent titles, and LeBron's trust (a happy LeBron recruits). Your chance is your share.</dd>
         <dt>Competing bids</dt>

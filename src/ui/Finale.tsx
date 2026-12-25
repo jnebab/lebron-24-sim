@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { SEASONS, seasonLabel, teamName } from '../game/data';
 import { ghostTotals, verdict, yourTotals } from '../game/engine';
+import { careerId } from '../game/shelf';
 import type { GameState } from '../game/types';
 import { AwardsGrid } from './Awards';
 import { CompareTable, Timeline } from './Ledger';
+import { PastCareers } from './PastCareers';
 
 export function Finale({ game, onRestart }: { game: GameState; onRestart: () => void }) {
   const [copied, setCopied] = useState(false);
@@ -55,6 +57,8 @@ export function Finale({ game, onRestart }: { game: GameState; onRestart: () => 
       </div>
 
       <Timeline game={game} />
+
+      <PastCareers heading="How this one compares" current={careerId(game)} hideWhenEmpty />
 
       <div className="row">
         <button className="primary" onClick={copy}>

@@ -6,7 +6,7 @@ import { ACT3_OFFSEASON } from './content/act3';
 import { ACT4_OFFSEASON } from './content/act4';
 import { MID_ACT1, MID_ACT2, MID_ACT3, MID_ACT4, MID_GENERIC } from './content/midseason';
 import { arrivalsFor, hash, landingCast, names, placeStar, relocate, syncCast } from './league';
-import { depthBuyCost, depthSellValue, picksAndCap } from './prices';
+import { depthBuyCost, depthSellValue, chipCount } from './prices';
 import { openDraft } from './draft';
 import { openFa } from './freeagency';
 import { market, reaction, saleOffers, type SaleOffer } from './trades';
@@ -52,7 +52,7 @@ const roster: EventDef = {
   body: (s) => {
     const cast =
       s.cast >= 70 ? 'a championship-level supporting cast' : s.cast >= 55 ? 'a solid playoff rotation' : s.cast >= 40 ? 'a few useful pieces and a lot of filler' : 'almost nothing around him';
-    const assets = s.assets >= 55 ? 'a full cupboard of picks and cap room' : s.assets >= 30 ? 'some picks and a little flexibility' : 'very little left to trade';
+    const assets = s.assets >= 55 ? 'plenty of chips to spend' : s.assets >= 30 ? 'some chips to spend' : 'very little left to trade';
     const best = bestTarget(s);
     const phones = s.costars.length >= 3
       ? ' We carry three stars already, so any star deal has to send one back.'
@@ -73,7 +73,7 @@ const roster: EventDef = {
         id: 'desk',
         label: 'Go after a star: work the phones',
         needAssets: entry || undefined,
-        hint: full ? 'Opens the Trade Desk; the roster is full, so think swaps' : `Opens the Trade Desk; the cheapest star costs about ${picksAndCap(entry)}`,
+        hint: full ? 'Opens the Trade Desk; the roster is full, so think swaps' : `Opens the Trade Desk; the cheapest star costs about ${chipCount(entry)}`,
         outcome: 'The board in your office fills with names, prices and phone numbers. The Trade Desk is open: nothing happens until you make an offer.',
       },
       {
@@ -168,13 +168,13 @@ const a2Star: EventDef = {
     if (!want) return 'He wants another star. Nobody worth having is for sale this summer. He would still like to hear that you are trying.';
     const st = STAR_BY_ID[want];
     const full = s.costars.length >= 3 ? ' We already carry three stars, so one of them would have to go the other way.' : '';
-    return `He has a name in mind: ${st.name} (${st.pos}, ${whereLabel(s, want)}). Getting him will take most of your picks or a player back; his card is on the Trade Desk. Coming back empty-handed means a conversation neither of you will enjoy.${full}`;
+    return `He has a name in mind: ${st.name} (${st.pos}, ${whereLabel(s, want)}). Getting him will take most of your chips, or a player back. Coming back empty-handed means a conversation neither of you will enjoy.${full}`;
   },
   choices: (s) => {
     const want = s.want ?? wantedStar(s);
     const vets = depthBuyCost(6, false);
     const counter: Choice = { id: 'counter', label: 'Counter with role players', hint: 'Cheaper, less than he asked for', needAssets: vets, effects: { cast: 5, assets: -vets, trust: -3 }, outcome: 'You bring in two rotation players. He is professional about it, which is not the same as pleased.' };
-    const plan: Choice = { id: 'plan', label: 'Ask him to trust the plan', hint: 'Keeps assets; costs goodwill', effects: { trust: -8, assets: 5 }, outcome: '"The plan," he repeats, slowly, as if testing how the words taste.' };
+    const plan: Choice = { id: 'plan', label: 'Ask him to trust the plan', hint: 'Keeps your chips; costs goodwill', effects: { trust: -8, assets: 5 }, outcome: '"The plan," he repeats, slowly, as if testing how the words taste.' };
     if (!want) return [counter, plan];
     const name = STAR_BY_ID[want].name;
     // Buying him outright takes his asking price; with a full roster the deal has to be a swap.
@@ -183,10 +183,10 @@ const a2Star: EventDef = {
       id: 'pursue',
       needAssets: price || undefined,
       label: `Go and get ${name}`,
-      hint: 'Opens his card on the Trade Desk; land him and he is delighted, miss and he is not',
+      hint: 'Shows what he costs. Get him and LeBron is delighted; fail and he is not',
       run: (d: GameState) => {
         d.want = want;
-        return `You tell him you are on it. ${name}'s card is pinned to the top of the Trade Desk. Land him before the season ends and he will remember it; come back empty-handed and he will remember that too.`;
+        return `You tell LeBron you are on it. Get ${name} before the season ends and he will remember it. Come back empty-handed and he will remember that too.`;
       },
     };
     return [pursue, counter, plan];
@@ -253,7 +253,7 @@ const a3Costar: EventDef = {
       {
         id: 'picks',
         label: st ? `Trade ${st.name} for picks` : 'Trade him for picks',
-        hint: `Lose ${v} of cast; ${picks ? teamLabel(picks.trade.teamId, s.idx) + ' pay' : 'about'} ${picksAndCap(pickGain)}`,
+        hint: `The team gets worse now; ${picks ? teamLabel(picks.trade.teamId, s.idx) + ' pay' : 'about'} ${chipCount(pickGain)}`,
         run: (d: GameState) => {
           if (!st) return;
           const to = tradeAway(d, st, picks, { assets: pickGain, depth: 0 });
@@ -263,7 +263,7 @@ const a3Costar: EventDef = {
       {
         id: 'vets',
         label: st ? `Trade ${st.name} for veterans` : 'Trade him for veterans',
-        hint: `Stay competitive, a little older: about ${vetGain} depth back`,
+        hint: `Bench players back, worth about ${Math.max(1, Math.round(vetGain * 0.42))} wins; a little older`,
         run: (d: GameState) => {
           if (!st) return;
           const to = tradeAway(d, st, vets, { assets: 0, depth: vetGain });
@@ -302,7 +302,7 @@ const ACT_POOLS: Record<number, EventDef[]> = {
       { label: 'Give him three and the option', hint: 'He holds the leverage', fx: { trust: 8, patience: -6 }, out: 'He signs in ten minutes. Ownership now knows exactly what year to be nervous about.' },
     ]),
     memo('a1_usa', 'Team USA liaison', 'A summer with the national team', 'The national team wants him for a full summer of camps and games. He wants to go. Your medical staff would rather he spent July on a beach.', [
-      { label: 'Encourage him to go', hint: 'He grows; adds mileage', fx: { trust: 4, wear: 3, wins: 1 }, out: 'He comes back with a medal and three new moves stolen from older stars.' },
+      { label: 'Encourage him to go', hint: 'He grows; wears him down', fx: { trust: 4, wear: 3, wins: 1 }, out: 'He comes back with a medal and three new moves stolen from older stars.' },
       { label: 'Ask him to rest', hint: 'Fresh legs; he sulks', fx: { trust: -4, wear: -3 }, out: 'He stays home and watches every game on television with his arms folded.' },
     ]),
     ...ACT1_OFFSEASON,
@@ -398,7 +398,7 @@ const skid: EventDef = {
       {
         id: 'a',
         label: 'Change the coach',
-        hint: cost ? `Fires him and names an interim from the deadline pool: ${picksAndCap(cost.assets)}, ${cost.patience} owner patience${cost.trust ? `, ${cost.trust > 0 ? '+' : ''}${cost.trust} trust` : ''}` : 'Not possible now: the change is used or the buyout is out of reach',
+        hint: cost ? `Fires him and names an interim from the deadline pool: ${chipCount(cost.assets)}, ${cost.patience} owner patience${cost.trust ? `, ${cost.trust > 0 ? '+' : ''}${cost.trust} trust` : ''}` : 'Not possible now: the change is used or the buyout is out of reach',
         needAssets: cost?.assets || undefined,
         effects: cost ? { wins: 1 } : {},
         run: (st: GameState) => interimChange(st) ? 'The interim coach simplifies everything. The room responds to a new voice.' : 'There is no money for a buyout and no one to hire. You keep him by default, and the owner knows it.',
@@ -423,7 +423,7 @@ function heavyOnly(ev: EventDef): EventDef {
 }
 
 const MID_POOL: EventDef[] = [
-  memo('m_deadline', 'Assistant GM', 'Trade deadline, 48 hours out', 'Phones are busy. We can buy a rotation piece, sell one for picks, or sit on our hands. For anything bigger, the Trade Desk is open until the deadline.', [
+  memo('m_deadline', 'Assistant GM', 'Trade deadline, 48 hours out', 'Phones are busy. We can buy a rotation piece, sell one for picks, or sit on our hands. For anything bigger, look under Get players.', [
     { label: 'Buy', hint: 'Help now, at deadline prices', needAssets: depthBuyCost(6, true), fx: { assets: -depthBuyCost(6, true), cast: 6, trust: 2 }, out: 'A veteran wing joins in time for the road trip and hits four threes in his first game.' },
     { label: 'Stand pat', fx: {}, out: 'The deadline passes. Your phone finally stops buzzing.' },
     { label: 'Sell', hint: 'Picks for later; he is not amused', fx: { cast: -5, assets: depthSellValue(5, true), trust: -6 }, out: 'A starter is traded for a first-rounder. He hears about it during shootaround.' },

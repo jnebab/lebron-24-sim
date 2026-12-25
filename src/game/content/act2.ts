@@ -18,7 +18,7 @@ export const ACT2_OFFSEASON: EventDef[] = [
   ]),
   memo('a2_rival', 'Analytics', 'The rival’s new roster', 'A conference rival has assembled three stars. Our model gives them a better chance in a series than us by about a third. We can chase them, or we can trust our age curve and wait for theirs.', [
     { label: 'Match them with a big trade', hint: 'A better team; the picks are gone', needAssets: 15, fx: { cast: 7, assets: -15 }, out: 'You send three picks for a starting forward. A columnist calls it "the arms race." He means it as praise.' },
-    { label: 'Wait for their chemistry to crack', hint: 'Saves assets; he frets', fx: { assets: 5, wins: -1, trust: -3 }, out: 'You say patience is a strategy. He asks whether the strategy has a date.' },
+    { label: 'Wait for their chemistry to crack', hint: 'Saves chips; he frets', fx: { assets: 5, wins: -1, trust: -3 }, out: 'You say patience is a strategy. He asks whether the strategy has a date.' },
     { label: 'Ask him to carry more of the load', hint: 'Wins now, wear later', fx: { wear: 4, wins: 2, trust: 2 }, out: 'He plays more minutes and takes more shots. The numbers say he can. Nobody has asked the knees.' },
   ]),
   memo('a2_letter', 'Ownership', 'A title is the only measure', 'I have written down my expectations for the season in a letter to the board. It is short. It has one sentence. I would like you to read it and tell me whether you can agree with it.', [

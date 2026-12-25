@@ -165,7 +165,7 @@ describe('your pick', () => {
     expect(pickValue(1)).toBeGreaterThan(pickValue(slot));
     const no = tradeUpEval(s, slot - 5, 0, false);
     expect(no.accepted).toBe(false);
-    expect(no.close).toMatch(/Add \d+ picks & cap|next year's first/);
+    expect(no.close).toMatch(/Add \d+ chips|next year's first/);
     let yes = no;
     let a = 0;
     while (!yes.accepted && a < 60) yes = tradeUpEval(s, slot - 5, ++a, false);

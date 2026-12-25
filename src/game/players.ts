@@ -62,8 +62,6 @@ export function describeStar(id: string): PlayerDesc {
   return { id: st.id, name: st.name, pos: st.pos, born: st.born, from: st.from, to: st.to, peak: st.peak, first: st.first, last: st.last, profile: profileFor(st.id, st.pos) };
 }
 
-export const LEBRON_BORN = 1984;
-
 /** LeBron's own grades: the hub everything is fitted around. His jumper came later. */
 export function lebronProfile(idx: number): StarProfile {
   return { shooting: idx < 6 ? 5 : 7, creation: 10, defence: idx < 16 ? 8 : 6, rim: 5, rebounding: 8, durability: 9, ballNeed: 10, archetype: 'Point forward' };
@@ -140,7 +138,7 @@ export function newDeal(p: PlayerDesc, start: number, years?: number): Deal {
   return { start, end: start + len - 1, tier: salaryTier(valueAt(p, start)) };
 }
 
-/** What it costs, in picks & cap, to re-sign him for the seasons from `idx`. */
+/** What it costs, in chips, to re-sign him for the seasons from `idx`. */
 export function resignCost(p: PlayerDesc, idx: number, early: boolean): number {
   const v = valueAt(p, idx);
   const base = { max: 5, 'near-max': 3, mid: 2, min: 1 }[salaryTier(v)];

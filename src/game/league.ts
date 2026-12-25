@@ -3,7 +3,7 @@
  * GameState (helpers that change state take a draft and mutate it in place, the
  * same way event `run` handlers do).
  */
-import { picksAndCap } from './prices';
+import { chipCount } from './prices';
 import { benchForTeam, reconcileBench } from './bench';
 import { TEAMS, teamLabel, type Landing } from './data';
 import { dealAt, describeStar, fitFor, hash, newDeal, resignCost, type Deal, type Fit, type FitMod, type PlayerDesc } from './players';
@@ -41,10 +41,6 @@ export function whereIs(s: GameState, star: Star, idx = s.idx, lebronTeam = s.te
   const moved = s.starTeams[star.id];
   if (moved) return moved === GONE ? null : moved;
   return realTeam(star, idx, lebronTeam);
-}
-
-export function costarValue(s: GameState, id: string, idx = s.idx): number {
-  return starValue(STAR_BY_ID[id], idx);
 }
 
 /** Fit of each named co-star beside LeBron and the others (by star id). */
@@ -239,7 +235,7 @@ export function resolveOwnFreeAgent(s: GameState, id: string, keep: boolean): bo
     s.assets = clamp(s.assets - cost);
     s.contracts ??= {};
     s.contracts[id] = newDeal(p, s.idx);
-    s.news.push(`${st.name}'s contract ran out; he re-signed in July for ${picksAndCap(cost)}.`);
+    s.news.push(`${st.name}'s contract ran out; he re-signed in July for ${chipCount(cost)}.`);
     return true;
   }
   const to = walkTo(s, id);

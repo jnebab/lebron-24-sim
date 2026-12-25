@@ -13,7 +13,8 @@
  * die, and the on-track estimate uses the projection's private generator, so
  * looking never moves the save's rng. Owners are fictional roles, not real people.
  */
-import { FIRST_YEAR, SEASONS, actAt, teamName } from './data';
+import { SEASONS, actAt } from './data';
+import { chipCount } from './prices';
 import { cachedProjection, capSheet } from './freeagency';
 import { hash } from './players';
 import type { Choice, EventDef, GameState, Mandate, MandateResult, OwnerState, PlayoffLevel, Target } from './types';
@@ -100,7 +101,7 @@ export const PROFILES: Record<ProfileKey, OwnerProfile> = {
   frugal: {
     key: 'frugal',
     label: 'Frugal',
-    blurb: 'Counts every dollar: payroll past his ceiling costs you dearly, and he would rather pay in picks than in salary.',
+    blurb: 'Counts every dollar: payroll past his ceiling costs you dearly, and he would rather pay in chips than in salary.',
     budget: 10.5,
     overrun: 3,
     miss: 1,
@@ -236,7 +237,7 @@ export function mandateSummary(m: Mandate): string {
   if (m.raise && m.target < 5) parts[0] += ` (${TARGET_SHORT[(m.target + 1) as Target]} if the cast ends at ${RAISE_CAST}+)`;
   parts.push(`budget ${budgetLabel(m.budget).toLowerCase()}`);
   if (m.horizon === 'two-year') parts.push(m.forgive >= 1 ? 'two-year plan: a miss this season is forgiven' : 'two-year plan: half of a miss is forgiven');
-  if (m.injection) parts.push(`${m.injection} picks & cap from the owner`);
+  if (m.injection) parts.push(`${chipCount(m.injection)} from the owner`);
   return parts.join(' · ');
 }
 
@@ -317,7 +318,7 @@ export function ownerAnswer(s: GameState, ask: Ask): OwnerAnswer {
     if (b.target + ask.levels > 5) problems.push('He cannot expect more than a title.');
     const lever = ask.want === 'budget' ? prof.stretchBudget : prof.stretchAssets;
     const score = w.score + lever + (big ? 0.5 : 0);
-    if (lever) why.push(lever > 0 ? `A ${prof.label.toLowerCase()} owner likes ${ask.want === 'budget' ? 'spending for a promise' : 'buying a promise with picks'}.` : `A ${prof.label.toLowerCase()} owner hates adding salary.`);
+    if (lever) why.push(lever > 0 ? `A ${prof.label.toLowerCase()} owner likes ${ask.want === 'budget' ? 'spending for a promise' : 'buying a promise with chips'}.` : `A ${prof.label.toLowerCase()} owner hates adding salary.`);
     if (big) why.push('A big market wants a big promise.');
     const step = ask.want === 'budget' ? clamp(half(0.5 + 0.5 * score), 0, 2) : clamp(Math.round(4 + 3 * score), 0, 12);
     const offered = step * ask.levels;
@@ -330,7 +331,7 @@ export function ownerAnswer(s: GameState, ask: Ask): OwnerAnswer {
       rounds: m.rounds,
       log: m.log,
     });
-    const unit = (n: number) => (ask.want === 'budget' ? `${r1(n)} ${n === 1 ? 'unit' : 'units'} of budget` : `${Math.round(n)} picks & cap`);
+    const unit = (n: number) => (ask.want === 'budget' ? `${r1(n)} ${n === 1 ? 'unit' : 'units'} of budget` : chipCount(Math.round(n)));
     if (ask.amount <= offered) return out('yes', terms(ask.amount), `He would go as far as ${unit(offered)} for that promise.`, score);
     if (offered > 0) return out('counter', terms(offered), `He offers ${unit(offered)} for that promise, not ${unit(ask.amount)}.`, score);
     return out('no', null, 'He will not pay anything for a bigger promise right now: raise his patience or deliver on your word first.', score);
@@ -380,7 +381,7 @@ export function ownerAnswer(s: GameState, ask: Ask): OwnerAnswer {
 }
 
 function describeAsk(ask: Ask): string {
-  if (ask.kind === 'stretch') return `promised ${ask.levels === 1 ? 'one level' : 'two levels'} more for ${ask.want === 'budget' ? `${r1(ask.amount)} units of budget` : `${Math.round(ask.amount)} picks & cap`}`;
+  if (ask.kind === 'stretch') return `promised ${ask.levels === 1 ? 'one level' : 'two levels'} more for ${ask.want === 'budget' ? `${r1(ask.amount)} units of budget` : chipCount(Math.round(ask.amount))}`;
   if (ask.kind === 'retool') return `asked for a retool year (${ask.levels === 1 ? 'one level' : 'two levels'} lower)`;
   return 'asked for a two-year plan';
 }
@@ -570,11 +571,11 @@ export function resultFor(s: GameState, idx: number): MandateResult | undefined 
   return s.owner?.history.find((h) => h.idx === idx);
 }
 
-/** "Mandate: conference finals, met" */
+/** "Owner’s goal (conference finals) met" */
 export function resultLine(r: MandateResult): string {
   const what = TARGET_SHORT[r.effective];
-  if (r.met) return r.gap > 0 ? `Mandate (${what}) beaten by ${r.gap} ${r.gap === 1 ? 'level' : 'levels'}` : `Mandate (${what}) met`;
-  return `Mandate (${what}) missed by ${-r.gap} ${r.gap === -1 ? 'level' : 'levels'}${r.kind === 'plan' ? ', forgiven under the plan' : ''}`;
+  if (r.met) return r.gap > 0 ? `Owner’s goal (${what}) beaten` : `Owner’s goal (${what}) met`;
+  return `Owner’s goal (${what}) missed${r.gap < -1 ? ` by ${-r.gap} rounds` : ''}${r.kind === 'plan' ? ', forgiven under the plan' : ''}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -637,8 +638,3 @@ export const mandateEvent: EventDef = {
     return out;
   },
 };
-
-/** The summer header line for the mandate screen. */
-export function mandateTitle(s: GameState): string {
-  return `${teamName(s.teamId)}, summer of ${FIRST_YEAR + s.idx}`;
-}

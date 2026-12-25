@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { chipCount } from '../game/prices';
 import { FIRST_YEAR, seasonLabel } from '../game/data';
 import {
   BUYOUT_COST,
@@ -22,22 +23,24 @@ import { STAR_BY_ID } from '../game/stars';
 import type { Coach as CoachT, CoachRatings, GameState } from '../game/types';
 import { Bar } from './TradeDesk';
 import { pct, signed } from './ScoutBody';
-import { BackButton, Flash, Fold, Sheet, StickyAction } from './kit';
+import { BackButton, ExitLink, Flash, Fold, Sheet, StickyAction, type Exit } from './kit';
 import { useNavView } from './nav';
-import { Hint } from './Hint';
 import { Term, openGlossary } from './Term';
 
 interface Props {
   game: GameState;
   onChange: (next: GameState) => void;
+  /** Open on this candidate's card */
+  start?: string;
+  exit?: Exit;
 }
 
 type View = { kind: 'home' } | { kind: 'cand'; id: string };
 const HOME: View = { kind: 'home' };
 
 /** The head coach: the incumbent, his system against this roster, and this window's candidates (each a pushed card). */
-export function Coach({ game, onChange }: Props) {
-  const nav = useNavView<View>('coach', HOME, (v) => (v.kind === 'cand' ? `cand:${v.id}` : v.kind));
+export function Coach({ game, onChange, start, exit }: Props) {
+  const nav = useNavView<View>('coach', start ? { kind: 'cand', id: start } : HOME, (v) => (v.kind === 'cand' ? `cand:${v.id}` : v.kind), undefined, exit?.leave);
   const [asking, setAsking] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const st = staffStatus(game);
@@ -61,11 +64,11 @@ export function Coach({ game, onChange }: Props) {
   return (
     <section className="desk">
       <div className="card desk-head">
+        {view.kind === 'home' && <ExitLink exit={exit} />}
         <div className="desk-title">
           <h2>Head coach</h2>
           <span className={`chip ${st.open ? 'ok' : 'off'}`}>{st.open ? (win === 'summer' ? 'Summer: open' : 'Deadline: one change, at a premium') : 'Closed'}</span>
         </div>
-        <Hint id="coach">Your head coach and his system. Keep him, or open a candidate to compare before you hire.</Hint>
         {!st.open && <p className="note">{st.reason}</p>}
         {hot.hot && (
           <p className="flash warn" role="status">
@@ -77,17 +80,17 @@ export function Coach({ game, onChange }: Props) {
 
       {x && cost ? (
         <article className="card cand">
-          <BackButton onClick={nav.back}>Back to the candidates</BackButton>
+          <BackButton onClick={nav.back} />
           <CoachCard game={game} c={x} />
           <StickyAction className="actions">
             <button className="primary wide" disabled={!st.open || cost.assets > game.assets} onClick={() => setAsking(true)}>
               Hire him
-              <small>{cost.assets > game.assets ? `Needs ${cost.assets} picks & cap (you have ${game.assets})` : st.open ? `Costs ${cost.assets} picks & cap, ${signed(cost.patience)} owner patience, ${signed(cost.trust)} trust` : st.reason}</small>
+              <small>{cost.assets > game.assets ? `Needs ${chipCount(cost.assets)} (you have ${game.assets})` : st.open ? `Costs ${chipCount(cost.assets)}, ${signed(cost.patience)} owner patience, ${signed(cost.trust)} trust` : st.reason}</small>
             </button>
           </StickyAction>
           <Sheet open={asking} title="Fire and hire?" onClose={() => setAsking(false)}>
             <p className="note">
-              Replace the {c.archetype.toLowerCase()} with this {x.archetype.toLowerCase()}? {cost.assets} picks & cap, {signed(cost.patience)} owner patience, {signed(cost.trust)} trust.
+              Replace the {c.archetype.toLowerCase()} with this {x.archetype.toLowerCase()}? {chipCount(cost.assets)}, {signed(cost.patience)} owner patience, {signed(cost.trust)} trust.
             </p>
             <div className="sheet-actions">
               <button className="primary wide" disabled={!st.open || cost.assets > game.assets} onClick={hire}>
@@ -126,7 +129,7 @@ export function Coach({ game, onChange }: Props) {
                         <span className="val">
                           <b className="num">{avg(p.ratings).toFixed(1)}</b>
                           <small>
-                            {pc.assets} pts · LeBron {op.score > 0 ? '+' : op.score < 0 ? '−' : ''}
+                            {chipCount(pc.assets)} · LeBron {op.score > 0 ? '+' : op.score < 0 ? '−' : ''}
                             {Math.abs(op.score)}
                           </small>
                         </span>
@@ -186,7 +189,7 @@ function CoachCard({ game, c, current = false }: { game: GameState; c: CoachT; c
           </dt>
           <dd>
             {TIER_LABEL[c.tier]}
-            <span className="sub">{current ? `buyout ${BUYOUT_COST[c.tier]} a season` : `hire ${HIRE_COST[c.tier]} picks & cap`}</span>
+            <span className="sub">{current ? `buyout ${BUYOUT_COST[c.tier]} a season` : `hire ${chipCount(HIRE_COST[c.tier])}`}</span>
           </dd>
         </div>
         <div>
@@ -307,7 +310,7 @@ function CoachCard({ game, c, current = false }: { game: GameState; c: CoachT; c
               </ul>
             ) : (
               <ul>
-                <li>{left > 0 ? `Firing him owes ${Math.round(left * BUYOUT_COST[c.tier] * (game.phase === 'midseason' ? 1.5 : 1))} picks & cap and ${Math.round(left * 2)} patience.` : 'His deal has run out: letting him go costs nothing.'}</li>
+                <li>{left > 0 ? `Firing him owes ${Math.round(left * BUYOUT_COST[c.tier] * (game.phase === 'midseason' ? 1.5 : 1))} chips and ${Math.round(left * 2)} patience.` : 'His deal has run out: letting him go costs nothing.'}</li>
               </ul>
             )}
           </div>
@@ -340,9 +343,9 @@ function HowToRead() {
         <dt>LeBron</dt>
         <dd>What he thinks of a candidate's system at this point of his career, his record with stars and in the playoffs. With your coach, a relationship (0 to 100) that grows with every season and with winning, and suffers when he is ridden too hard by a coach weak at star management. Firing a coach he likes costs trust; hiring a system he loves earns a little.</dd>
         <dt>Cost</dt>
-        <dd>Hiring costs picks & cap by tier (budget 0, standard 2, premium 5). Firing a coach with years left costs a buyout per season left (1, 2 or 3 by tier) and owner patience. At the deadline everything costs 50% more and unsettles the room. One change per summer, one per deadline.</dd>
+        <dd>Hiring costs chips by tier (budget 0, standard 2, premium 5). Firing a coach with years left costs a buyout per season left (1, 2 or 3 by tier) and owner patience. At the deadline everything costs 50% more and unsettles the room. One change per summer, one per deadline.</dd>
         <dt>Stacked rosters and champions</dt>
-        <dd>Coaching and rotation edges count fully up to a supporting cast of 60 and fade to nothing at 90: stars adapt to any scheme. The season after a title, rivals have a summer of film, so schemes count half. A title also costs an above-average coach: he gets a raise (4 to 6 picks & cap), rivals hire his best assistants (each above-average rating loses a point) and poach role players his staff developed.</dd>
+        <dd>Coaching and rotation edges count fully up to a supporting cast of 60 and fade to nothing at 90: stars adapt to any scheme. The season after a title, rivals have a summer of film, so schemes count half. A title also costs an above-average coach: he gets a raise (4 to 6 chips), rivals hire his best assistants (each above-average rating loses a point) and poach role players his staff developed.</dd>
         <dt>Hot seat</dt>
         <dd>After a bad season the owner wants a new coach: keeping him costs 3 patience when the season starts, replacing him in the summer earns 4 back.</dd>
       </dl>

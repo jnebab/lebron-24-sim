@@ -1,10 +1,21 @@
 import { ACTS } from '../game/data';
+import type { Loaded } from '../game/vault';
+import { PastCareers } from './PastCareers';
+import { BackupLink, SaveNotice } from './SaveCare';
 
-export function Title({ onStart }: { onStart: (mode: 'history' | 'lottery') => void }) {
+interface Props {
+  onStart: (mode: 'history' | 'lottery') => void;
+  /** Why a stored career was not opened, and its text */
+  problem?: Loaded['problem'];
+  problemRaw?: string | null;
+}
+
+export function Title({ onStart, problem, problemRaw }: Props) {
   return (
     <div className="app title">
       <p className="kicker">An alternate history in 24 seasons</p>
       <h1>24 Seasons</h1>
+      {problem && problemRaw != null && <SaveNotice problem={problem} raw={problemRaw} />}
       <p className="lede">
         It is June 2003. The best high-school player anyone has seen is about to be drafted first overall, and you run the team that gets him. Where he goes, you go. Keep him winning, keep him
         healthy, and keep his trust for twenty-four years.
@@ -21,12 +32,18 @@ export function Title({ onStart }: { onStart: (mode: 'history' | 'lottery') => v
         </button>
       </div>
 
+      <PastCareers hideWhenEmpty />
+      <div className="title-save">
+        <BackupLink>Back up or restore a career</BackupLink>
+      </div>
+
       <h2>How it plays</h2>
       <ol className="how">
-        <li>Each summer and each midseason, messages arrive in your inbox. Every reply is a trade-off.</li>
-        <li>The season is simulated from the roster you built and the condition he is in.</li>
-        <li>Certain years are hinges, where his career can leave the path it really took.</li>
-        <li>The ledger tracks your version against the real career, season by season.</li>
+        <li>Each summer you set the plan: LeBron’s minutes, who runs the offence, who plays with him.</li>
+        <li>Every choice shows what it does to your chances before you make it.</li>
+        <li>Then the season is played. You can change the plan once, at the trade deadline.</li>
+        <li>In the playoffs you coach every game: his minutes, the defence and the offence. Or let a series play itself out.</li>
+        <li>Some years are turning points, where his career can leave the path it really took.</li>
       </ol>
 
       <h2>The four acts</h2>

@@ -218,11 +218,8 @@ html.phone .top-more .meter dd { display: flex; align-items: baseline; justify-c
 html.phone .top-more .meter .num { font-size: 16px; }
 html.phone .top-more .meter .mw { font-size: 13px; }
 html.phone .top-more .meter .bar { position: absolute; left: 0; right: 0; bottom: 3px; height: 3px; }
-html.phone .top-more .glossary-link { justify-self: start; }
-.glossary-link { font-weight: 600; color: var(--ink); }
 
 /* ---------- The Glossary screen ---------- */
-main.gl-open > :not(.glossary) { display: none !important; }
 .glossary { display: grid; gap: 14px; }
 .glossary h2 { font: 700 24px var(--serif); }
 .gl-intro { display: grid; gap: 8px; }

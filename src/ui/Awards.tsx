@@ -9,7 +9,7 @@ export function AwardsGrid({ you, real, caption }: { you: Totals; real: Totals; 
   const nba = (t: Totals) => `${t.allNba1} first, ${t.allNba2} second, ${t.allNba3} third`;
   const def = (t: Totals) => `${t.allDefense1} first, ${t.allDefense2} second`;
   const tiles: { label: string; term?: string; a: number; b: number; split?: [string, string]; wide?: 'full' | 'two' }[] = [
-    { label: 'Championships', a: you.rings, b: real.rings },
+    { label: 'NBA titles', a: you.rings, b: real.rings },
     { label: 'Finals MVP', a: you.fmvps, b: real.fmvps },
     { label: 'MVP', term: 'mvp', a: you.mvps, b: real.mvps },
     { label: 'All-Star', term: 'allstar', a: you.allStars, b: real.allStars },

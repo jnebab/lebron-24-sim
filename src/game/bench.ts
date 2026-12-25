@@ -186,11 +186,6 @@ export function benchLabel(p: Pick<BenchPlayer, 'born' | 'archetype'>, idx: numb
   return `${art ? `${art} ` : ''}${age}-year-old ${lowerArch(p.archetype)}`;
 }
 
-/** "The 3-and-D wing" without the age (for short lists). */
-export function benchShort(p: Pick<BenchPlayer, 'archetype'>): string {
-  return `the ${lowerArch(p.archetype)}`;
-}
-
 export const HOW_LABEL: Record<BenchPlayer['how'], string> = {
   drafted: 'Drafted by you',
   signed: 'Signed in free agency',

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { legsWord } from '../game/playoffs';
+import { bodyLeft, bodyWord, lebronWord, ownerWord } from '../game/status';
 import { BY_ID, ENTRIES, GROUPS, bandFor, ratingWord } from './glossary';
 
 const words = (s: string) => s.trim().split(/\s+/).length;
@@ -46,11 +48,20 @@ describe('glossary', () => {
 
   it('gives each of the five meters a word for every value 0 to 100', () => {
     for (const id of ['trust', 'cast', 'assets', 'patience', 'wear']) for (let v = 0; v <= 100; v++) expect(ratingWord(id, v), `${id} ${v}`).toBeTruthy();
-    expect(ratingWord('trust', 64)).toBe('steady');
-    expect(ratingWord('trust', 65)).toBe('strong');
+    expect(ratingWord('trust', 64)).toBe('fine');
+    expect(ratingWord('trust', 65)).toBe('happy');
     expect(ratingWord('patience', 20)).toBe('hot seat');
-    expect(ratingWord('patience', 21)).toBe('short');
-    expect(ratingWord('wear', 65)).toBe('worn down');
+    expect(ratingWord('patience', 21)).toBe('watching');
+    // His body is shown the way up is good: 100 is fresh.
+    expect(ratingWord('wear', bodyLeft(69))).toBe('worn');
+    expect(ratingWord('wear', 100)).toBe('fresh');
+    // The header and the glossary use one set of words.
+    for (let v = 0; v <= 100; v++) {
+      expect(ratingWord('trust', v)).toBe(lebronWord(v).word.toLowerCase());
+      expect(ratingWord('patience', v)).toBe(ownerWord(v).word.toLowerCase());
+      expect(ratingWord('wear', bodyLeft(v))).toBe(bodyWord(v).word.toLowerCase());
+      expect(ratingWord('legs', v)).toBe(legsWord(v));
+    }
     expect(ratingWord('cast', 65)).toBe('contender-level');
     expect(bandFor(BY_ID.fit, 1.04)?.word).toBe('fine');
   });

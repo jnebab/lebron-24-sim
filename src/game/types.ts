@@ -1,4 +1,4 @@
-export type Phase = 'title' | 'offseason' | 'midseason' | 'recap' | 'finale';
+export type Phase = 'title' | 'offseason' | 'midseason' | 'playoffs' | 'recap' | 'finale';
 export type Conf = 'E' | 'W';
 export type Workload = 'heavy' | 'standard' | 'managed';
 
@@ -41,6 +41,8 @@ export interface SeasonRecord {
   moves: string[];
   /** Teams he beat in the playoffs (they listen to offers the next summer) */
   beat?: string[];
+  /** His playoff series, in order: opponent, games won and lost, and the round (0 first round ... 3 Finals) */
+  series?: SeriesResult[];
   /** Co-stars who missed time this season, in the narrator's words */
   injuries?: string[];
   /** The three checkpoint reports (about 20, 50 and 60 games) */
@@ -171,6 +173,8 @@ export interface GameState {
   minutes: MinutesPlan | null;
   /** The season being played (set when it tips off, cleared at the recap) */
   run: SeasonRun | null;
+  /** The playoffs being played, from the end of the regular season to the recap (playoffs.ts) */
+  post: PostRun | null;
   /** This season's checkpoint reports so far */
   reports: Checkpoint[];
   /** The owner: this season's mandate, his trust in your word, and past verdicts */
@@ -467,6 +471,139 @@ export interface SeasonRun {
 }
 
 // ---------------------------------------------------------------------------
+// The playoffs, played game by game (playoffs.ts)
+// ---------------------------------------------------------------------------
+
+/** One finished series of his: `round` 0 is the first round, 3 the Finals. */
+export interface SeriesResult {
+  opp: string;
+  w: number;
+  l: number;
+  round: number;
+}
+
+export type MinutesCall = 'save' | 'normal' | 'all';
+export type DefenceCall = 'team' | 'star' | 'paint';
+export type OffenceCall = 'normal' | 'lebron' | 'share' | 'threes';
+
+/** The three calls you make before a playoff game. */
+export interface Calls {
+  minutes: MinutesCall;
+  defence: DefenceCall;
+  offence: OffenceCall;
+}
+
+/** The finished regular season: everything the end of the season still needs once the playoffs are over. */
+export interface SeasonEnd {
+  wins: number;
+  games: number;
+  ppg: number;
+  points: number;
+  wins82: number;
+  sixty: Checkpoint;
+  actualMinutes: number;
+  /** His wear load for the season and the coach's multiplier on it */
+  load: number;
+  wearMult: number;
+  injuries: string[];
+  /** The five meters before the season's consequences */
+  before: Record<Delta['key'], number>;
+}
+
+/** A finished playoff game, as the series keeps it. */
+export interface PostGame {
+  home: boolean;
+  won: boolean;
+  us: number;
+  them: number;
+  pts: number;
+}
+
+/** The last game played, in full. */
+export interface PostGameFull extends PostGame {
+  n: number;
+  /** Score after each of the first three quarters, yours first */
+  q: [number, number][];
+  min: number;
+  reb: number;
+  ast: number;
+  story: string;
+  /** It came down to a last-shot decision */
+  wire?: { kind: 'down' | 'up'; choice: string; worked: boolean };
+}
+
+export interface ShotOption {
+  id: string;
+  label: string;
+  why: string;
+  /** Chance it works, 0 to 1 */
+  chance: number;
+}
+
+/** A game stopped before its last possession, waiting for your decision. */
+export interface PostShot {
+  /** 'down': you have the ball, one point behind. 'up': they have it, you lead by one. */
+  kind: 'down' | 'up';
+  secs: number;
+  us: number;
+  them: number;
+  q: [number, number][];
+  /** What the floor looks like */
+  look: string;
+  options: ShotOption[];
+}
+
+/** One series in the bracket. For his own, the score is filled in when it ends. */
+export interface PostTie {
+  a: string;
+  b: string;
+  aw: number;
+  bw: number;
+}
+
+export interface PostSeries {
+  round: number;
+  opp: string;
+  /** He has home court (games 1, 2, 5 and 7) */
+  home: boolean;
+  /** Neutral win chance of one game at a neutral site, as a logit: a best-of-seven on it has the series odds of the season simulator */
+  logit: number;
+  games: PostGame[];
+  /** Calls the opponent has adjusted to, with the games each has to be left alone before it works again */
+  seen: Partial<Record<DefenceCall | OffenceCall, number>>;
+}
+
+export interface PostRun {
+  idx: number;
+  end: SeasonEnd;
+  /** Playoff strength of every team in the field, his included */
+  field: Record<string, number>;
+  /** Team ids by seed */
+  seeds: Record<Conf, string[]>;
+  /** The bracket so far: ties per round, East first */
+  rounds: PostTie[][];
+  /** What the screen is on: a game to prepare, a last shot to call, a result, the card between rounds, or the end */
+  stage: 'game' | 'shot' | 'result' | 'between' | 'over';
+  series: PostSeries;
+  calls: Calls;
+  /** His legs, 0-100 (100 is fresh) */
+  legs: number;
+  /** Nights he gave you everything: they become extra wear at the end of the season (playoffs.ts extraWear) */
+  heavy: number;
+  shot: PostShot | null;
+  last: PostGameFull | null;
+  /** Games in the last action (more than one after "play out this series") */
+  batch: number;
+  done: SeriesResult[];
+  /** Set when the run is over */
+  champion: string;
+  /** His totals over the run */
+  tot: { g: number; pts: number; reb: number; ast: number };
+  /** Story lines already used in this run */
+  told: string[];
+}
+
+// ---------------------------------------------------------------------------
 // Front-office politics: the owner's mandate and trade talks (save version 6)
 // ---------------------------------------------------------------------------
 
@@ -489,7 +626,7 @@ export interface Mandate {
   forgive: number;
   /** How the terms came about */
   kind: 'default' | 'stretch' | 'retool' | 'plan';
-  /** Picks & cap the owner puts in for a promise (paid when agreed) */
+  /** Chips the owner puts in for a promise (paid when agreed) */
   injection: number;
   /** Agreed: the terms bind for the season */
   agreed: boolean;

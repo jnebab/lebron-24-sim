@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { first, firstDesk, firstOffice, frontOfficeDesk, play, randomDesk, savvy, scatter, scatterOffice, sensible, sensibleDesk, sensibleOffice, sensibleRotation, withOffice, type DeskPolicy, type Policy } from './autoplay';
-import { BUYOUT_COST, HIRE_COST, SYSTEMS, SYSTEM_ORDER, candidates, changeCost, coachEffects, hireCoach, incumbentCoach, neutralCoach, staffStatus, systemMod } from './coach';
+import { BUYOUT_COST, HIRE_COST, SYSTEMS, SYSTEM_ORDER, candidates, changeCost, coachEffects, coachLine, coachWords, hireCoach, incumbentCoach, neutralCoach, staffStatus, systemMod } from './coach';
 import { FA_2010, PPG_CURVE, ageAt, seasonLength } from './data';
-import { SAVE_VERSION, advance, availabilityPlan, choose, costarInjuries, newGame, overall, teamRating } from './engine';
+import { SAVE_VERSION, advance, availabilityPlan, choose, newGame, overall, teamRating } from './engine';
 import { EVENTS, midPoolIds, moveTeam } from './events';
 import { ownFreeAgents, openFa } from './freeagency';
 import { deriveCast, rivalField, syncCast } from './league';
@@ -23,7 +23,7 @@ import {
   setRotation,
 } from './rotation';
 import { currentRoster, expectedCast, projectSeason, throwaway } from './scouting';
-import { marksFor, missedBy, seasonLine, winsBy } from './season';
+import { floorInjuries, marksFor, missedBy, seasonLine, winsBy } from './season';
 import { STARS, STAR_BY_ID, starValue } from './stars';
 import type { GameState, Rotation, Workload } from './types';
 
@@ -80,7 +80,7 @@ describe('neutral modifiers', () => {
 
   it('play a season with the old simulator formula, given the same dice', () => {
     const legacy = (s: GameState, dice: number[], seed: number) => {
-      const inj = costarInjuries(s, seed);
+      const inj = floorInjuries(s, seed);
       const seasonCast = Math.max(0, s.cast - inj.loss);
       const len = seasonLength(s.idx);
       const ovr = overall(s);
@@ -204,6 +204,19 @@ describe('coaches', () => {
     expect(candidates(mid).length).toBe(4);
     expect(incumbentCoach(5, 'MIA', 7)).toEqual(incumbentCoach(5, 'MIA', 7));
     expect(incumbentCoach(5, 'MIA', 7)).not.toEqual(incumbentCoach(6, 'MIA', 7));
+    // Every one has plain words for the simple screens, and nobody on a list reads the same as another.
+    expect(coachLine('Pace-and-space first-timer')).toBe('First-time coach. Plays fast, lots of threes.');
+    expect(coachLine('Star-isolation veteran head coach')).toBe('Veteran coach. Gives the ball to his stars.');
+    for (let seed = 1; seed < 60; seed++) {
+      const pool = [incumbentCoach(seed, 'CLE', seed % 24), neutralCoach('CLE', 1), ...candidates({ ...s, career: seed })];
+      for (const c of pool) {
+        const w = coachWords(c.archetype);
+        expect(w.style && w.needs, c.archetype).toBeTruthy();
+        expect(`${w.who} ${w.style} ${w.needs}`).not.toMatch(/pace|space|isolation|motion|first-timer|analytics|system|archetype/i);
+      }
+      const lines = pool.slice(2).map((c) => coachLine(c.archetype));
+      expect(new Set(lines).size).toBe(lines.length);
+    }
     // No real coach names or stand-ins: archetype and background only.
     const real = /popovich|spoelstra|kerr|riley|jackson|rivers|lue|vogel|blatt|ham\b|redick|d'antoni|carlisle|budenholzer|malone|nurse|mazzulla|thibodeau|stevens|brown|silas|walton/i;
     for (let seed = 1; seed < 40; seed++) {
@@ -242,7 +255,7 @@ describe('coaches', () => {
     const midTarget = candidates(mid)[0];
     expect(changeCost(mid, midTarget).hire).toBe(Math.round(HIRE_COST[midTarget.tier] * 1.5));
     expect(changeCost(mid, midTarget).buyout).toBe(Math.round(1.5 * BUYOUT_COST.premium * 1.5));
-    // Not enough picks & cap: refused, state untouched.
+    // Not enough chips: refused, state untouched.
     const poor = { ...s, assets: 0 };
     expect(hireCoach(poor, target.id).ok).toBe(cost.assets === 0);
   });
@@ -416,8 +429,10 @@ describe('three checkpoints', () => {
     expect(s.reports).toHaveLength(2);
     const locked = s.run!.locked;
     expect(s.reports[1].wins).toBe(locked.wins);
-    const same = advance(s);
-    const changed = advance({ ...setRotation(s, { auto: false, roles: {}, usage: 'costar', closing: 'defence', bench: '' }), coach: { ...s.coach, ratings: { offence: 10, defence: 10, development: 5, stars: 5, playoffs: 5 } } });
+    // To the season review, past the playoffs when they were made.
+    const finish = (x: GameState) => (x.phase === 'playoffs' ? advance(x) : x);
+    const same = finish(advance(s));
+    const changed = finish(advance({ ...setRotation(s, { auto: false, roles: {}, usage: 'costar', closing: 'defence', bench: '' }), coach: { ...s.coach, ratings: { offence: 10, defence: 10, development: 5, stars: 5, playoffs: 5 } } }));
     const h1 = same.history[same.history.length - 1];
     const h2 = changed.history[changed.history.length - 1];
     expect(h1.reports![1]).toEqual(s.reports[1]);
