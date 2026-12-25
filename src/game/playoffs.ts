@@ -394,7 +394,7 @@ export interface CallOption {
   legs: number;
   /** What those legs change in the next game against the neutral option's, in points of win chance between equals. 0 when it does not show, or when there cannot be a next game */
   next: number;
-  /** Games until it works again: 0 when the opponent is not ready for it */
+  /** Games until it works again: 0 when the opponent is not ready for it, or when it would not help you anyway */
   back: number;
 }
 
@@ -441,6 +441,9 @@ export function callOptions(s: GameState, calls: Calls = s.post!.calls): CallGro
   const stars = oppStars(s);
   const star = stars[0];
   const mate = mates(s)[0];
+  // Would the call help if they were not ready for it? Only then is "it will work again" worth saying.
+  const helps = (id: DefenceCall | OffenceCall) =>
+    (id === 'star' || id === 'paint' ? rawDefence(s, id) : id === 'threes' ? threesEffect(s, gameLogit(s, { ...now, offence: 'normal' })) : rawOffence(s, id as OffenceCall)) > 0;
   const group = <K extends keyof Calls>(key: K, label: string, neutral: Calls[K], list: [Calls[K], string, string, string][]): CallGroup => {
     const plain = { ...now, [key]: neutral };
     const base = pct(winChance(s, plain));
@@ -450,7 +453,7 @@ export function callOptions(s: GameState, calls: Calls = s.post!.calls): CallGro
       options: list.map(([id, text, short, why]) => {
         const c = { ...now, [key]: id };
         const chance = winChance(s, c);
-        const back = id === neutral ? 0 : gamesLeft(sr, id);
+        const back = id !== neutral && helps(id as DefenceCall | OffenceCall) ? gamesLeft(sr, id) : 0;
         return { id, label: text, short, why: back ? adjustedWords(sr, back) : why, chance, delta: pct(chance) - base, legs: legsAfter(s, c), next: nextGameEffect(s, c, plain), back };
       }),
     };
