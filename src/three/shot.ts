@@ -179,6 +179,8 @@ export const shotPiece: Make<ShotProps | null> & ((...a: Parameters<Make<ShotPro
     },
     frame(t) {
       const f = time(t);
+      // The big window is moved out of the glass when the camera stands on the other side.
+      scene.environmentRotation.y = pic.side > 0 ? 1.1 : 0;
       ballAt(flight, f, at);
       ball.position.set(...at);
       const k = Math.min(flight.rot.length / 4 - 2, Math.floor(f / flight.dt));
@@ -195,9 +197,9 @@ export const shotPiece: Make<ShotProps | null> & ((...a: Parameters<Make<ShotPro
       const away = (2.0 - 0.22 * go) * far;
       const round = pic.side * (0.56 - 0.12 * go);
       camera.position.set(Math.sin(round) * away, -0.52 - 0.08 * go, Math.cos(round) * away);
-      const watch = 0.26 * (1 - ease((f - pic.fly.air + pic.lead) / (pic.lead + 0.05)));
-      s.set(at[0] * 0.5, Math.max(0, at[1]), Math.max(-0.2, at[2] * 0.3));
-      camera.lookAt(a.set(0, 0.06 - 0.14 * go, -0.06).lerp(s, watch));
+      const watch = 0.17 * (1 - ease((f - pic.fly.air + pic.lead) / (pic.lead + 0.05)));
+      s.set(at[0] * 0.5, Math.max(pic.aim, at[1]), Math.max(-0.2, at[2] * 0.3));
+      camera.lookAt(a.set(0, 0.06 - 0.14 * go + pic.aim, -0.06).lerp(s, watch));
     },
   };
   if (props) piece.set(props);

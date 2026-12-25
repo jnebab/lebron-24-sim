@@ -13,7 +13,7 @@ export const CORD = 0.0034;
 const STEP = 1 / 240;
 const KEEP = 2;
 const PASSES = 9;
-const HOME = 0.0022;
+const HOME = 0.0014;
 
 /** Pairs of knots joined by a cord: every knot to the two below it. */
 export const CORDS: [number, number][] = [];
@@ -59,6 +59,14 @@ const lengths = CORDS.map(([a, b]) => Math.hypot(rest[a * 3] - rest[b * 3], rest
 /** The least two neighbours in a row may be apart */
 const apart = Array.from({ length: ROWS }, (_, j) => 2 * netRadius(j / (ROWS - 1)) * Math.sin(Math.PI / HOOKS) * 0.72);
 
+/** Offsets of the knots left and right in the same row */
+const sides = (n: number): [number, number] => {
+  const row = n - (n % HOOKS);
+  return [(row + ((n + HOOKS - 1) % HOOKS)) * 3, (row + ((n + 1) % HOOKS)) * 3];
+};
+const FOLD = ((2 * NET_LENGTH) / (ROWS - 1)) * 0.8;
+const speed = new Float32Array(KNOTS * 3);
+
 export function swing(f: Flight): Swing {
   const p = rest.slice();
   const old = rest.slice();
@@ -78,10 +86,13 @@ export function swing(f: Flight): Swing {
     was[2] = ball[2];
     ballAt(f, t, ball);
     const keep = s < 0 ? 0.97 : 0.9935;
+    for (let i = 0; i < KNOTS * 3; i++) speed[i] = p[i] - old[i];
     for (let n = HOOKS; n < KNOTS; n++) {
       const i = n * 3;
+      const [l, r] = sides(n);
       for (let a = 0; a < 3; a++) {
-        const v = (p[i + a] - old[i + a]) * keep;
+        // Neighbours share some of their speed: a cord net moves in waves, not one knot at a time.
+        const v = (speed[i + a] * 0.76 + (speed[l + a] + speed[r + a]) * 0.12) * keep;
         old[i + a] = p[i + a];
         // A little memory of the way it hangs, so it comes back to that instead of a tangle.
         p[i + a] += v + (rest[i + a] - p[i + a]) * HOME;
@@ -115,10 +126,24 @@ export function swing(f: Flight): Swing {
         p[b + 1] -= dy * kb;
         p[b + 2] -= dz * kb;
       }
+      // Two rows down is never much closer than it hangs: the net may swing up, but does not fold into itself.
+      for (let n = 0; n < KNOTS - 2 * HOOKS; n++) {
+        const i = n * 3;
+        const o = (n + 2 * HOOKS) * 3;
+        const dx = p[o] - p[i];
+        const dy = p[o + 1] - p[i + 1];
+        const dz = p[o + 2] - p[i + 2];
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+        if (d >= FOLD) continue;
+        const k = ((FOLD - d) / d) * 0.5;
+        p[o] += dx * k;
+        p[o + 1] += dy * k;
+        p[o + 2] += dz * k;
+      }
       // Neighbours never trade places: that is what would leave a tangle behind.
       for (let n = HOOKS; n < KNOTS; n++) {
         const i = n * 3;
-        const o = (n % HOOKS === HOOKS - 1 ? n - HOOKS + 1 : n + 1) * 3;
+        const o = sides(n)[1];
         const dx = p[o] - p[i];
         const dy = p[o + 1] - p[i + 1];
         const dz = p[o + 2] - p[i + 2];
@@ -141,12 +166,16 @@ export function swing(f: Flight): Swing {
         const dz = p[i + 2] - ball[2];
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (d >= reach || d < 1e-6) continue;
-        const push = (reach - d) / d;
-        p[i] += dx * push;
-        p[i + 1] += dy * push;
-        p[i + 2] += dz * push;
-        // Leather grips cord: the net is dragged down with the ball, and snaps back when it lets go.
-        if (pass === PASSES - 1) for (let a = 0; a < 3; a++) old[i + a] -= (ball[a] - was[a] - (p[i + a] - old[i + a])) * 0.3;
+        // Out of the ball, leaning towards the side of the net this knot belongs to, so that none slips behind the ball.
+        const lean = (0.4 * (reach - d)) / Math.hypot(rest[i], rest[i + 2]);
+        const ox = dx + rest[i] * lean;
+        const oz = dz + rest[i + 2] * lean;
+        const push = reach / (Math.sqrt(ox * ox + dy * dy + oz * oz) || 1e-6);
+        p[i] = ball[0] + ox * push;
+        p[i + 1] = ball[1] + dy * push;
+        p[i + 2] = ball[2] + oz * push;
+        // Leather grips cord: the net is dragged along with the ball, and snaps back when it lets go.
+        if (pass === PASSES - 1) for (let a = 0; a < 3; a++) old[i + a] = p[i + a] - (ball[a] - was[a]) * 0.7;
       }
     }
   }

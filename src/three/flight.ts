@@ -151,8 +151,8 @@ export function fly(shot: Throw): Flight {
       const grip = Math.min(1, -p[1] / 0.1);
       v[1] -= v[1] * 8.5 * grip * STEP;
       const room = Math.max(0.004, netRadius(k) - BALL_R);
-      const pull = 13 * grip + (flatR > room ? 64 * grip : 0);
-      const inward = flatR > room ? (flatR - room) * 900 * grip * STEP : 0;
+      const pull = 13 * grip + (flatR > room ? 90 * grip : 0);
+      const inward = flatR > room ? (flatR - room) * 2400 * grip * STEP : 0;
       v[0] -= (flatR > 1e-6 ? p[0] / flatR : 0) * inward + v[0] * pull * STEP;
       v[2] -= (flatR > 1e-6 ? p[2] / flatR : 0) * inward + v[2] * pull * STEP;
     }
