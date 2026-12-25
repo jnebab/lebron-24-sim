@@ -61,8 +61,9 @@ export const championsPiece: Make<ChampionsProps> = (renderer, dark, { season, l
     mesh.frustumCulled = false;
     body.add(mesh);
   };
-  // The gold side comes to the front as the paper lands. (1.07: how far a fin has twisted halfway up.)
-  const front = 1.07 + (((won - 1) / 2) * Math.PI * 2) / FINS - Math.PI / 2 - 2.1;
+  // He sees the gold first, whether it is one fin or all of them; the bronze comes round later. The middle of the gold
+  // starts a little to the left and passes the front in the second second. (1.07: how far a fin has twisted halfway up.)
+  const front = 1.07 + (((won - 1) / 2) * Math.PI * 2) / FINS - Math.PI / 2 - 0.8;
   place(new InstancedMesh(fin, gold(), won), 0);
   if (won < FINS) place(new InstancedMesh(fin, bronze(), FINS - won), won);
   body.add(new Mesh(seamBall(96, 9), gold()));
@@ -100,8 +101,8 @@ export const championsPiece: Make<ChampionsProps> = (renderer, dark, { season, l
     calm: 4.2,
     still: 4.4,
     grip: 1 / 70,
-    // It comes in turning and settles down.
-    idle: (t) => 0.36 + 1.5 * Math.exp(-t * 1.5),
+    // It comes in turning and settles down, slowly enough for the gold to stay in front for a while.
+    idle: (t) => 0.3 + 0.8 * Math.exp(-t * 1.5),
     fit(w, h) {
       camera.aspect = w / h;
       const tall = Math.max(1.2, 0.9 / camera.aspect);
@@ -112,9 +113,9 @@ export const championsPiece: Make<ChampionsProps> = (renderer, dark, { season, l
     },
     frame(t, turn) {
       body.rotation.y = turn + front;
-      // The room turns once around the trophy, quickly at first: that is the sweep of light.
+      // The room turns with the trophy, a little faster: that is the sweep of light, and it stays on the gold as it goes round.
       const s = Math.min(1, t / 3.4);
-      scene.environmentRotation.set(0, -2.3 * (1 - s * s * (3 - 2 * s)) + t * 0.03, 0);
+      scene.environmentRotation.set(0, 1.9 + 2.3 * s * s * (3 - 2 * s) + t * 0.03, 0);
       for (let i = 0; i < PAPERS; i++) {
         const [a, b, c, d] = [chance(i), chance(i + 100), chance(i + 200), chance(i + 300)];
         const fall = 0.62 + 0.3 * c;
