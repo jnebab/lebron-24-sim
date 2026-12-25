@@ -39,7 +39,8 @@ export function Playoffs({ game, onChange, onDone }: { game: GameState; onChange
     const p = next.post!;
     if (!how || reducedMotion()) return;
     if (p.stage === 'shot') setShow({ kind: 'game', q: p.shot!.q, us: p.shot!.us, them: p.shot!.them, late: true });
-    else if (p.last && p.batch < 2) setShow({ kind: how, q: p.last.q, us: p.last.us, them: p.last.them, late: false });
+    // Games played out in one go are not shown one by one, but a last shot he called himself always is.
+    else if (p.last && (how === 'ball' || p.batch < 2)) setShow({ kind: how, q: p.last.q, us: p.last.us, them: p.last.them, late: false });
   };
 
   const view = show ? 'live' : post.stage;
