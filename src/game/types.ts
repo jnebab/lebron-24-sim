@@ -588,7 +588,7 @@ export interface PostRun {
   calls: Calls;
   /** His legs, 0-100 (100 is fresh) */
   legs: number;
-  /** Nights he gave you everything: they become extra wear at the end of the season (at most 3) */
+  /** Nights he gave you everything: they become extra wear at the end of the season (playoffs.ts extraWear) */
   heavy: number;
   shot: PostShot | null;
   last: PostGameFull | null;

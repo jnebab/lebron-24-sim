@@ -3,6 +3,7 @@ import { badCoach, frontOfficeDesk, greedyCoach, neutralCoaching, play, savvy, s
 import { advance, repairSave } from './engine';
 import {
   ADJUST,
+  HEAVY_NIGHTS,
   HOME_EDGE,
   LEGS_OK,
   MAX_EXTRA_WEAR,
@@ -492,15 +493,15 @@ describe('his legs', () => {
     expect(nextGameEffect(s, all, NEUTRAL)).toBeLessThan(seventh);
   });
 
-  it('add wear for all-out nights, three at most, and only then', () => {
-    expect([0, 7, 8, 16, 24, 28].map((heavy) => extraWear({ heavy }))).toEqual([0, 0, 1, 2, 3, 3]);
-    expect(MAX_EXTRA_WEAR).toBe(3);
+  it('wear his body down for all-out nights, by two points at most, and only then', () => {
+    expect([0, 11, 12, 23, 24, 28].map((heavy) => extraWear({ heavy }))).toEqual([0, 0, 1, 1, 2, 2]);
+    expect([HEAVY_NIGHTS, MAX_EXTRA_WEAR]).toEqual([12, 2]);
     const s = all.find((x) => x.idx < 20)!;
     const done = runOut(s);
     const calm = advance(done);
     const spent = advance({ ...done, post: { ...done.post!, heavy: 24 } });
     const cost = (x: GameState) => x.history.at(-1)!.deltas.find((d) => d.key === 'wear')?.amount ?? 0;
-    expect(cost(spent) - cost(calm)).toBe(3);
+    expect(cost(spent) - cost(calm)).toBe(2);
   });
 });
 

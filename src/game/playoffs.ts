@@ -259,9 +259,9 @@ export function drainRate(s: GameState): number {
 }
 
 /** What a night takes out of his legs, out of 100. */
-const MINUTES_COST = { save: -30, normal: 0, all: 30 } as const;
-const STAR_COST = 9;
-const LEBRON_COST = 9;
+const MINUTES_COST = { save: -30, normal: 0, all: 32 } as const;
+const STAR_COST = 12;
+const LEBRON_COST = 12;
 const SHARE_REST = 8;
 
 function legsCost(s: GameState, c: Calls): number {
@@ -313,7 +313,7 @@ export const ADJUST = 2;
 const together = (e: number) => (e <= 0.12 ? e : 0.12 + (e - 0.12) * 0.6);
 
 /** What a good defence or offence call is worth: small edges count, and no single call wins a series. */
-const soft = (raw: number) => (raw <= 0 ? raw : 0.16 * (1 - Math.exp(-raw / 0.09)));
+const soft = (raw: number) => (raw <= 0 ? raw : 0.15 * (1 - Math.exp(-raw / 0.082)));
 
 /** Effect of a defence or offence call on tonight's logit before the opponent adjusts. */
 function rawDefence(s: GameState, c: DefenceCall): number {

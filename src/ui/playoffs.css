@@ -47,6 +47,7 @@
 
 .po-skip { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; }
 .po-skip .link { min-height: 44px; }
+.po-skip .note { flex-basis: 100%; }
 
 /* The score running */
 .po .po-live { width: 100%; min-height: 320px; align-content: center; justify-items: center; text-align: center; gap: 18px; font-weight: 400; }
