@@ -67,16 +67,17 @@ const lines = (dark: boolean) =>
     }
   });
 
-/** Clear glass in front of a light page: hardly there in the middle, cooler towards the edges, where one looks through more of it. */
+/**
+ * Clear glass in front of a light page: the page comes through, a little cooler, and more so towards the edges, where one
+ * looks through more of it. Light cannot be added to a page that is nearly white, so the reflection is where the tint gives way.
+ */
 const pale = () =>
   drawn(140, (g, w, h) => {
     const across = g.createLinearGradient(0, h, w, 0);
-    across.addColorStop(0, 'rgba(112,150,166,0.46)');
-    across.addColorStop(0.5, 'rgba(140,176,190,0.3)');
-    across.addColorStop(1, 'rgba(112,150,166,0.44)');
+    for (const [at, a] of [[0, 0.4], [0.3, 0.27], [0.36, 0.13], [0.47, 0.1], [0.5, 0.24], [0.54, 0.24], [0.56, 0.14], [0.6, 0.15], [0.64, 0.27], [1, 0.38]]) across.addColorStop(at, `rgba(104,146,162,${a})`);
     g.fillStyle = across;
     g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(84,130,142,0.05)';
+    g.strokeStyle = 'rgba(70,122,134,0.06)';
     for (let i = 0; i < 10; i++) {
       g.lineWidth = 2 + i * 3;
       g.strokeRect(0, 0, w, h);
@@ -98,7 +99,7 @@ export const shotPiece: (...how: Parameters<Make<ShotProps | null>>) => ShotPiec
   const board = new Group();
   const pane = new PlaneGeometry(W, H);
   const tint = new Mesh(pane, new MeshBasicMaterial({ ...(dark ? { color: 0x9db4c4, opacity: 0.09 } : { map: pale() }), transparent: true, depthWrite: false, toneMapped: false }));
-  const shine = new Mesh(pane, new MeshStandardMaterial({ color: 0x000000, roughness: 0.16, metalness: 0, transparent: true, opacity: dark ? 1 : 0.62, depthWrite: false }));
+  const shine = new Mesh(pane, new MeshStandardMaterial({ color: 0x000000, roughness: 0.16, metalness: 0, transparent: true, opacity: dark ? 1 : 0.45, depthWrite: false }));
   // Reflections add light but no substance: the page still shows through the glass.
   Object.assign(shine.material, { blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor });
   const coat = { map: lines(dark), transparent: true, depthWrite: false };
