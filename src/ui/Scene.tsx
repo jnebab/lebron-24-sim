@@ -51,6 +51,22 @@ export function useScenesSoon() {
   }, [on]);
 }
 
+/** Runs `then` as soon as the page is visible, at once if it is. Returns how to call it off. */
+function whenVisible(then: () => void): () => void {
+  const look = () => {
+    if (document.hidden) return;
+    stop();
+    then();
+  };
+  const stop = () => document.removeEventListener('visibilitychange', look);
+  document.addEventListener('visibilitychange', look);
+  look();
+  return stop;
+}
+
+/** A scene that was built again counts as sound once it has stood this long */
+const SOUND_MS = 5000;
+
 /** One scene, with its flat version as children. With the switch off, only the flat version is there. */
 export function Scene({ order, className, style, children }: { order: Order; className: string; style?: CSSProperties; children?: ReactNode }) {
   const [on] = useFx();
@@ -65,16 +81,35 @@ export function Scene({ order, className, style, children }: { order: Order; cla
     const el = host.current;
     let off = false;
     let stage: ReturnType<Kit['scene']> | undefined;
+    // Being built a second time, or only just
+    let again = false;
+    let sound = 0;
+    let waiting: (() => void) | undefined;
+    // A phone may take the context away while he looks at another app: then the scene is built once more when he is back.
+    // If that one does not last either, the flat version stays, or the two could go on for ever.
+    const fail = (lost: boolean) => {
+      if (off) return;
+      setShown(false);
+      clearTimeout(sound);
+      if (!lost || again) return;
+      again = true;
+      waiting = whenVisible(() => near.observe(el));
+    };
+    const show = () => {
+      setShown(true);
+      if (again) sound = window.setTimeout(() => (again = false), SOUND_MS);
+    };
     const start = async () => {
+      let mine: typeof stage;
       try {
         const k = kit ?? (await load());
         if (off) return;
-        stage = k.scene(JSON.parse(what), dark);
-        await stage.ready();
-        if (!off) stage.attach(el, { onShow: () => setShown(true), onFail: () => setShown(false) }, still);
+        mine = stage = k.scene(JSON.parse(what), dark);
+        await mine.ready();
+        if (!off) mine.attach(el, { onShow: show, onFail: fail }, still, still || again);
       } catch {
-        stage?.dispose();
-        setShown(false);
+        mine?.dispose();
+        fail(!!mine?.lost);
       }
     };
     // Built when it is about to come into view, not while the page around it is still arriving.
@@ -89,6 +124,8 @@ export function Scene({ order, className, style, children }: { order: Order; cla
     near.observe(el);
     return () => {
       off = true;
+      waiting?.();
+      clearTimeout(sound);
       near.disconnect();
       stage?.dispose();
       setShown(false);

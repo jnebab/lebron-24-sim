@@ -63,7 +63,7 @@ export function reel(dark: boolean): Reel {
         stage.attach(host, hooks, false);
       } catch {
         stage.fail();
-        hooks.onFail?.();
+        hooks.onFail?.(stage.lost);
       }
     },
     // Not a plain dispose: if it was on the screen, the page has to know.

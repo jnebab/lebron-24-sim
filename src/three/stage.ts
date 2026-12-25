@@ -29,8 +29,8 @@ export type Make<P> = (renderer: WebGLRenderer, dark: boolean, props: P) => Piec
 export interface Hooks {
   /** The first frame is on the canvas */
   onShow?: () => void;
-  /** It broke, and the canvas is gone */
-  onFail?: () => void;
+  /** It broke, and the canvas is gone. `lost`: the browser took the context back, as phones do when he looks at another app */
+  onFail?: (lost: boolean) => void;
 }
 
 const CALM_MS = 1000 / 30 - 3;
@@ -55,6 +55,8 @@ export class Stage {
   private seen = true;
   /** Taken down, by us or by a fault */
   gone = false;
+  /** Taken down because the browser took the context back: another try may well work */
+  lost = false;
   private undo: (() => void)[] = [];
 
   constructor(make: (renderer: WebGLRenderer) => Piece) {
@@ -75,6 +77,7 @@ export class Stage {
     }
     const lost = (e: Event) => {
       e.preventDefault();
+      this.lost = true;
       this.fail();
     };
     this.canvas.addEventListener('webglcontextlost', lost);
@@ -89,7 +92,8 @@ export class Stage {
     else r.compile(piece.scene, piece.camera);
   }
 
-  attach(host: HTMLElement, hooks: Hooks, still: boolean) {
+  /** Puts it on the page. `settled`: without its entrance, as if it had been standing there for a while. */
+  attach(host: HTMLElement, hooks: Hooks, still: boolean, settled = still) {
     if (this.gone) throw new Error('stage is gone');
     this.host = host;
     this.hooks = hooks;
@@ -140,7 +144,7 @@ export class Stage {
     }
 
     this.guard(() => {
-      if (this.still) this.jump(this.piece.still);
+      if (settled) this.jump(this.piece.still);
       else this.draw(0);
       this.hooks.onShow?.();
       this.wake();
@@ -204,7 +208,7 @@ export class Stage {
     if (this.gone) return;
     const told = this.hooks.onFail;
     this.dispose();
-    told?.();
+    told?.(this.lost);
   }
 
   dispose() {

@@ -53,6 +53,7 @@ Four moments are drawn in 3D with three.js, only for the eye: the ball on the ti
 
 - All 3D code sits in `src/three/` behind one dynamic import, fetched when the page is idle. `src/ui/Scene.tsx` puts a scene on the page: it reserves the space, shows the flat version until the 3D one has drawn its first picture, and keeps the flat one if anything goes wrong.
 - One WebGL context at a time. Drawing stops off screen and on a hidden page, and people who ask for less motion get a still picture.
+- A phone may take the context away while another app is open. The ball, the trophy and the shelf are then built once more when the page is visible, without their entrance; if that is lost within five seconds too, the flat version stays.
 - "3D scenes" in the panel at the top of the screen turns it all off; the 3D code is then never fetched.
 - Everything is procedural: no models, pictures or fonts to download.
 
