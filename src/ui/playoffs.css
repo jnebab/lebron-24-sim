@@ -124,8 +124,11 @@
 .po-around li.you { font-weight: 700; }
 
 html.phone main > .po { gap: 12px; }
-/* Four options in a row: "-1% next" is all there is room for (the line below and the label for screen readers say it in full) */
-@media (max-width: 480px) { .po-seg.four .po-game { display: none; } }
+/* Four options in a row: "-1% next" is all there is room for (the minutes row above says "next game", and so does the button's spoken label) */
+@media (max-width: 480px) {
+  .po-seg.four .po-game { display: none; }
+  .po-seg.four .po-seen { width: 6px; height: 6px; top: 0; right: 0; }
+}
 @media (max-width: 380px) {
   .po .po-seg button { font-size: 13px; }
   .po-stars { font-size: 13px; }
