@@ -38,7 +38,7 @@ export function free(root: Object3D) {
  * The surroundings, drawn once into a small reflection map. Metal is only as good as what it reflects, so there is
  * a lot of dark in here, one big warm window, one narrow cool one, and a row of ceiling lamps for the glints.
  */
-export function arena(renderer: WebGLRenderer, dim = 1): Texture {
+export function arena(renderer: WebGLRenderer, dim = 1, metal = false): Texture {
   const s = new Scene();
   const walls = new Mesh(new SphereGeometry(20, 32, 16), new MeshBasicMaterial({ side: BackSide, vertexColors: true }));
   // Dark above, a faint warm band where the stands are, a wooden floor below.
@@ -67,6 +67,14 @@ export function arena(renderer: WebGLRenderer, dim = 1): Texture {
   panel([12, 3, -6], [1.5, 13], [7, 9, 12]);
   panel([6, 2, 13], [0.8, 7], [3, 2.9, 2.7]);
   panel([1, -9, 9], [10, 3], [0.5, 0.32, 0.2]);
+  if (metal) {
+    // Tall soft windows on the viewer's side, dark in between: they draw the long lines on polished fins.
+    panel([-8, 1, 11], [3.2, 13], [4.6, 3.7, 2.6]);
+    panel([-1.5, 5, 14], [1.1, 9], [3.4, 2.9, 2.2]);
+    panel([10, 0, 9], [2.4, 12], [3.6, 2.8, 1.9]);
+    panel([13, -1, 2], [1, 10], [2.4, 2.6, 3]);
+    panel([2, -7, 12], [12, 3.4], [2.6, 1.6, 0.85]);
+  }
 
   const lamps = new InstancedMesh(box, glow(26, 23, 19), 15);
   const o = new Object3D();

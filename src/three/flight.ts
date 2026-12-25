@@ -149,13 +149,12 @@ export function fly(shot: Throw): Flight {
     if (through && p[1] < 0 && p[1] > -NET_LENGTH - BALL_R * 0.4) {
       const k = Math.min(1, -p[1] / NET_LENGTH);
       const grip = Math.min(1, -p[1] / 0.1);
-      v[1] -= v[1] * 4.6 * grip * STEP;
+      v[1] -= v[1] * 8.5 * grip * STEP;
       const room = Math.max(0.004, netRadius(k) - BALL_R);
-      if (flatR > room) {
-        const inward = (flatR - room) * 300 * STEP;
-        v[0] -= (p[0] / flatR) * inward + v[0] * 34 * STEP;
-        v[2] -= (p[2] / flatR) * inward + v[2] * 34 * STEP;
-      }
+      const pull = 13 * grip + (flatR > room ? 64 * grip : 0);
+      const inward = flatR > room ? (flatR - room) * 900 * grip * STEP : 0;
+      v[0] -= (flatR > 1e-6 ? p[0] / flatR : 0) * inward + v[0] * pull * STEP;
+      v[2] -= (flatR > 1e-6 ? p[2] / flatR : 0) * inward + v[2] * pull * STEP;
     }
 
     // Turn by the spin of this step.

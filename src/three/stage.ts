@@ -137,7 +137,8 @@ export class Stage {
     }
 
     this.guard(() => {
-      this.draw(this.still ? this.piece.still : 0);
+      if (this.still) this.jump(this.piece.still);
+      else this.draw(0);
       this.hooks.onShow?.();
       this.wake();
     });
@@ -227,7 +228,7 @@ export class Stage {
     this.renderer.forceContextLoss();
   }
 
-  /** For photographs: jump to a moment as if it had been watched up to there. */
+  /** Jump to a moment, as if it had been watched up to there: for the still picture, and for photographs. */
   jump(t: number) {
     this.turn = 0;
     this.speed = 0;

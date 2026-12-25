@@ -1,6 +1,11 @@
 /** Development only (scenes.html): shows any scene at a chosen moment and size, for photographs. */
 import { Stage, type Piece } from './stage';
 import { ballPiece } from './ball';
+import { championsPiece } from './champions';
+import { shelfPiece } from './shelf';
+import { shotPiece } from './shot';
+import type { PictureId } from './wire';
+import { seasonLabel } from '../game/data';
 import type { WebGLRenderer } from 'three';
 
 const q = new URLSearchParams(location.search);
@@ -10,6 +15,10 @@ const num = (k: string, or: number) => Number(q.get(k) ?? or);
 
 const make: Record<string, (r: WebGLRenderer) => Piece> = {
   ball: (r) => ballPiece(r, dark, undefined),
+  champions: (r) => championsPiece(r, dark, { season: num('season', 8), label: q.get('label') ?? '2011–12' }),
+  shot: (r) => shotPiece(r, dark, { picture: (q.get('picture') ?? 'pullUp') as PictureId, horn: q.has('horn') }),
+  // Any titles by season number: titles=8,9,12
+  shelf: (r) => shelfPiece(r, dark, { titles: (q.get('titles') ?? '').split(',').filter(Boolean).map((x) => ({ season: +x, label: seasonLabel(+x) })) }),
 };
 
 const host = document.getElementById('host')!;

@@ -13,6 +13,7 @@ export const CORD = 0.0034;
 const STEP = 1 / 240;
 const KEEP = 2;
 const PASSES = 9;
+const HOME = 0.0022;
 
 /** Pairs of knots joined by a cord: every knot to the two below it. */
 export const CORDS: [number, number][] = [];
@@ -55,6 +56,9 @@ function hang(): Float32Array {
 const rest = hang();
 const lengths = CORDS.map(([a, b]) => Math.hypot(rest[a * 3] - rest[b * 3], rest[a * 3 + 1] - rest[b * 3 + 1], rest[a * 3 + 2] - rest[b * 3 + 2]));
 
+/** The least two neighbours in a row may be apart */
+const apart = Array.from({ length: ROWS }, (_, j) => 2 * netRadius(j / (ROWS - 1)) * Math.sin(Math.PI / HOOKS) * 0.72);
+
 export function swing(f: Flight): Swing {
   const p = rest.slice();
   const old = rest.slice();
@@ -79,7 +83,8 @@ export function swing(f: Flight): Swing {
       for (let a = 0; a < 3; a++) {
         const v = (p[i + a] - old[i + a]) * keep;
         old[i + a] = p[i + a];
-        p[i + a] += v;
+        // A little memory of the way it hangs, so it comes back to that instead of a tangle.
+        p[i + a] += v + (rest[i + a] - p[i + a]) * HOME;
       }
       p[i + 1] -= 9.81 * STEP * STEP;
     }
@@ -99,7 +104,7 @@ export function swing(f: Flight): Swing {
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
         const off = (d - lengths[c]) / d;
         // A cord pulls hard and hardly pushes: it goes slack instead.
-        const k = off > 0 ? 0.5 : 0.1;
+        const k = off > 0 ? 0.5 : 0.22;
         const hook = na < HOOKS;
         const ka = hook ? 0 : k * off;
         const kb = (hook ? 2 : 1) * k * off;
@@ -109,6 +114,24 @@ export function swing(f: Flight): Swing {
         p[b] -= dx * kb;
         p[b + 1] -= dy * kb;
         p[b + 2] -= dz * kb;
+      }
+      // Neighbours never trade places: that is what would leave a tangle behind.
+      for (let n = HOOKS; n < KNOTS; n++) {
+        const i = n * 3;
+        const o = (n % HOOKS === HOOKS - 1 ? n - HOOKS + 1 : n + 1) * 3;
+        const dx = p[o] - p[i];
+        const dy = p[o + 1] - p[i + 1];
+        const dz = p[o + 2] - p[i + 2];
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+        const least = apart[Math.floor(n / HOOKS)];
+        if (d >= least) continue;
+        const k = ((least - d) / d) * 0.25;
+        p[i] -= dx * k;
+        p[i + 1] -= dy * k;
+        p[i + 2] -= dz * k;
+        p[o] += dx * k;
+        p[o + 1] += dy * k;
+        p[o + 2] += dz * k;
       }
       if (!near) continue;
       for (let n = HOOKS; n < KNOTS; n++) {
