@@ -46,6 +46,7 @@ html.phone .top-bar:active { box-shadow: none; opacity: 0.7; }
 }
 .top-more { padding: 4px 0 12px; }
 .top-more .act { font-size: 13px; color: var(--gold); }
+.top-more .switch { border-top: 1px solid var(--line); color: var(--ink); }
 .top-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
 .top-row .link { font-weight: 600; color: var(--ink); }
 html.phone .top-row .link { margin: 0; }

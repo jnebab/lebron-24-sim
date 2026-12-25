@@ -1,12 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { TEAMS, seasonLabel, seasonLength, teamLabel } from '../game/data';
 import { points } from '../game/plan';
 import { LEGS_OK, ROUND_NAMES, bracketView, callOptions, extraWear, homeGame, lastShot, legsAfter, legsTonight, legsWord, losses, nextGame, nextGameEffect, nextOpponent, oppStars, playGame, playSeries, seriesWords, setCalls, winChance, wins, BUBBLE, type CallGroup, type CallOption, type TieView } from '../game/playoffs';
 import type { Calls, GameState, PostSeries, SeriesResult } from '../game/types';
+import type { Reel } from '../three';
 import { Fold, Sheet, StickyAction } from './kit';
 import { reducedMotion } from './phone';
+import { useReel } from './Scene';
 import { Big, Control, Options, type Bit, type Option } from './simple';
 import { Term } from './Term';
+import { BigTrophy } from './Trophy';
 import './playoffs.css';
 
 /**
@@ -36,13 +39,15 @@ export function Playoffs({ game, onChange, onDone }: { game: GameState; onChange
     const p = next.post!;
     if (!how || reducedMotion()) return;
     if (p.stage === 'shot') setShow({ kind: 'game', q: p.shot!.q, us: p.shot!.us, them: p.shot!.them, late: true });
-    else if (p.last && p.batch < 2) setShow({ kind: how, q: p.last.q, us: p.last.us, them: p.last.them, late: false });
+    // Games played out in one go are not shown one by one, but a last shot he called himself always is.
+    else if (p.last && (how === 'ball' || p.batch < 2)) setShow({ kind: how, q: p.last.q, us: p.last.us, them: p.last.them, late: false });
   };
 
   const view = show ? 'live' : post.stage;
+  const reel = useReel(view === 'shot' || show?.kind === 'ball');
   return (
     <section className="po" ref={top}>
-      {view === 'live' && <Live game={game} show={show!} onEnd={() => setShow(null)} />}
+      {view === 'live' && <Live game={game} show={show!} reel={reel} onEnd={() => setShow(null)} />}
       {view === 'game' && <Prepare game={game} onChange={onChange} onPlay={() => go(playGame(game), 'game')} />}
       {view === 'shot' && <LastShot game={game} onPick={(id) => go(lastShot(game, id), 'ball')} />}
       {view === 'result' && <Result game={game} onNext={() => go(nextGame(game), null)} />}
@@ -234,11 +239,20 @@ interface Showing {
 const RUN_MS = 1600;
 const BALL_MS = 1100;
 
-function Live({ game, show, onEnd }: { game: GameState; show: Showing; onEnd: () => void }) {
+function Live({ game, show, reel, onEnd }: { game: GameState; show: Showing; reel: RefObject<Reel | null>; onEnd: () => void }) {
   const [t, setT] = useState(0);
+  const post = game.post!;
+  const last = post.last && { game: post.last, line: post.told[post.told.length - 1] };
+  // Decided once, as he taps: the 3D shot if it stands ready, otherwise the flat ball. If the 3D one breaks, the flat one takes over.
+  const [deep, setDeep] = useState(() => show.kind === 'ball' && !!last && !!reel.current?.can(last));
+  const stage = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (deep) reel.current!.play(stage.current!, last!, { onFail: () => setDeep(false) });
+    // Once: how it ended was settled and saved before the ball goes up.
+  }, [deep, reel]);
   const end = useRef(onEnd);
   end.current = onEnd;
-  const ms = show.kind === 'ball' ? BALL_MS : RUN_MS;
+  const ms = show.kind === 'ball' ? (deep && reel.current?.ms) || BALL_MS : RUN_MS;
   useEffect(() => {
     let raf = 0;
     let from = 0;
@@ -248,29 +262,32 @@ function Live({ game, show, onEnd }: { game: GameState; show: Showing; onEnd: ()
       setT(x);
       if (x < 1) raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
+    if (show.kind === 'game') raf = requestAnimationFrame(tick);
     // A timer too: a page in the background gets no frames.
     const done = window.setTimeout(() => end.current(), ms + 150);
     return () => {
       cancelAnimationFrame(raf);
       window.clearTimeout(done);
     };
-  }, [ms]);
+  }, [ms, show.kind]);
 
   const marks: [number, number][] = [[0, 0], ...show.q, [show.us, show.them]];
   const at = Math.min(3.999, t * 4);
   const q = Math.floor(at);
   const mix = (i: 0 | 1) => Math.round(marks[q][i] + (marks[q + 1][i] - marks[q][i]) * (t >= 1 ? 1 : at - q));
-  const opp = teamLabel(game.post!.series.opp, game.idx);
+  const opp = teamLabel(post.series.opp, game.idx);
   return (
-    <button className="card po-live" onClick={onEnd} data-moment>
+    <button className={`card po-live${deep ? ' deep' : ''}`} onClick={onEnd} data-moment>
       {show.kind === 'ball' ? (
         <>
+          {deep && <span className="scene-stage po-deep" ref={stage} aria-hidden="true" />}
           <span className="kicker">Last possession</span>
-          <span className="po-ball" aria-hidden="true">
-            <i />
-          </span>
-          <span className="po-up">{game.post!.last?.wire?.kind === 'up' ? 'One stop to go...' : 'It is up...'}</span>
+          {!deep && (
+            <span className="po-ball" aria-hidden="true">
+              <i />
+            </span>
+          )}
+          <span className="po-up">{last?.game.wire?.kind === 'up' ? 'One stop to go...' : 'It is up...'}</span>
         </>
       ) : (
         <>
@@ -475,7 +492,7 @@ function Ending({ game, onDone }: { game: GameState; onDone: () => void }) {
     <>
       <div className={`card po-end ${won ? 'won' : 'lost'}`}>
         <p className="kicker">{seasonLabel(game.idx)}</p>
-        {won && <Trophy />}
+        {won && <BigTrophy idx={game.idx} />}
         <h2 tabIndex={-1} data-moment>
           {won ? 'Champions' : sr.round === 3 ? 'One step short' : 'The season is over'}
         </h2>
@@ -518,16 +535,6 @@ export function SeriesList({ series, idx }: { series: SeriesResult[]; idx: numbe
         </li>
       ))}
     </ul>
-  );
-}
-
-function Trophy() {
-  return (
-    <svg className="po-trophy" viewBox="0 0 48 60" width="64" height="80" aria-hidden="true">
-      <circle cx="24" cy="15" r="12" fill="none" stroke="currentColor" strokeWidth="2.5" />
-      <path d="M12.5 12c7 5 16 5 23 0M24 3v24M14.5 23l4 18h11l4-18" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M13 46h22v9H13z" fill="currentColor" />
-    </svg>
   );
 }
 

@@ -6,9 +6,12 @@ import type { GameState } from '../game/types';
 import { AwardsGrid } from './Awards';
 import { CompareTable, Timeline } from './Ledger';
 import { PastCareers } from './PastCareers';
+import { TrophyShelf } from './Trophy';
+import { usePaperToss } from './usePaperToss';
 
 export function Finale({ game, onRestart }: { game: GameState; onRestart: () => void }) {
   const [copied, setCopied] = useState(false);
+  const paper = usePaperToss(`${careerId(game)}:career`);
   const you = yourTotals(game);
   const real = ghostTotals(SEASONS);
   const v = verdict(game);
@@ -38,7 +41,7 @@ export function Finale({ game, onRestart }: { game: GameState; onRestart: () => 
 
   return (
     <section>
-      <article className="paper">
+      <article {...paper}>
         <p className="masthead">
           Career retrospective <span>2003–2027</span>
         </p>
@@ -53,6 +56,7 @@ export function Finale({ game, onRestart }: { game: GameState; onRestart: () => 
 
       <div className="card">
         <h3>The trophy case</h3>
+        <TrophyShelf game={game} />
         <AwardsGrid you={you} real={real} caption="Career honours: yours over 24 seasons, the real career over 23" />
       </div>
 
